@@ -4,9 +4,11 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { CITIES } from '../js/data/cities.js';
-import { cityRecord, packDir, sourcesOf } from './city_sources.js';
+import { cityRecord, fetchExtract, packDir, relationsOf, sourcesOf } from './city_sources.js';
+import { readExtract } from './osm_pbf.js';
 import { DRIVABLE } from './build_city.js';
 import { zipEntries } from './lod2_bulk.js';
+import { carriedOver } from '../js/core/starts.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
 import { isTrainedJunction } from '../js/sim/spots.js';
 import {
@@ -15,7 +17,6 @@ import {
   accidentHotspots,
   junctionScenes,
   parseAccidents,
-  pointGrid,
   streetsAt,
 } from './city_accidents.js';
 import {
@@ -28,6 +29,8 @@ import {
 } from './city_crossings.js';
 import { TRAFFIC_FIELDS, countLines, countStations, edgeRefs, stationTraffic, streetTraffic } from './city_traffic.js';
 import { DAY_HOURS, STOP_FIELDS, readTimetable, transitStops } from './city_transit.js';
+import { writeFacts } from './facts_files.js';
+import { municipalitiesOf, municipalityUrl } from './stop_names.js';
 import { graphBox, graphProjection, streetIndex } from './street_index.js';
 
 const AGENT = 'street-map-research/1.0';
@@ -45,9 +48,9 @@ export const SOURCES = {
   accidents:
     `Unfallatlas ${YEARS[0]}–${YEARS.at(-1)} · © Statistische Ämter des Bundes und der Länder · dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet · ` +
     'https://unfallatlas.statistikportal.de/',
-  map: 'Haltestellen, Querungen, Schulen, Kindergärten und Spielplätze: © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
+  map: 'Querungen, Schulen, Kindergärten und Spielplätze: © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
   timetable:
-    'Linien und Fahrplan der Haltestellen: DELFI e.V. / GTFS.DE · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · https://gtfs.de/',
+    'Haltestellen und Fahrplan: DELFI e.V. / GTFS.DE · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · https://gtfs.de/',
   stations:
     `Dauerzählstellen ${STATION_YEARS.join('/')} · Bundesanstalt für Straßen- und Verkehrswesen (BASt) · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · ` +
     'https://www.bast.de/',
@@ -56,7 +59,7 @@ export const SOURCES = {
 export const LICENCES = {
   accidents: ['dl-de/by-2-0'],
   scenes: ['dl-de/by-2-0'],
-  stops: ['ODbL 1.0', 'CC BY 4.0'],
+  stops: ['CC BY 4.0'],
   crossings: ['ODbL 1.0'],
   places: ['ODbL 1.0'],
   traffic: ['CC BY 4.0'],
@@ -98,7 +101,20 @@ export function mapQuery(box) {
   );
 }
 
-async function mapElements(cache, id, box, offline) {
+export function roadElements(elements) {
+  const drivable = new RegExp(DRIVABLE);
+  const onRoad = new Set();
+  for (const el of elements)
+    if (el.type === 'way' && drivable.test(el.tags?.highway || '')) for (const id of el.nodes) onRoad.add(id);
+  return elements.filter((el) => el.tags?.highway !== 'crossing' || (el.type === 'node' && onRoad.has(el.id)));
+}
+
+async function mapElements(cache, record, box, offline) {
+  const { id } = record;
+  if (relationsOf(record)) {
+    const inBox = (lat, lon) => lat >= box.s && lat <= box.n && lon >= box.w && lon <= box.e;
+    return roadElements(readExtract(await fetchExtract(record, offline), relationsOf(record), () => inBox).elements);
+  }
   const query = mapQuery(box);
   const key = createHash('sha256').update(query).digest('hex').slice(0, 10);
   const file = path.join(cache, 'osm', `facts-${id}-${key}.json`);
@@ -135,6 +151,14 @@ async function timetableFor(cache, box, offline) {
   return readJson(file);
 }
 
+async function municipalitiesIn(cache, box, offline) {
+  const url = municipalityUrl(box);
+  const key = createHash('sha256').update(url).digest('hex').slice(0, 10);
+  return municipalitiesOf(
+    readJson(await download(path.join(cache, 'bkg', `municipalities-${key}.json`), url, offline)),
+  );
+}
+
 export const graphStamp = (graph) =>
   createHash('sha256')
     .update(JSON.stringify([graph.geo, graph.nodes, graph.edges]))
@@ -153,18 +177,27 @@ export const unionBox = (boxes) => ({
   e: Math.max(...boxes.map((b) => b.e)),
 });
 
-export function factsOf(graph, { accidents, elements, timetable, counts, countsCredit, countsLicence, stationTables }) {
+export const junctionsOf = ({ id, geo, starts }) =>
+  starts
+    ? starts.flatMap((start) =>
+        (JUNCTIONS[start.pack] || []).map((junction) => ({
+          ...junction,
+          at: carriedOver(junction.at, start.geo, geo),
+        })),
+      )
+    : JUNCTIONS[id] || [];
+
+export function factsOf(graph, sources) {
+  const { accidents, elements, timetable, municipalities, counts, known, stationTables, land, zone } = sources;
   const index = streetIndex(graph);
   const { to } = graphProjection(graph);
   const placed = accidents.map((a) => ({ ...a, ...to(a.lat, a.lon) }));
   const { spots, used } = accidentHotspots(index, placed);
-  const isPole = (el) => el.type === 'node' && (el.tags?.highway === 'bus_stop' || el.tags?.railway === 'tram_stop');
-  const poles = elements.filter(isPole).map((el) => ({ ...to(el.lat, el.lon), name: el.tags.name }));
-  const stops = transitStops(index, timetable, pointGrid(poles), to);
+  const stops = transitStops(index, timetable, to, municipalities);
   const refs = edgeRefs(index, elements, to);
   const traffic = new Map();
-  for (const row of stationTraffic(index, countStations(stationTables, to), refs)) traffic.set(row.edge, row);
-  const local = counts ? streetTraffic(index, countLines(counts, to), refs) : [];
+  for (const row of stationTraffic(index, countStations(stationTables, to, land), refs)) traffic.set(row.edge, row);
+  const local = counts ? streetTraffic(index, countLines(counts, to, { fields: known?.fields, zone }), refs) : [];
   for (const row of local) if (row.counted || !traffic.has(row.edge)) traffic.set(row.edge, row);
   const flows = [...traffic.values()]
     .map((row) => ({ ...row, hundredsPerDay: row.perDay / 100 }))
@@ -177,7 +210,7 @@ export function factsOf(graph, { accidents, elements, timetable, counts, countsC
       SOURCES.accidents,
       SOURCES.map,
       SOURCES.timetable,
-      ...(local.length ? [countsCredit] : []),
+      ...(local.length ? [known.credit] : []),
       SOURCES.stations,
     ],
     accidents: {
@@ -187,24 +220,22 @@ export function factsOf(graph, { accidents, elements, timetable, counts, countsC
       used,
       ...table(HOTSPOT_FIELDS, spots),
     },
-    scenes: table(SCENE_FIELDS, junctionScenes(spots, JUNCTIONS[graph.id] || [], isTrainedJunction)),
+    scenes: table(SCENE_FIELDS, junctionScenes(spots, junctionsOf(graph), isTrainedJunction)),
     stops: { date: timetable.date, hours: DAY_HOURS, ...table(STOP_FIELDS, stops) },
     crossings: { kinds: CROSSING_KINDS, ...table(CROSSING_FIELDS, crossings(index, elements, to)) },
     places: { kinds: PLACE_KINDS, ...table(PLACE_FIELDS, placesByRoad(index, elements, to)) },
     traffic: table(TRAFFIC_FIELDS, flows),
   };
   for (const [name, own] of Object.entries(LICENCES)) {
-    const licences = name === 'traffic' && local.length ? [...own, countsLicence] : own;
+    const licences = name === 'traffic' && local.length ? [...own, known.licence] : own;
     facts[name] = { licences, ...facts[name] };
   }
   return { facts, index, spots, stops };
 }
 
 function describe({ facts, index, spots, stops }) {
-  const share = (n, of) => Math.round((100 * n) / Math.max(1, of)) + ' %';
   console.log(
-    `  ${facts.accidents.used} accidents, ${spots.length} hotspots, ${stops.length} stops ` +
-      `(${share(stops.filter((s) => s.mapped).length, stops.length)} at a mapped pole), ` +
+    `  ${facts.accidents.used} accidents, ${spots.length} hotspots, ${stops.length} stops, ` +
       `${facts.crossings.rows.length} crossings, ${facts.places.rows.length} places, ` +
       `${facts.traffic.rows.length} edges with traffic (${facts.traffic.rows.filter((r) => r[2]).length} counted)`,
   );
@@ -227,28 +258,32 @@ export async function buildFacts(record, dir, { offline = false, cache = default
   const graph = readJson(path.join(dir, 'graph.json'));
   const neighbours = CITIES.filter((c) => c.id !== id).map((c) => readJson(path.join(packDir(c.id), 'graph.json')));
   const region = regionOf(graphBox(graph), neighbours.map(graphBox));
-  const accidents = [];
+  let accidents = [];
   for (const year of YEARS) {
     const name = `Unfallorte${year}`;
     const file = path.join(cache, 'unfall', name + '.zip');
     await download(file, ACCIDENTS + name + '_EPSG25832_CSV.zip', offline);
-    accidents.push(...parseAccidents(await accidentTable(file), region));
+    accidents = accidents.concat(parseAccidents(await accidentTable(file), region));
   }
   const timetable = await timetableFor(cache, region, offline);
+  const municipalities = await municipalitiesIn(cache, region, offline);
   const stationTables = [];
   for (const year of STATION_YEARS) {
     const file = await download(path.join(cache, 'bast', `jawe${year}.csv`), stationUrl(year), offline);
     stationTables.push(fs.readFileSync(file, 'latin1'));
   }
-  const known = sourcesOf(record).counts;
+  const { counts: known, utmZone: zone } = sourcesOf(record);
   const counts = known ? readJson(await download(path.join(cache, known.file), known.url, offline)) : null;
-  const elements = await mapElements(cache, id, graphBox(graph), offline);
-  const countsCredit = known?.credit;
-  const countsLicence = known?.licence;
-  const result = factsOf(graph, { accidents, elements, timetable, counts, countsCredit, countsLicence, stationTables });
-  const text = JSON.stringify(result.facts) + '\n';
-  fs.writeFileSync(path.join(dir, 'facts.json'), text);
-  console.log(`${id}: ${text.length} characters, ${zlib.gzipSync(text, { level: 9 }).length} bytes gzip`);
+  const elements = await mapElements(cache, record, graphBox(graph), offline);
+  const land = record.state.slice(3);
+  const tables = { accidents, elements, timetable, municipalities, counts, known, stationTables, land, zone };
+  const result = factsOf(graph, tables);
+  const texts = writeFacts(dir, result.facts, graph);
+  const sum = (of) => texts.reduce((total, text) => total + of(text), 0);
+  console.log(
+    `${id}: ${texts.length} files, ${sum((t) => t.length)} characters, ` +
+      `${sum((t) => zlib.gzipSync(t, { level: 9 }).length)} bytes gzip`,
+  );
   if (report) describe(result);
 }
 

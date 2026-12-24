@@ -1,7 +1,8 @@
 import { gridAdd, gridNear, makeGrid, mapGrids } from '../core/grid.js';
 import { roadsOnPavement } from '../core/pavement.js';
+import { walkBlocksOf } from '../core/pavement-houses.js';
 import { crowdMood, peoplePer100m } from '../core/streetlife.js';
-import { mulberry32, smooth01 } from '../core/util.js';
+import { mulberry32, smooth01, addAll } from '../core/util.js';
 
 const coats = [0x2b3444, 0x3a434c, 0x485648, 0x26282e, 0x7c6852, 0x5c363e, 0x3b4d63, 0x6b6860, 0x33473c, 0x4b423c];
 const REST = 1.05;
@@ -74,7 +75,7 @@ export function footpaths(e, cars, seed, density = usual, crossed = onlyThisRoad
     if (e.median?.sd === side || e.bay?.side === side) continue;
     const per100 = density(e, side);
     const blocks = [];
-    for (const [sd, a, b] of e.walkBlocks || []) if (side === sd) blocks.push([a, b]);
+    for (const [sd, a, b] of walkBlocksOf(e)) if (side === sd) blocks.push([a, b]);
     for (const [a, b] of crossed(e, side)) blocks.push([a, b]);
     if (e.bus?.side === side) blocks.push([e.bus.s - 11, e.bus.s + 11]);
     for (const car of cars) {
@@ -96,7 +97,7 @@ export function footpaths(e, cars, seed, density = usual, crossed = onlyThisRoad
           const busy = per100 > 5 && rand() < 0.2;
           const group = busy ? shoppers(e, side, start, span, rand) : stroll(e, side, start, span, rand);
           for (const { person: walker } of group) walker.heightEdge = e;
-          paths.push(...group);
+          addAll(paths, group);
           due -= Math.max(1, group.length);
         }
       }
@@ -324,7 +325,7 @@ function gather(map, parked, x, z, range) {
         ? known.paths
         : footpaths(e, cars || [], Math.imul(i + 1, 2654435761), density, crossed);
     kept.set(e, { cars, paths });
-    nearby.push(...paths);
+    addAll(nearby, paths);
   }
   settled = kept;
 }

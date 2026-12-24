@@ -16,6 +16,7 @@
   "lanes.structure": 96.93,
   "signs.priorityAtJunction": 75.15,
   "crossings.atStreet": 175,
+  "crossings.signals": 351,
   "stops.atStreet": 322,
   "lanes.advisory": 12564.34,
   "turns.banned": 233,

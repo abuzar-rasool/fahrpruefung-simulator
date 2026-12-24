@@ -206,3 +206,18 @@ test('a pedal key that is still held when the result opens starts nothing', ONE_
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
 });
+
+test('the start button of the mock test starts the drive at once, with no window in between', ONE_TEST, async () => {
+  const visitor = () => Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  const { page, errors } = await game('?nointro&debug&seed=7&mute', visitor);
+  await page.locator('#consentNo').click();
+  await page.locator('#bExam').click();
+  await page.locator('#bStartGo').click();
+  const now = await page.evaluate(() => ({
+    state: SIM.state,
+    mode: SIM.mode,
+    windows: [...document.querySelectorAll('[role$="dialog"]')].filter((el) => el.checkVisibility()).map((el) => el.id),
+  }));
+  assert.deepEqual(now, { state: 'drive', mode: 'exam', windows: [] });
+  assert.deepEqual(errors, []);
+});

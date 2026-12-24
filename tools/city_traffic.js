@@ -11,15 +11,17 @@ export const TRAFFIC_FIELDS = ['edge', 'hundredsPerDay', 'counted'];
 
 const german = (text) => Number(String(text).replaceAll('.', '').replace(',', '.'));
 
-export function countLines(collection, to) {
+const COUNT_FIELDS = { name: 'str_name', perDay: 'mittl_bel' };
+
+export function countLines(collection, to, { fields = COUNT_FIELDS, zone = 32 } = {}) {
   return collection.features
-    .filter((f) => f.geometry?.type === 'LineString' && f.properties.mittl_bel >= 100)
+    .filter((f) => f.geometry?.type === 'LineString' && f.properties[fields.perDay] >= 100)
     .map((f) => ({
-      name: f.properties.str_name || '',
-      perDay: f.properties.mittl_bel,
+      name: f.properties[fields.name] || '',
+      perDay: f.properties[fields.perDay],
       year: +String(f.properties.zaehldatum || '').slice(0, 4),
       points: f.geometry.coordinates.map(([e, n]) => {
-        const p = utmToLatLon(e, n);
+        const p = utmToLatLon(e, n, zone);
         return to(p.lat, p.lon);
       }),
     }));
@@ -85,7 +87,7 @@ export function edgeRefs(index, elements, to) {
   return refs;
 }
 
-export function countStations(tables, to) {
+export function countStations(tables, to, land = 'HE') {
   const stations = new Map();
   for (const text of tables) {
     const [head, ...rows] = text.split(/\r?\n/);
@@ -94,7 +96,7 @@ export function countStations(tables, to) {
       const cells = row.split(';');
       const get = (name) => (cells[names.indexOf(name)] || '').trim();
       const perDay = german(get('DTV_Kfz_W_Q'));
-      if (get('Land_Code') !== 'HE' || !(perDay > 0)) continue;
+      if (get('Land_Code') !== land || !(perDay > 0)) continue;
       const lat = Number(get('Koor_WGS84_N').replace(',', '.'));
       const lon = Number(get('Koor_WGS84_E').replace(',', '.'));
       stations.set(get('DZ_Nr'), {

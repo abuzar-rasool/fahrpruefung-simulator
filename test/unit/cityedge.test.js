@@ -33,6 +33,7 @@ test('a learner who drives out of town past the soft edge is asked to turn round
     assert.ok(k >= 0 && k < log.said.indexOf('Wir fahren hier weiter.'));
     for (let s = 0; s < 3; s++) driveStep(1 / 60, {}, null);
     assert.ok(P.e.id === EX.back.e, 'on the route again');
+    assert.equal(P.hand, false, 'the demo car drives on without the hand brake');
     assert.ok(portalAhead(P) === null, 'not heading out of the city');
     AP.astray = false;
     const left = EX.plan.length;

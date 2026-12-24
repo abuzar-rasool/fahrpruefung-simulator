@@ -22,6 +22,12 @@ export const ACTIONS = [
   { id: 'horn', de: 'Hupe', en: 'Horn', keys: ['KeyH'] },
   { id: 'recenter', de: 'Kopf-Tracking zentrieren', en: 'Re-centre head tracking', keys: ['KeyK'] },
   { id: 'repeat', de: 'Letzte Ansage wiederholen', en: 'Repeat the last instruction', keys: ['KeyI'] },
+  {
+    id: 'test',
+    de: 'Probeprüfung an der Prüfstelle starten',
+    en: 'Start the mock test at the test centre',
+    keys: ['Enter'],
+  },
 ];
 export const INPUT = {
   held: new Set(),
@@ -35,13 +41,14 @@ export const INPUT = {
 };
 const LOOK_ACTIONS = ['mirror', 'shL', 'shR'];
 export const keyWorks = (act) => INPUT.lookKeys || !LOOK_ACTIONS.includes(act);
+const isCode = (c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c);
 export function inputLoadMap(saved) {
+  const own = ({ id }) => (Array.isArray(saved?.[id]) ? saved[id].filter(isCode) : []);
+  const taken = new Set(ACTIONS.flatMap(own));
   for (const a of ACTIONS) {
-    const own =
-      saved && Array.isArray(saved[a.id])
-        ? saved[a.id].filter((c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c))
-        : null;
-    INPUT.map[a.id] = (own && own.length ? own : a.keys).concat(['Pad:' + a.id, 'Touch:' + a.id]);
+    const chosen = own(a);
+    const keys = chosen.length ? chosen : a.keys.filter((c) => !taken.has(c));
+    INPUT.map[a.id] = keys.concat(['Pad:' + a.id, 'Touch:' + a.id]);
   }
 }
 export const keyUnused = (code) =>

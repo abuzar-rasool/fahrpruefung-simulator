@@ -24,11 +24,12 @@ function clip(a, b, bounds) {
   return [at(lo), at(hi)];
 }
 
-function lines(out, id, street, points, bounds) {
+function lines(out, id, street, points, bounds, inside) {
   for (let k = 1; k < points.length; k++) {
     const pair = bounds ? clip(points[k - 1], points[k], bounds) : [points[k - 1], points[k]];
     if (!pair) continue;
     const [a, b] = pair;
+    if (inside && !(inside(a.x, a.z) && inside(b.x, b.z))) continue;
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const len = Math.hypot(dx, dz);
@@ -36,6 +37,8 @@ function lines(out, id, street, points, bounds) {
     if (len > 0) out.push({ id, street, x: a.x, z: a.z, dx, dz, len });
   }
 }
+
+const FAR = 40;
 
 function nearest(segments) {
   const size = 25;
@@ -67,8 +70,12 @@ function nearest(segments) {
         }
       }
     };
-    check(bins.get(Math.floor(x / size) + ',' + Math.floor(z / size)) || []);
-    if (min > size ** 2) check(segments);
+    const [i, j] = [Math.floor(x / size), Math.floor(z / size)];
+    check(bins.get(i + ',' + j) || []);
+    for (let r = 1; min > (r * size) ** 2 && r <= FAR; r++)
+      for (let a = i - r; a <= i + r; a++)
+        for (let b = j - r; b <= j + r; b += Math.abs(a - i) === r ? 1 : 2 * r) check(bins.get(a + ',' + b) || []);
+    if (min > (FAR * size) ** 2) check(segments);
     return { match, distance: Math.sqrt(min) };
   };
 }
@@ -132,24 +139,26 @@ function compare(from, to) {
   };
 }
 
-export function validateRoads(graph, pages) {
+function rectangle(outline) {
+  const values = (axis) => [...new Set(outline[0].map((p) => p[axis]))].sort((a, b) => a - b);
+  const bounds = { x: values('x'), z: values('z') };
+  if (outline.length !== 1 || bounds.x.length !== 2 || bounds.z.length !== 2)
+    throw new Error('Expected a rectangular district');
+  return bounds;
+}
+
+export function validateRoads(graph, pages, { data = mergeData(pages), inside } = {}) {
   const [lat, lon, dx, dz] = graph.geo;
   const proj = projector(lat, lon);
-  const { ways } = readCity(mergeData(pages), (lat, lon) => {
+  const { ways } = readCity(data, (lat, lon) => {
     const p = proj.to(lat, lon);
     return { x: p.x + dx, z: p.z + dz };
   });
   const unflatten = (flat) =>
     Array.from({ length: flat.length / 2 }, (_, i) => ({ x: flat[i * 2], z: flat[i * 2 + 1] }));
-  const ring = unflatten(graph.outline[0]);
-  const bounds = {};
-  for (const axis of ['x', 'z']) {
-    const values = [...new Set(ring.map((p) => p[axis]))];
-    if (values.length !== 2 || graph.outline.length !== 1) throw new Error('Expected a rectangular district');
-    bounds[axis] = values.sort((a, b) => a - b);
-  }
+  const bounds = inside ? null : rectangle(graph.outline.map(unflatten));
   const source = [];
-  for (const w of ways) lines(source, w.id, w.attr.name, w.nodes, bounds);
+  for (const w of ways) lines(source, w.id, w.attr.name, w.nodes, bounds, inside);
   const generated = [];
   for (const [i, [a, b, , , , name, shape]] of graph.edges.entries()) {
     lines(

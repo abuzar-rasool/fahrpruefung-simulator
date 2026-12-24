@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { CITY_DRIVES_FILE, CITY_SEEDS, driveTrace, readJson, writeJson } from '../test/helpers/fingerprint.js';
+import { addAll } from '../js/core/util.js';
 
 const USAGE = `node tools/fingerprint.js <command>
   check-city   drive the ${CITY_SEEDS.length} demonstration exams in the whole city of Offenbach and compare with test/fingerprints/city-drives.json
@@ -26,7 +27,7 @@ function runJobs(jobs, freshWorkerEach) {
     });
   const pool = Array.from({ length: Math.min(cores, parts.length) }, async () => {
     const out = [];
-    while (next < parts.length) out.push(...(await runPart(parts[next++])));
+    while (next < parts.length) addAll(out, await runPart(parts[next++]));
     return out;
   });
   return Promise.all(pool).then((lists) => {

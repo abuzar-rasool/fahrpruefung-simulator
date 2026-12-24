@@ -13,6 +13,8 @@ export const BRIDGE = {
   rail: 1,
   post: 4,
   parapet: 1.1,
+  low: 0.15,
+  piece: 0.5,
   cap: 0.3,
 };
 const COLOUR = {
@@ -145,9 +147,56 @@ function slopeWidths(road, lower) {
   });
 }
 
+function insideRing(ring, x, z) {
+  const sides = ring.map(([ax, , az], k) => {
+    const [bx, , bz] = ring[(k + 1) % ring.length];
+    return (bx - ax) * (z - az) - (bz - az) * (x - ax);
+  });
+  return sides.every((v) => v >= -0.01) || sides.every((v) => v <= 0.01);
+}
+
+function openEdges(sec, others) {
+  const [a, b, c, d] = sec.ring;
+  const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+  const open = [];
+  for (const [p, q] of [[a, b], [c, d], ...(sec.startA ? [[d, a]] : []), ...(sec.endB ? [[b, c]] : [])]) {
+    const parts = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / BRIDGE.piece));
+    let from = null;
+    for (let k = 0; k <= parts; k++) {
+      const [x, , z] = mix(p, q, (k + 0.5) / parts);
+      const free = k < parts && !others.some((other) => insideRing(other.ring, x, z));
+      if (free) from ??= k;
+      else if (from !== null) {
+        open.push([mix(p, q, from / parts), mix(p, q, k / parts)]);
+        from = null;
+      }
+    }
+  }
+  return open;
+}
+
+function lowJunctionEdges(roads, nodes) {
+  for (const n of nodes) {
+    if (n.arms.length < 3) continue;
+    const near = n.arms.flatMap(({ r, end }) => {
+      const road = roads[r];
+      return (road.sections || []).filter(
+        (sec) => sec.kind === 'cut' && (end ? sec.s1 > road.len - road.trimB - 5 : sec.s0 < road.trimA + 5),
+      );
+    });
+    for (const sec of near)
+      if (sec.junction && Math.min(...sec.ring.map((p) => p[1])) < -BRIDGE.low)
+        sec.open = openEdges(
+          sec,
+          near.filter((other) => other !== sec),
+        );
+  }
+}
+
 export function embankments(roads, nodes, index, size) {
   const lower = lowerRoads(roads, index, size);
   for (const road of roads) if (road.sections) slopeWidths(road, lower);
+  lowJunctionEdges(roads, nodes);
   const deckEnd = (road, end) => {
     const list = road.sections || [];
     const sec = end ? list.at(-1) : list[0];
@@ -224,6 +273,7 @@ function cutFaces(g, sec) {
   const [a, b, c, d] = sec.ring;
   g.color(COLOUR.wall);
   g.quad(rim(a), rim(d), rim(c), rim(b));
+  for (const [p, q] of sec.open || []) g.quad(rim(p), rim(q), at(q, 0.2), at(p, 0.2));
   if (sec.junction) return;
   g.quad(rim(a), rim(b), at(b, 0.2), at(a, 0.2));
   g.quad(rim(c), rim(d), at(d, 0.2), at(c, 0.2));
@@ -431,6 +481,7 @@ export function bridgeInstances(roads, index, size) {
     if (!road.sections) continue;
     for (const sec of road.sections) {
       const [l0, l1, r1, r0] = sec.ring;
+      for (const [k, [p, q]] of (sec.open || []).entries()) rail(`${road.i} ${sec.s0} ${k}`, p, q, 0, 0);
       if (sec.junction) continue;
       if (sec.kind === 'deck') {
         for (const [key, p0, p1, q0, q1] of [

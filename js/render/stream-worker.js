@@ -1,8 +1,12 @@
-import { marketFrontages } from '../data/offenbach-frontages.js';
-import { forecourtTrees } from '../data/offenbach-places.js';
+import { workerDetail } from './world-detail.js';
+import { worldCellUrl, worldKey } from '../core/world-format.js';
+import { SQUARE } from './squares.js';
 import { speciesTable } from '../core/cover.js';
-import { decodeBuildingTile } from '../core/tiles.js';
+import { matchShops, shopGrid, shopNames, shopsAround } from '../core/shop-match.js';
+import { joinPlaces, openPlaces, segmentsOf } from './house-places.js';
+import { decodeBuildingTile, tileOf } from '../core/tiles.js';
 import { buildingTilesFor, meshTile, roadIndex, tileParts } from './stream-mesh.js';
+import { addAll } from '../core/util.js';
 
 const S = { base: '', have: new Set(), cache: new Map(), roads: [], nodes: [], index: new Map(), look: {}, site: null };
 const KEEP = 24;
@@ -20,8 +24,10 @@ function load([a, b]) {
         })
         .then((buf) => {
           const tile = decodeBuildingTile(new Uint8Array(buf));
-          if (S.forecourtTrees && a === -1 && b === -2 && tile.ground)
-            tile.ground.trees.push(...S.forecourtTrees.flat());
+          if (S.placeAt) joinPlaces(tile.parts, S.placeAt, S.nearRoads);
+          const trees = S.forecourtTrees.get(key);
+          if (trees && tile.ground) addAll(tile.ground.trees, trees);
+          if (S.shops) tile.storefronts = matchShops(shopsAround(S.shops, tile), tile.parts);
           return tile;
         }),
     );
@@ -30,6 +36,39 @@ function load([a, b]) {
   S.cache.set(key, hit);
   while (S.cache.size > KEEP) S.cache.delete(S.cache.keys().next().value);
   return hit;
+}
+
+const scenery = new Map();
+async function detailAt(i, j) {
+  if (!S.world) return S;
+  const key = worldKey(i * SQUARE, j * SQUARE);
+  if (!S.world.keys.has(key)) return { roads: [], nodes: [], index: new Map(), worldLamps: [] };
+  if (!scenery.has(key))
+    scenery.set(
+      key,
+      fetch(worldCellUrl(S.world, key), { cache: 'force-cache', signal: AbortSignal.timeout(15000) })
+        .then(async (response) => {
+          if (!response.ok) throw new Error('Missing world detail ' + key);
+          const { roads, nodes, lamps, trees, frontages } = workerDetail(key, await response.text(), S.world.revision);
+          return {
+            roads,
+            nodes,
+            frontages,
+            index: roadIndex(roads, nodes),
+            worldLamps: lamps,
+            species: speciesTable(trees),
+          };
+        })
+        .catch((error) => {
+          scenery.delete(key);
+          throw error;
+        }),
+    );
+  const result = scenery.get(key);
+  scenery.delete(key);
+  scenery.set(key, result);
+  while (scenery.size > KEEP) scenery.delete(scenery.keys().next().value);
+  return result;
 }
 
 function buffersOf(result) {
@@ -44,10 +83,18 @@ function buffersOf(result) {
 self.onmessage = async ({ data }) => {
   if (data.type === 'init') {
     S.base = data.base;
-    const bundled = S.base.endsWith('towns/offenbach/v1/');
-    S.frontages = data.frontages ?? (bundled ? marketFrontages : null);
-    S.forecourtTrees = data.forecourtTrees ?? (bundled ? forecourtTrees : null);
-    S.storefronts = data.storefronts;
+    S.world = data.world && { ...data.world, keys: new Set(data.world.keys) };
+    S.frontages = data.frontages;
+    S.forecourtTrees = new Map();
+    for (const [x, z] of data.forecourtTrees || []) {
+      const key = tileOf(x, z).join(',');
+      if (!S.forecourtTrees.has(key)) S.forecourtTrees.set(key, []);
+      S.forecourtTrees.get(key).push(x, z);
+    }
+    S.shops = Array.isArray(data.storefronts) ? shopGrid(shopNames({ shops: data.storefronts })) : null;
+    S.storefronts = S.shops ? null : data.storefronts;
+    S.placeAt = data.oldPlaces && openPlaces(data.oldPlaces);
+    S.nearRoads = S.placeAt && segmentsOf(data.roads.map(({ pts }) => pts.flatMap(({ x, z }) => [x, z])));
     S.detailed = data.detailed;
     S.paved = data.paved;
     S.species = data.trees && speciesTable(data.trees);
@@ -65,24 +112,27 @@ self.onmessage = async ({ data }) => {
   if (data.type !== 'tile') return;
   const t0 = performance.now();
   try {
-    const decoded = await Promise.all(buildingTilesFor(data.i, data.j).map(load));
+    const [decoded, local] = await Promise.all([
+      Promise.all(buildingTilesFor(data.i, data.j).map(load)),
+      detailAt(data.i, data.j),
+    ]);
     const result = meshTile({
       i: data.i,
       j: data.j,
       parts: tileParts(decoded, data.i, data.j),
-      roads: S.roads,
-      nodes: S.nodes,
-      keys: S.index.get(data.i + ',' + data.j),
+      roads: local.roads,
+      nodes: local.nodes,
+      keys: local.index.get(data.i + ',' + data.j),
       detail: data.detail,
       skipShell: data.skipShell,
       decoded,
       site: S.site,
-      storefronts: S.storefronts,
-      frontages: S.frontages,
+      storefronts: S.shops ? Object.assign({}, ...decoded.map((tile) => tile.storefronts)) : S.storefronts,
+      frontages: local.frontages ?? S.frontages,
       detailed: S.detailed,
       paved: S.paved,
-      species: S.species,
-      worldLamps: S.worldLamps,
+      species: local.species,
+      worldLamps: local.worldLamps,
       skipRoads: S.skipRoads,
       look: S.look.trees != null ? S.look : undefined,
       walls: S.look.walls,

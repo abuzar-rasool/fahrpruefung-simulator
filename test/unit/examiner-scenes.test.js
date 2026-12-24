@@ -8,20 +8,6 @@ import { doTask } from '../helpers/scene-tasks.js';
 import { useSceneTown } from '../helpers/scene-town.js';
 import { car } from '../helpers/scene-traffic.js';
 
-const MOST_WITHOUT_SCENE = 10;
-const NO_SCENE_YET = {
-  closed: 'needs a staged road closure, see signtrap.test.js',
-  gore: 'the examiner can never give it: past the exit the car already counts as on the ramp',
-  indearly: 'needs a side street shortly before the turn, see turnfaults.test.js',
-  kerbLow: 'needs a driveway, see kerbs.test.js',
-  kerbRamp: 'needs a lowered kerb, see kerbs.test.js',
-  lookout: 'belongs to a staged junction exercise, see junction-practice.test.js',
-  rbfast: 'only the roundabouts of made-up towns have it, the ones in real cities do not',
-  train: 'only made-up towns have level crossings',
-  trapbrake: 'needs a staged road closure, see signtrap.test.js',
-  trapstop: 'needs a staged road closure, see signtrap.test.js',
-};
-
 const CROSSINGS = [
   'oneway',
   'rightBeforeLeft',
@@ -64,9 +50,10 @@ function drivesCleanly(scene, about) {
 for (const scene of SCENES)
   test(`a driver who ${scene.when} gets the fault ${scene.fault}, a careful driver gets none`, () => {
     drivesCleanly(scene, scene.fault);
-    const { faults, severity } = play(scene, scene.careless);
+    const { faults, severity, times } = play(scene, scene.careless);
     assert.deepEqual(faults.toSorted(), [scene.fault, ...(scene.also || [])].toSorted());
     if (scene.severity) assert.equal(severity[scene.fault], scene.severity);
+    if (scene.times) assert.equal(times(scene.fault), scene.times);
   });
 
 for (const crossing of CROSSINGS)
@@ -127,7 +114,7 @@ for (const { when, scene, others, brakes, faults = [] } of NOT_TO_BLAME)
     assert.ok(hardest >= brakes[0] && hardest <= brakes[1], 'the other car brakes with ' + hardest);
   });
 
-test('every fault the examiner can give has a scene, or stands in the list of those without one', () => {
+test('every fault the examiner can give has a scene', () => {
   const calls = faultCalls();
   const given = new Set([...Object.keys(FAULT_TITLES), ...calls.flatMap((c) => c.codes)]);
   const praised = new Set(calls.filter((c) => c.praise).flatMap((c) => c.codes));
@@ -137,8 +124,7 @@ test('every fault the examiner can give has a scene, or stands in the list of th
   const played = new Set(SCENES.map((scene) => scene.fault));
   assert.deepEqual(
     faults.filter((code) => !played.has(code)).toSorted(),
-    Object.keys(NO_SCENE_YET),
-    'write a scene in test/helpers/examiner-scenes.js, and take the code off NO_SCENE_YET when it has one',
+    [],
+    'write a scene in test/helpers/examiner-scenes.js',
   );
-  assert.ok(Object.keys(NO_SCENE_YET).length <= MOST_WITHOUT_SCENE, 'the list may only get shorter');
 });

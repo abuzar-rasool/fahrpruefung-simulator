@@ -1,5 +1,6 @@
-import { gridAddSegment, gridNear, makeGrid } from '../core/grid.js';
-import { MAP, realTown } from '../core/map.js';
+import { MAP, cityFacts } from '../core/map.js';
+import { stonesAt, stonesOf } from '../core/paving.js';
+import { piecesNear, tramways } from '../core/tramways.js';
 import { clamp, smooth01 } from '../core/util.js';
 import { onYard } from '../core/kerbs.js';
 import { kerbContact } from './kerb.js';
@@ -72,27 +73,14 @@ function marksOn(e) {
   return marks;
 }
 
-const TRACKS = new WeakMap();
-function trackGrid(lines) {
-  let grid = TRACKS.get(lines);
-  if (grid) return grid;
-  grid = makeGrid();
-  for (const p of lines)
-    for (let i = 0; i + 3 < p.length; i += 2) {
-      const a = { x: p[i], z: p[i + 1] };
-      const b = { x: p[i + 2], z: p[i + 3] };
-      const length = Math.hypot(b.x - a.x, b.z - a.z);
-      if (length > 0.01) gridAddSegment(grid, { a, length, dx: (b.x - a.x) / length, dz: (b.z - a.z) / length }, a, b);
-    }
-  TRACKS.set(lines, grid);
-  return grid;
-}
-
 export const surfaceOf = (e) =>
   e.surface ||
   (e.vb ? 'paving' : (e.msigns || []).some((m) => m.code === 'bumps') ? 'poor' : ROAD_KIND[e.kind] || 'asphalt');
 
 function surfaceAt(e, s) {
+  const junction = s < e.trimA ? e.na : s > e.len - e.trimB ? e.nb : null;
+  const stones = junction && stonesAt(junction);
+  if (stones || (junction && stonesOf(e))) return stones || 'asphalt';
   const k = Math.min(s - e.trimA, e.len - e.trimB - s);
   const strip = !MAP.info?.city && e.zone && e.core?.len > COBBLE_STRIP.street;
   return strip && k > COBBLE_STRIP.from && k < COBBLE_STRIP.to ? 'cobbles' : surfaceOf(e);
@@ -112,12 +100,9 @@ function rollOver(wheel, tyre, mark, speed, time) {
   strike(tyre, mark.on, mark.height, speed, time);
 }
 
-const near = [];
-function crossTracks(lines, wheels, before, P, time) {
-  const grid = trackGrid(lines);
-  gridNear(grid, P.x, P.z, REACH, near);
-  for (const k of near) {
-    const { a, length, dx, dz } = grid.items[k];
+function crossTracks(tracks, wheels, before, P, time) {
+  for (const k of piecesNear(tracks, P.x, P.z, REACH)) {
+    const { a, length, dx, dz } = tracks.grid.items[k];
     for (let i = 0; i < 4; i++) {
       const w = wheels[i];
       const along = (w.x - a.x) * dx + (w.z - a.z) * dz;
@@ -198,8 +183,8 @@ function moveWheels(wheels, P, loc) {
 }
 
 function meetMarks(wheels, P, loc, time) {
-  const tracks = MAP.city && realTown()?.tram;
-  if (tracks?.length) crossTracks(tracks, wheels, from, P, time);
+  const tracks = tramways(MAP, cityFacts());
+  if (tracks.lines.length) crossTracks(tracks, wheels, from, P, time);
   if (loc) crossMarks(loc.e, wheels, P, time);
 }
 

@@ -8,9 +8,9 @@ const RIM = 1250;
 const REACH = 16000;
 const LAT = 110540;
 
-export function skylineTowers([lat0, lon0, dx, dz]) {
+export function skylineTowers([lat0, lon0, dx, dz], list = SKYLINE) {
   const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
-  return SKYLINE.map(([lat, lon, height, hl, hw, angle, from], i) => ({
+  return list.map(([lat, lon, height, hl, hw, angle, from], i) => ({
     x: (lon - lon0) * kx + dx,
     z: -(lat - lat0) * LAT + dz,
     height,
@@ -75,8 +75,8 @@ function clearAir(g) {
   g.fillRect(0, 0, 64, 256);
 }
 
-export function makeSkyline(geo) {
-  const towers = skylineTowers(geo);
+export function makeSkyline({ geo, skyline, houses }) {
+  const towers = skylineTowers(geo, houses?.skyline ?? skyline);
   const day = facadeCanvas(clearAir);
   const night = facadeCanvas(litOffices);
   const material = new THREE.MeshLambertMaterial({

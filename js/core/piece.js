@@ -1,5 +1,5 @@
 import { CITY, MAP, START, buildPieceMap, setCityGraph } from './map.js';
-import { hyp } from './util.js';
+import { hyp, addAll } from './util.js';
 
 export const PIECES = {
   tuv: { at: 'start', r: 450, de: 'TÜV-Hof mit Rowentastraße und Waldstraße' },
@@ -40,7 +40,7 @@ export function pieceRoute(M, goals, from = { e: M.edges[START.edge], i: 0 }) {
     const test = typeof goal === 'function' ? goal : (e) => e.id === goal;
     const leg = pathTo(M, at, test);
     if (!leg) return null;
-    steps.push(...leg.steps);
+    addAll(steps, leg.steps);
     at = leg.end;
   }
   let len = 0;

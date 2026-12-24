@@ -1,3 +1,16 @@
+import { boundsOf } from '../core/util.js';
+
+const REACH = 3600;
+const NEAR = 1500;
+
+export function cutsNear(cells, { x, z }) {
+  const near = [];
+  for (const { local } of cells.values())
+    for (const cut of local.cuts || [])
+      if (overlaps(cut.bounds, [x - NEAR, z - NEAR, x + NEAR, z + NEAR])) near.push(cut);
+  return near;
+}
+
 export function tunnelCuts(roads) {
   const cuts = [];
   for (const road of roads)
@@ -83,11 +96,10 @@ export function cutGroundAreas(g, start, cuts) {
 }
 
 export function cityGround(roads, cuts) {
-  const xs = roads.map((r) => r.pts[0].x);
-  const zs = roads.map((r) => r.pts[0].z);
-  const x0 = Math.min(...xs) - 3600;
-  const z0 = Math.min(...zs) - 3600;
-  const size = Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0) + 3600;
+  const box = boundsOf(roads.map((r) => r.pts[0]));
+  const x0 = box.x0 - REACH;
+  const z0 = box.z0 - REACH;
+  const size = Math.max(box.x1 - x0, box.z1 - z0) + REACH;
   const pos = [];
   const uv = [];
   const idx = [];

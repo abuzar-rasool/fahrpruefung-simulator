@@ -37,11 +37,14 @@
     'frankfurt-kalbach': 'Frankfurt am Main',
     'frankfurt-rebstock': 'Frankfurt am Main',
     hanau: 'Hanau',
+    muenchen: 'München',
+    paderborn: 'Paderborn',
+    bamberg: 'Bamberg',
   };
   const ids = Object.keys(STYLES);
   const seed = Number((q.match(/[?&]seed=(\d+)/) || [])[1] || 0);
   const saved = opt.city && REAL[opt.town] ? opt.town : 'offenbach';
-  const real = (q.match(/[?&]town=([a-z0-9-]+)/) || [])[1] || (seed ? '' : saved);
+  const real = (q.match(/[?&]town=([a-z0-9-]+)/) || [])[1] || (seed && !/[?&]world=/.test(q) ? '' : saved);
   const style = STYLES[opt.townStyle] ? opt.townStyle : ids[(Math.imul(seed | 0, 2654435761) >>> 0) % ids.length];
   const place = REAL[real] ? real : style;
   const nameNow = () => REAL[place] || STYLES[place][root.dataset.lang === 'en' ? 1 : 0];

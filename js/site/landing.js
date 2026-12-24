@@ -233,7 +233,12 @@ function headTurn() {
 }
 
 function towns() {
-  const names = { offenbach: 'Offenbach am Main', frankfurt: 'Frankfurt am Main' };
+  const names = {
+    offenbach: 'Offenbach am Main',
+    frankfurt: 'Frankfurt am Main',
+    paderborn: 'Paderborn',
+    bamberg: 'Bamberg',
+  };
   const buttons = all('[data-town]');
   for (const b of buttons)
     b.addEventListener('click', () => {

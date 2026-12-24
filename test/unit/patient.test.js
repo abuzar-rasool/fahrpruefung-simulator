@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { patientPipelines } from '../../js/render/patient.js';
+import { patientPipelines, wholeShaders } from '../../js/render/patient.js';
 
 const graphicsCard = () => {
   const made = [];
@@ -68,4 +68,21 @@ test('loading does not go on forever when every picture asks for one more shader
   }, 3);
   assert.equal(complete, false);
   assert.equal(drawn, 3);
+});
+
+test('a shader made in the background is finished before anything else gets a turn', async () => {
+  const turns = [];
+  const nodes = {
+    getForRender(object, pause = null) {
+      turns.push(`${object} starts`);
+      if (pause) return pause().then(() => turns.push(`${object} ends`));
+      turns.push(`${object} ends`);
+      return `${object} shader`;
+    },
+    getForRenderAsync: (object, pause) => Promise.resolve(nodes.getForRender(object, pause)),
+  };
+  wholeShaders(nodes);
+  const nextPicture = async () => turns.push('picture');
+  assert.equal(await nodes.getForRenderAsync('bench', nextPicture), 'bench shader');
+  assert.deepEqual(turns, ['bench starts', 'bench ends']);
 });

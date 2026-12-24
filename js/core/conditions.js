@@ -23,9 +23,9 @@ const CHOICES = {
   ],
 };
 
-function pick(list) {
+function pick(list, random) {
   if (typeof window === 'undefined' || navigator.webdriver) return list[0][0];
-  let r = Math.random();
+  let r = random ? random() : Math.random();
   for (const [v, w] of list) if ((r -= w) < 0) return v;
   return list[0][0];
 }
@@ -51,14 +51,14 @@ export function clampMoodOpt(opt) {
   return opt;
 }
 
-export function conditionFor(key, typical = null) {
+export function conditionFor(key, typical = null, random = null) {
   const set = SIM.opt[key];
   const list = CHOICES[key];
-  return list.some(([v]) => v === set) ? set : typical || pick(RANDOM_ONLY[key] || list);
+  return list.some(([v]) => v === set) ? set : typical || pick(RANDOM_ONLY[key] || list, random);
 }
 
-export function rollConditions(keys = Object.keys(CHOICES), typical = {}) {
-  for (const k of keys) SIM.cond[k] = conditionFor(k, typical[k]);
+export function rollConditions(keys = Object.keys(CHOICES), typical = {}, random = null) {
+  for (const k of keys) SIM.cond[k] = conditionFor(k, typical[k], random);
   return SIM.cond;
 }
 

@@ -40,6 +40,23 @@ export const rand = (a, b) => a + (b - a) * RNG();
 export const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
 export const textHash = (t) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
 
+export function addAll(list, more) {
+  const count = more.length;
+  for (let i = 0; i < count; i++) list.push(more[i]);
+  return list;
+}
+
+export function boundsOf(points, pad = 0) {
+  const out = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  for (const { x, z } of points) {
+    out.x0 = Math.min(out.x0, x - pad);
+    out.x1 = Math.max(out.x1, x + pad);
+    out.z0 = Math.min(out.z0, z - pad);
+    out.z1 = Math.max(out.z1, z + pad);
+  }
+  return out;
+}
+
 export function lineX(p, d, q, e) {
   const den = d.x * e.z - d.z * e.x;
   if (Math.abs(den) < 1e-6) return null;

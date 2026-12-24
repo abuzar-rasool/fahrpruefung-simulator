@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { district, fromCenter } from './build_districts.js';
+import { district, graphAgain, fromCenter } from './build_districts.js';
 import { CACHE as cache, RECORDS, ROOT as root, cityRecord } from './city_sources.js';
+import { storefrontsOf } from './city_shops.js';
 import { cityStats } from './build_city.js';
 import { buildOffenbach } from './offenbach_source.js';
 import { collectPhotos, matchPhotos } from './shop_references.js';
@@ -30,6 +31,7 @@ export function inspectTiles(dir, index, graph) {
   const { roads, nodes } = graphRoads(graph);
   const keys = roadIndex(roads, nodes);
   const signs = [];
+  const storefronts = storefrontsOf(dir, index);
   const seen = new Set();
   const centres = new Set();
   let parts = 0;
@@ -48,7 +50,7 @@ export function inspectTiles(dir, index, graph) {
     for (const [, [x, z]] of tile.parts) {
       const id = x + ',' + z;
       centres.add(id);
-      if (index.storefronts?.[id] || index.frontages?.[id])
+      if (storefronts[id] || index.frontages?.[id])
         targets.add(Math.floor(x / STREAM_TILE) + ',' + Math.floor(z / STREAM_TILE));
     }
     for (const target of targets) {
@@ -62,7 +64,7 @@ export function inspectTiles(dir, index, graph) {
         keys: keys.get(target),
         detail: true,
         decoded: [tile],
-        storefronts: index.storefronts,
+        storefronts,
         frontages: index.frontages,
         detailed: true,
         skipRoads: true,
@@ -104,16 +106,24 @@ export function inspectTiles(dir, index, graph) {
   };
 }
 
+const ownBuild = (conf) => conf.id === 'offenbach';
+
 export async function buildPack(conf, dir, opts = {}) {
-  if (!conf.wholeCity) return district(conf, path.dirname(dir), opts.offline);
+  if (!ownBuild(conf)) return district(conf, path.dirname(dir), opts.offline);
   fs.mkdirSync(dir, { recursive: true });
   return buildOffenbach(dir, opts);
+}
+
+export async function buildGraph(conf, dir, { offline } = {}) {
+  if (ownBuild(conf)) throw new Error(`The graph of ${conf.id} is made by tools/build_city.js`);
+  if (!fs.existsSync(path.join(dir, 'graph.json'))) throw new Error(`No finished build in ${dir}`);
+  return graphAgain(conf, dir, offline);
 }
 
 export async function generate(id, opts = {}) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('Use a lowercase city id');
   const conf = opts.center ? fromCenter(opts.center, { ...opts, id }) : cityRecord(id, opts.config || RECORDS);
-  const full = !!conf.wholeCity;
+  const full = ownBuild(conf);
   if (opts.center && fs.existsSync(path.join(root, 'public/towns', id)))
     throw new Error('Use another id for a custom area');
   fs.mkdirSync(cache, { recursive: true });
@@ -136,7 +146,7 @@ export async function generate(id, opts = {}) {
     }
     if (opts.frontages) index.frontages = { ...index.frontages, ...read(opts.frontages) };
     write(file, index);
-    const shops = Object.values(index.storefronts || {}).flat();
+    const shops = Object.values(storefrontsOf(dir, index)).flat();
     const { anchors, ...coverage } = inspectTiles(dir, index, graph);
     const photos = opts.photos
       ? read(opts.photos)

@@ -16,7 +16,7 @@ import {
   leftOver,
   letWalk,
   nearJunction,
-  noteCruise,
+  notePace,
   notePassing,
   outOfTheWay,
   ownSignal,
@@ -52,7 +52,7 @@ const LEAD = {
   speed: 5.5,
   near: 40,
 };
-const SIGNAL = { rest: 4, last: 0.4, release: 5, near: 14, late: 5, quicker: 2 };
+const SIGNAL = { rest: 4, last: 0.4, release: 5, near: 14, late: 5, quicker: 2, longer: 25 };
 const STROLL = { before: 12, back: 1, pace: 1.4, hurry: 2.6, spare: 6, stop: 2.4, clear: 9 };
 const LEAVE = 1.6;
 
@@ -213,7 +213,13 @@ function holdSignal(S, plan) {
   const kept = nodes.map((n) => [n, n.sigOff]);
   const shift = (by) => nodes.forEach((n) => (n.sigOff = (n.sigOff || 0) + by));
   for (let k = 0; k < 480 && !SIGNAL_PLANS[plan]((t) => ownSignal(S, t)); k++) shift(0.25);
-  S.signal = { plan, shift, held: true, restore: () => kept.forEach(([n, off]) => (n.sigOff = off)) };
+  S.signal = {
+    plan,
+    shift,
+    held: true,
+    longer: SIGNAL.longer,
+    restore: () => kept.forEach(([n, off]) => (n.sigOff = off)),
+  };
 }
 
 function followFirst(v) {
@@ -256,12 +262,22 @@ function boredAtRed(S) {
   return S.node.arms.every(({ e }) => !/y/.test(sigState(S.node, e.id, TR.time, 'straight')));
 }
 
+function greenEndsTooSoon(S) {
+  const signal = S.signal;
+  if (ownSignal(S) === 'r') signal.wasRed = true;
+  return signal.wasRed && EX.P.apNode === S.node && ownSignal(S) === 'g' && ownSignal(S, SIGNAL.last) === 'y';
+}
+
 function stepSignal(S, dt) {
   const signal = S.signal;
   if (!signal || S.left) return;
   if (!signal.held) {
     if (S.crossers?.some((p) => p.state === 'cross') && ownSignal(S) === 'g') signal.shift(-dt);
     else if (boredAtRed(S)) signal.shift(SIGNAL.quicker * dt);
+    else if (greenEndsTooSoon(S) && signal.longer > 0) {
+      signal.longer -= dt;
+      signal.shift(-dt);
+    }
   } else if (signal.plan === 'closes' ? S.braked : learnerNear(S)) signal.held = false;
   else signal.shift(-dt);
 }
@@ -345,7 +361,7 @@ export function openScene(spec) {
 export function sceneTraffic(dt) {
   const S = SCENE.now;
   if (!S || S.result) return;
-  noteCruise(S, dt);
+  notePace(S, dt);
   stepSignal(S, dt);
   if (S.crossers) letWalk(S, arrival(S, beyondCrossing(S)));
   if (S.other === 'ahead') for (const v of S.actors || []) driveLead(S, v);

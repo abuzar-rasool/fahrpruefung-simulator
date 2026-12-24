@@ -33,7 +33,7 @@ async function load() {
     metric.append(strong, label);
     el('#stats').append(metric);
   }
-  const limit = Math.max(...graph.outline[0].map(Math.abs)) * 1.07;
+  const limit = graph.outline[0].reduce((most, v) => Math.max(most, Math.abs(v)), 0) * 1.07;
   const ctx = el('canvas').getContext('2d');
   ctx.translate(925, 925);
   ctx.scale(925 / limit, 925 / limit);

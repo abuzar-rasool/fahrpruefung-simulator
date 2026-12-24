@@ -1,3 +1,4 @@
+import { knowsTown, planRound } from './exam-round.js';
 import { countRushed, laneTask, rushed } from './lane-choice.js';
 import { OpenList } from './open-list.js';
 import { loopRoads } from './open-roads.js';
@@ -115,9 +116,11 @@ export function reach(net, from, { cost = (link) => link.secs, back = false, unt
   const via = new Array(size).fill(null);
   const open = new OpenList();
   const tree = { from, dist, secs, via };
-  dist[from] = 0;
-  secs[from] = 0;
-  open.push(from, 0);
+  for (const k of [from].flat()) {
+    dist[k] = 0;
+    secs[k] = 0;
+    open.push(k, 0);
+  }
   while (open.size) {
     const k = open.pop();
     const { d } = open;
@@ -140,7 +143,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false, unt
   return tree;
 }
 
-const stepOf = (link) => ({ node: link.c.node.id, out: link.c.out.id });
+export const stepOf = (link) => ({ node: link.c.node.id, out: link.c.out.id });
 export function stepsTo(tree, k) {
   const steps = [];
   for (let at = k; tree.via[at]; at = tree.via[at].from) steps.unshift(stepOf(tree.via[at]));
@@ -163,6 +166,23 @@ export function planSeconds(M, e, metres, plan, abSecs) {
       const c = st.back ? null : (n.connMap[at.id] || []).find((q) => q.out === o);
       secs += (c ? junctionWait(n, at, c.turn) : 0) + (st.back ? 0 : roadSeconds(o)) + (TASK_S[st.task] || 0);
     }
+    at = o;
+  }
+  return secs;
+}
+
+export const isOutside = (e) => (e.outside ?? e.kind === 'land') || e.kind === 'motorway' || e.kind === 'ramp';
+export function outsideSeconds(M, from, plan, abSecs = 0) {
+  let secs = 0;
+  let at = from;
+  for (const st of plan) {
+    const n = M.nodes[st.node];
+    const o = M.edges[st.out];
+    if (!n || !o) continue;
+    const c = st.back || st.ab ? null : (n.connMap[at.id] || []).find((q) => q.out === o);
+    if (st.ab) secs += abSecs;
+    if (c && isOutside(at)) secs += junctionWait(n, at, c.turn);
+    if (!st.back && isOutside(o)) secs += roadSeconds(o);
     at = o;
   }
   return secs;
@@ -252,7 +272,7 @@ const shuffled = (R, list) => {
 };
 const oneOf = (R, list) => list[Math.floor(R() * list.length)];
 
-class Trip {
+export class Trip {
   constructor(net, ways, wander, from) {
     this.net = net;
     this.ways = ways;
@@ -266,6 +286,7 @@ class Trip {
     this.tree = null;
     this.fast = null;
     this.gb = null;
+    this.box = null;
     this.turn = null;
     this.rev = null;
     this.park = null;
@@ -457,10 +478,11 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
   };
   const onStreets = (link) => (link.c.out.kind === 'ramp' ? Infinity : link.secs);
   const wayTo = (ends) => {
-    const trees = ends.map(([k]) => reach(net, k, { cost: onStreets, back: true }));
-    const nearest = (what) =>
-      Float64Array.from(net.out, (_, k) => trees.reduce((least, tree) => Math.min(least, tree[what][k]), Infinity));
-    const way = { dist: nearest('dist'), secs: nearest('secs') };
+    const way = reach(
+      net,
+      ends.map(([k]) => k),
+      { cost: onStreets, back: true },
+    );
     return way.secs.some((secs, k) => loop[k] && secs < Infinity) ? way : null;
   };
   const finals = open ? { rev: wayTo(corners), last: wayTo(open.parking) } : {};
@@ -505,6 +527,23 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     return best;
   };
   if (open) return bestRoaming();
+  const round =
+    knowsTown(M) &&
+    planRound({
+      M,
+      net,
+      ways,
+      R,
+      from,
+      first,
+      quiet,
+      corners,
+      things,
+      district,
+      autobahn: autobahn && R() < EXAM.autobahnShare ? autobahn(state) : null,
+      usable,
+    });
+  if (round) return round;
   return (
     (autobahn && R() < EXAM.autobahnShare && firstComplete(EXAM.autobahn, [autobahn(state)])) ||
     firstComplete(EXAM.country, countryRuns, district) ||

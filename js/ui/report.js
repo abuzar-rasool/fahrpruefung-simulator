@@ -4,7 +4,7 @@ import { MAP } from '../core/map.js';
 import {
   loadProgress,
   nextAfterDrive,
-  recordDistance,
+  recordDrive,
   recordExamOutcome,
   recordLessonAttempt,
   saveProgress,
@@ -14,6 +14,7 @@ import { INPUT } from '../input/controls.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { endAccident } from '../sim/accident.js';
 import { SCENE } from '../sim/junction-scene.js';
+import { RUN } from '../sim/situation-plan.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
 import { junctionLooks } from '../sim/junction-look.js';
 import { capsHtml, inputKind } from './keycaps.js';
@@ -22,14 +23,13 @@ import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
 import { $, tx } from './dom.js';
-import { placeIn } from './places.js';
-import { placeHasExam, routeMeta, townChoice } from './seedui.js';
+import { placeHasExam, routeMeta } from './seedui.js';
 import { noteResult, openRound, recordRound, roundState } from './again.js';
 import { bindReceipt, receiptHtml } from './receipt.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
 import { faultTitle } from './faulttitles.js';
-import { ROAM_NOTE, examNote } from './home.js';
+import { EXAM_NOTE, PRACTICE_NOTE, roamNote } from './home.js';
 import { LESSON_RUN, lessonClear } from './lesson-run.js';
 import { judgePlace } from '../sim/topic-run.js';
 import { roundResult } from '../core/topic-round.js';
@@ -289,7 +289,7 @@ function record({ lesson, lessonCompleted, incomplete, s, top, finished }) {
       topFaultCode: top ? top.fault.code : null,
       topFaultSev: top ? top.sev : 0,
     });
-  if (SIM.mode !== 'demo') prog = recordDistance(prog, s.dist);
+  if (SIM.mode !== 'demo') prog = recordDrive(prog, s.dist, RUN.done);
   saveProgress(prog);
   return prog;
 }
@@ -302,9 +302,9 @@ function setAction(button, id, kind, lesson, main) {
 }
 
 const CHOICES = {
-  roam: () => [ROAM_NAME, ROAM_NOTE],
-  exam: () => [MODES.exam.name, examNote(placeIn(townChoice()))],
-  choose: () => [MODES.free.name, ['Situation oder Straße wählen', 'Choose a situation or a street']],
+  roam: () => [ROAM_NAME, roamNote()],
+  exam: () => [MODES.exam.name, EXAM_NOTE],
+  choose: () => [MODES.free.name, PRACTICE_NOTE],
 };
 
 function setChoice(button, id) {

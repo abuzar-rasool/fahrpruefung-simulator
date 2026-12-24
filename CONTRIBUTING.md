@@ -171,8 +171,9 @@ Use the form **Examiner was wrong** and say which rule applies. A drive log give
 ## Licence of contributions
 
 This project has a **Source-Available (All Rights Reserved)** licence: see [LICENSE](LICENSE). You may view the code, run it locally
-for personal non-commercial practice, and open pull requests. Copying, redistribution, hosting mirrors and commercial use need
-written permission.
+for personal non-commercial practice, and open pull requests. Copying, redistribution, hosting mirrors, commercial use and AI training
+need written permission. You may use AI tools to understand the code and to prepare a pull request here, but not to copy or rewrite it
+for another project.
 
 By opening a pull request or submitting code, assets, or documentation to this repository, you certify that you have
 the right to submit the contribution and grant the project owners (Abuzar Rasool and Faaz) a perpetual, irrevocable,

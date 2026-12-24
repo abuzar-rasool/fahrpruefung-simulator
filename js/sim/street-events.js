@@ -14,6 +14,7 @@ export const VAN = {
   hint: 45,
 };
 const COURTESY = { after: 12, lasts: 14 };
+const SITE = { after: 15, lasts: 20, near: 26, apart: 10 };
 export const VAN_GAP = { fault: 0.4, serious: 0.2, seriousSpeed: ms(20) };
 export const HURRY = {
   speed: 2.7,
@@ -54,6 +55,7 @@ export const STREET = {
   hurry: null,
   busVisit: null,
   pull: null,
+  sites: new Set(),
 };
 
 export const setDeliveryPull = (pull) => {
@@ -65,6 +67,8 @@ const headingOf = (d) => Math.atan2(d.dz, d.dx);
 
 export function streetReset() {
   if (STREET.van) reopenLane(STREET.van);
+  for (const nw of STREET.sites) Object.assign(nw, { heldT: 0, letThrough: false });
+  STREET.sites.clear();
   Object.assign(STREET, { van: null, hurry: null, busVisit: null, vansLeft: 0, tried: new Map() });
 }
 
@@ -191,19 +195,49 @@ function removeVan(TR) {
   STREET.van = null;
 }
 
-export function courtesyStep(dt, TR) {
+function letThroughStep(nw, waiting, passing, { after, lasts }, dt) {
+  if (nw.letThrough || (waiting && !passing)) nw.heldT = (nw.heldT || 0) + dt;
+  else if (passing) nw.heldT = 0;
+  if (nw.heldT > after + lasts) nw.heldT = 0;
+  nw.letThrough = nw.heldT > after;
+}
+
+function vanCourtesy(dt, TR) {
   const van = STREET.van;
-  const nw = van.e.narrow;
   const at = (w) => (w.isPlayer ? laneAlong(w.e, w.dir, w.es) : w.s) - van.s;
   const own = TR.veh.filter((w) => w.e === van.e && w.idx === van.idx && !w.conn);
   if (TR.player && TR.player.e === van.e && TR.player.dir === van.idx && !TR.player.jx) own.push(TR.player);
   const past = -VAN.half - 2;
   const waiting = own.some((w) => w.v < 0.3 && at(w) < past && at(w) > -VAN.half - VAN.ramp - 12);
   const passing = own.some((w) => at(w) >= past && at(w) < VAN.half + VAN.ramp);
-  if (nw.letThrough || (waiting && !passing)) nw.heldT = (nw.heldT || 0) + dt;
-  else if (passing) nw.heldT = 0;
-  if (nw.heldT > COURTESY.after + COURTESY.lasts) nw.heldT = 0;
-  nw.letThrough = nw.heldT > COURTESY.after;
+  letThroughStep(van.e.narrow, waiting, passing, COURTESY, dt);
+}
+
+function siteCourtesy(dt, TR) {
+  const sites = new Map([...STREET.sites].map((nw) => [nw, { own: [], blocked: false }]));
+  const see = (w, e, idx, inJunction) => {
+    const nw = e?.narrow;
+    if (!nw || nw.live || inJunction || w.type === 'bike') return;
+    const es = w.isPlayer ? w.es : e.poly.project(w.x, w.z).s;
+    if (!sites.has(nw)) sites.set(nw, { own: [], blocked: false });
+    const site = sites.get(nw);
+    if (idx === (nw.side < 0 ? 1 : 0)) site.own.push({ v: w.v, at: idx === 0 ? es - nw.s0 : nw.s1 - es });
+    else if (es > nw.s0 - SITE.apart && es < nw.s1 + SITE.apart) site.blocked = true;
+  };
+  for (const w of TR.veh) see(w, w.e, w.idx, !!w.conn);
+  if (TR.player) see(TR.player, TR.player.e, TR.player.dir, !!TR.player.jx);
+  for (const [nw, { own, blocked }] of sites) {
+    const waiting = own.some(({ v, at }) => v < 0.3 && at < -3 && at > -SITE.near);
+    const passing = own.some(({ at }) => at >= -3 && at < nw.s1 - nw.s0 + 3);
+    letThroughStep(nw, waiting, passing, SITE, nw.letThrough && waiting && blocked ? 0 : dt);
+    if (nw.heldT) STREET.sites.add(nw);
+    else STREET.sites.delete(nw);
+  }
+}
+
+export function courtesyStep(dt, TR) {
+  if (STREET.van) vanCourtesy(dt, TR);
+  siteCourtesy(dt, TR);
 }
 
 const inView = (P, q) => Math.abs(wrapPi(Math.atan2(q.z - P.z, q.x - P.x) - P.h)) < STAGE.cone;

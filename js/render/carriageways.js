@@ -1,4 +1,4 @@
-import { Poly, hyp } from '../core/util.js';
+import { Poly, hyp, addAll } from '../core/util.js';
 import { RB as STANDARD_RING } from '../core/map.js';
 import { armKerb, cornerCurve, cornerFits } from '../core/kerbs.js';
 import { heightAt } from '../core/levels.js';
@@ -108,11 +108,11 @@ export function carriageways(M) {
     const level = profile ? (x, z) => heightAt(profile, e.poly.project(x, z).s) : flat;
     const c2 = (e.cs || 0) / 2;
     const islands = e.cs && e.isl ? e.isl.map(([a, b]) => [a - e.trimA, b - e.trimA, c2 - 0.25]) : [];
-    out.push(...ribbon(e.core, e.hw, level, 'edge ' + e.id, islands));
+    addAll(out, ribbon(e.core, e.hw, level, 'edge ' + e.id, islands));
     if (e.bus) {
       const sl = e.core.slice(e.bus.s - e.trimA - 10, e.bus.s - e.trimA + 10);
       const o = e.bus.side * (e.hw + 1.55);
-      out.push(...ribbon(new Poly(sl.offset(o).p), 1.55, level, 'bus bay ' + e.id));
+      addAll(out, ribbon(new Poly(sl.offset(o).p), 1.55, level, 'bus bay ' + e.id));
     }
     for (const [n, sg] of [
       [e.na, -1],
@@ -124,7 +124,7 @@ export function carriageways(M) {
           { x: p.x, z: p.z },
           { x: p.x + p.dx * sg * 500, z: p.z + p.dz * sg * 500 },
         ]);
-        out.push(...ribbon(ext, e.hw, flat, 'portal ' + e.id));
+        addAll(out, ribbon(ext, e.hw, flat, 'portal ' + e.id));
       }
   }
   for (const n of M.nodeList) {
@@ -146,8 +146,9 @@ export function carriageways(M) {
       out.push(ring(n, R.mini ? 0 : R.island + 0.5, R.outer));
       for (const a of n.arms) {
         const far = { x: n.x + a.d.x * a.trim, z: n.z + a.d.z * a.trim };
-        out.push(
-          ...ribbon(new Poly([{ x: n.x + a.d.x * 6, z: n.z + a.d.z * 6 }, far]), a.e.hw, flat, 'ring arm ' + n.id),
+        addAll(
+          out,
+          ribbon(new Poly([{ x: n.x + a.d.x * 6, z: n.z + a.d.z * 6 }, far]), a.e.hw, flat, 'ring arm ' + n.id),
         );
       }
       continue;
@@ -159,7 +160,8 @@ export function carriageways(M) {
       const a = n.arms[i];
       const b = n.arms[(i + 1) % K];
       const left = armKerb(a, a.e.hw, -1);
-      pts.push({ x: left.x, z: left.z }, ...cornerCurve(a, b, a.e.hw, b.e.hw, 8, fits[i]));
+      pts.push({ x: left.x, z: left.z });
+      addAll(pts, cornerCurve(a, b, a.e.hw, b.e.hw, 8, fits[i]));
     }
     if (pts.length > 2) out.push(polygon(pts, level, 'junction ' + n.id));
   }

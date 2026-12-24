@@ -68,7 +68,7 @@ export function joinRecords(records, now) {
       if ((joined.inputs[input] ??= value) !== value) joined.uncertain.push(`${input} changed during the test`);
     }
     Object.assign(joined.env, r.env);
-    joined.uncertain.push(...r.uncertain);
+    joined.uncertain = joined.uncertain.concat(r.uncertain);
     children += r.children;
     joined.cpu += r.cpu;
     joined.memory = Math.max(joined.memory, r.memory);

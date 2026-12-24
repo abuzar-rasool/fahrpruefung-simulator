@@ -49,6 +49,23 @@ test('moving off for a narrow section with a distant oncoming car is fair, right
     assert.equal(grade('narrow'), result, `${seconds} s before the oncoming car arrives`);
   }
 });
+test('moving off for a narrow section is fair while the oncoming car stops to let the learner through', () => {
+  for (const [letThrough, metres, result] of [
+    [false, 24, 2],
+    [true, 24, undefined],
+    [true, 12, 2],
+  ]) {
+    reset();
+    const e = MAP.edges.v45;
+    Object.assign(e.narrow, { letThrough });
+    pose(e, 0, e.narrow.s0 - 2 - e.trimA, 1);
+    const q = e.lane[1].at(e.len - e.trimB - (e.narrow.s1 + metres));
+    TR.veh.push({ type: 'car', e, idx: 1, v: 5, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), len: 4.3, wid: 1.8 });
+    exStep(dt);
+    assert.equal(grade('narrow'), result, `lets the learner through: ${letThrough}, ${metres} m away`);
+    e.narrow.letThrough = false;
+  }
+});
 test('time to pass a narrow section counts on gentle acceleration', () => {
   assert.equal(secondsToPass(30, 10), 3);
   assert.ok(secondsToPass(12, 0) > 4.5 && secondsToPass(12, 0) < 5.2);

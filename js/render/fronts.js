@@ -108,7 +108,8 @@ export function realFronts(ctx, data) {
     if (!fronts.length) continue;
     fronts.sort((a, b) => b.L - a.L);
     if (ctx.storefronts) {
-      const groups = storefrontBays(fronts, ctx.storefronts[part.x + ',' + part.z] || []);
+      const seen = part.facts?.shops?.map(([x, z, name, kind = -1]) => [x, z, kind, name]);
+      const groups = storefrontBays(fronts, seen || ctx.storefronts[part.x + ',' + part.z] || []);
       for (const f of fronts) {
         const bays = groups.get(f) || [];
         if (f.hall) {
@@ -188,7 +189,10 @@ function realFront(ctx, part, f, poi, paved, bays = null) {
   const W = (a, fo) => [b.x + b.ax * a + b.fx * fo, b.z + b.az * a + b.fz * fo];
   const ry = Math.atan2(b.fx, b.fz);
   const hash = (k) => wallSeed({ x: f.mx, z: f.mz }, k, 3);
-  const col = (i) => (i + 0.5) * (f.L / f.nu) - hw;
+  const { facts } = part;
+  const { cols, cell = f.L / f.nu } = f.known || {};
+  const col = (i) => (cols ? -cols[i] : (i + 0.5) * cell - hw);
+  const doors = (f.known && facts.doors) || [];
   const residential = part.use === 'r';
   const shop = bays
     ? bays.length > 0
@@ -197,14 +201,14 @@ function realFront(ctx, part, f, poi, paved, bays = null) {
       (residential && e.kind === 'main' && f.back < 2 && f.floors >= 3 && hash(1) < 0.35);
   if (ctx.detailed && f.back > -0.15 && f.L > 5 && f.top > 5) {
     const trim = G.plain;
-    trim.color(0x9f9b90);
+    trim.color(facts?.trim ?? 0x9f9b90);
     trim.box(P, -hw, hw, hd - 0.02, hd + 0.18, f.top - 0.22, f.top - 0.09);
     trim.color(0x6a6b69);
     trim.box(P, -hw + 0.16, -hw + 0.27, hd, hd + 0.12, 0.18, f.top - 0.18);
-    trim.color(0xc9c3b9);
+    trim.color(facts?.trim ?? 0xc9c3b9);
     for (let floor = 1; floor < f.floors; floor++) {
       const y = 0.3 + (floor + 0.23) * f.fh;
-      const half = (f.L / f.nu) * 0.24;
+      const half = cell * 0.24;
       for (let j = 0; j < f.nu; j++) {
         const x = col(j);
         trim.quad(P(x - half, hd, y), P(x + half, hd, y), P(x + half, hd + 0.18, y), P(x - half, hd + 0.18, y));
@@ -365,6 +369,17 @@ function realFront(ctx, part, f, poi, paved, bays = null) {
       G.plain.color(0x77736c);
       G.plain.box(P, entrance - 0.7, entrance + 0.7, hd + 0.08, hd + 0.38, 0.13, 0.21);
     }
+  } else if (doors.length) {
+    for (const [share, width, colour] of doors) {
+      const middle = hw - share * f.L;
+      const high = Math.min(width > 1.8 ? 3 : 2.45, 0.1 + f.fh * 0.86);
+      G.plain.color(facts.trim ?? 0xd9d5cb);
+      G.plain.box(P, middle - width / 2 - 0.2, middle + width / 2 + 0.2, hd, hd + 0.1, 0.1, high + 0.17);
+      G.plain.color(colour);
+      G.plain.box(P, middle - width / 2, middle + width / 2, hd, hd + 0.14, 0.1, high);
+      da ??= middle;
+    }
+    b.da = da;
   } else if (residential || part.use === 'c' || part.use === 'p') {
     da = col(Math.floor(hash(8) * f.nu));
     G.plain.color(0xd9d5cb);
@@ -375,7 +390,13 @@ function realFront(ctx, part, f, poi, paved, bays = null) {
     G.plain.box(P, da - 0.38, da + 0.12, hd + 0.14, hd + 0.155, 1.36, 2.27);
     b.da = da;
   }
-  if (residential && f.floors >= 2 && f.nu >= 2 && hash(11) < (b.urban ? 0.55 : 0.42)) {
+  if (facts)
+    for (const i of (f.known && facts.balconies) || [])
+      for (let fl = 1; fl < f.floors; fl++) {
+        const w = W(cols ? col(i) : -col(i), hd + 0.02);
+        ctx.put('balcony', w[0], w[1], ry, { y: 0.3 + fl * f.fh - 0.18, c: 0xe6e5df });
+      }
+  else if (residential && f.floors >= 2 && f.nu >= 2 && hash(11) < (b.urban ? 0.55 : 0.42)) {
     const bc = ctx.balC[Math.floor(hash(12) * ctx.balC.length)];
     const doorCol = da == null ? -1 : Math.floor((da + hw) / (f.L / f.nu));
     for (let fl = 1; fl < f.floors; fl++)

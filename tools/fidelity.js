@@ -3,7 +3,16 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { TOWNS } from './build_towns.js';
-import { CITY_BASELINE_FILE, CITY_FILE, CITY_METRICS, REF_FILE, measureCity, worse } from '../test/helpers/fidelity.js';
+import { startFrom } from '../js/core/starts.js';
+import {
+  CITY_BASELINE_FILE,
+  CITY_FILE,
+  CITY_METRICS,
+  REF_FILE,
+  measureCity,
+  readRef,
+  worse,
+} from '../test/helpers/fidelity.js';
 import { measureZones, osmTruth } from '../test/helpers/zones.js';
 
 const UA = 'glowlane-fidelity/1.0 (map accuracy check for a driving simulator)';
@@ -258,8 +267,17 @@ function report(write, metrics, measure, file) {
   } else if (bad) process.exitCode = 1;
 }
 
+function measureJoined(dir) {
+  const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
+  const { id, outline } = graph.cities.find(({ relation }) => relation === CITY);
+  const start = graph.starts.find(({ city, exam }) => city === id && exam);
+  return measureCity({ ...startFrom(graph, start.id), outline }, readRef(), dir);
+}
+
 const command = process.argv[2];
+const joined = process.argv.find((a) => a.startsWith('--dir='))?.slice(6);
 if (command === 'fetch') await fetchReference();
+else if (command === 'city' && joined) report(false, CITY_METRICS, () => measureJoined(joined), CITY_BASELINE_FILE);
 else if (command === 'city' || command === 'city-write')
   report(command === 'city-write', CITY_METRICS, () => measureCity(), CITY_BASELINE_FILE);
 else if (command === 'zones') {

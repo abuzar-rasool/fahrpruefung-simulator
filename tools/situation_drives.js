@@ -39,7 +39,7 @@ const drives = {
     ];
     if (drive.crash) list.push(`crash: ${drive.crash}`);
     else if (!drive.ended && kind !== 'free') list.push('not finished');
-    list.push(...serious(drive).map((f) => `serious: ${f}`));
+    for (const f of serious(drive)) list.push(`serious: ${f}`);
     for (const [what, most] of Object.entries(MOST[kind] || {}))
       if (drive[what].length > most) list.push(`${drive[what].length} ${what}`);
     return list;

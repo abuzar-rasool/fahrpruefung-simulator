@@ -9,7 +9,7 @@ import {
   MeshStandardMaterial,
   SRGBColorSpace,
 } from 'three';
-import { smooth01 } from '../core/util.js';
+import { addAll, smooth01 } from '../core/util.js';
 
 export const STEPS = 16;
 const POSES = STEPS + 2;
@@ -22,7 +22,10 @@ export function packBodies(bodies) {
   const words = [bodies.length];
   for (const parts of bodies) {
     words.push(parts.length);
-    for (const { vertices, index } of parts) words.push(vertices, index.length, ...index);
+    for (const { vertices, index } of parts) {
+      words.push(vertices, index.length);
+      addAll(words, index);
+    }
   }
   return new Uint8Array(new Uint16Array(words).buffer);
 }

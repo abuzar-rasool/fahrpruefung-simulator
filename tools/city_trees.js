@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { utmToLatLon } from './lod2_bulk.js';
+import { addAll } from '../js/core/util.js';
 
 const plausible = (east, north) => east > 1e5 && east < 9e5 && north > 5.2e6 && north < 6.2e6;
 
@@ -13,16 +14,67 @@ function parseNum(value) {
   return Number.isFinite(n) ? n : NaN;
 }
 
+async function ask(url) {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'glowlane-build (municipal tree cadastre for driving simulator)' },
+  });
+  if (!res.ok) throw new Error('Tree register download failed: ' + res.status);
+  return res.text();
+}
+
+const TREE_COLUMNS = 'Objekt ID;Rechtswert;Hochwert;Gattung/Art lateinisch;Kronendurchmesser;Baumhöhe';
+const TREE_PAGE = 50000;
+
+const TREE_FIELDS = { id: 'gisid', name: 'art_bot', crown: 'kronedurch', height: 'baumhoehe' };
+
+export const heightFromCrown = (crown) => (crown > 0 ? Math.round(Math.min(23, 3.5 + 1.35 * crown)) : '');
+
+export const treeRows = ({ features }, fields = TREE_FIELDS) =>
+  features
+    .filter((f) => ['Point', 'MultiPoint'].includes(f.geometry?.type))
+    .map(({ geometry, properties }) => {
+      const { id, name, crown, height } = fields;
+      const [east, north] = geometry.coordinates.flat().map((v) => v.toFixed(2));
+      return [
+        properties[id],
+        east,
+        north,
+        properties[name],
+        properties[crown],
+        height ? properties[height] : heightFromCrown(properties[crown]),
+      ]
+        .map((v) => String(v ?? '').replaceAll(';', ' '))
+        .join(';');
+    });
+
+async function treeLayers({ url, layers, format = 'application/json', fields = TREE_FIELDS }) {
+  const rows = [TREE_COLUMNS];
+  for (const layer of layers)
+    for (let start = 0; ; start += TREE_PAGE) {
+      const query = new URLSearchParams({
+        SERVICE: 'WFS',
+        VERSION: '2.0.0',
+        REQUEST: 'GetFeature',
+        TYPENAMES: layer,
+        PROPERTYNAME: [...Object.values(fields), 'geom'].join(),
+        OUTPUTFORMAT: format,
+        SORTBY: fields.id,
+        COUNT: String(TREE_PAGE),
+        STARTINDEX: String(start),
+      });
+      const page = JSON.parse(await ask(url + '?' + query));
+      addAll(rows, treeRows(page, fields));
+      if (page.features.length < TREE_PAGE) break;
+    }
+  return rows.join('\n') + '\n';
+}
+
 export async function fetchTreeCsv(register, cacheDir, offline = false, log = console.log) {
   const file = path.join(cacheDir, register.file);
   if (fs.existsSync(file)) return file;
   if (offline) throw new Error('Missing local tree register: ' + file);
   log('  downloading the tree register');
-  const res = await fetch(register.url, {
-    headers: { 'User-Agent': 'glowlane-build (municipal tree cadastre for driving simulator)' },
-  });
-  if (!res.ok) throw new Error('Tree register download failed: ' + res.status);
-  const text = await res.text();
+  const text = register.layers ? await treeLayers(register) : await ask(register.url);
   fs.mkdirSync(cacheDir, { recursive: true });
   fs.writeFileSync(file, text, 'utf8');
   return file;

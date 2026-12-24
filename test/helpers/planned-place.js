@@ -8,6 +8,7 @@ import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { RUN, fairPlaces } from '../../js/sim/situation-plan.js';
 import { situationOf } from '../../js/sim/situations.js';
+import { againLesson } from '../../js/ui/again.js';
 import { driveToJunction } from './learner.js';
 import { watchRoad } from './road-watch.js';
 import { demoFrom } from './topic-drive.js';
@@ -80,20 +81,29 @@ const report = ({ seen }) => ({
 
 const droveOn = ({ conn }) => EX.lastExit?.conn === conn && EX.t - EX.lastExit.t > AFTERWARDS && !RUN.now;
 
-export function driveWithCare(planned, { alone = false, watch = () => {} } = {}) {
+function driveFrom(spot, { begin = watchRoad, over = () => false, watch = () => {} } = {}) {
   setRng(mulberry32(1));
   withoutOthers();
-  startSimDrive('free', true, planned.spot);
-  const road = planOnly(planned);
-  if (alone) RUN.plan = [];
-  demoFrom(planned.spot);
-  while (!RUN.done.length && !EX.crash && !droveOn(planned) && EX.t < LONGEST) {
+  startSimDrive('free', true, spot);
+  const road = begin();
+  demoFrom(spot);
+  while (!RUN.done.length && !EX.crash && !over() && EX.t < LONGEST) {
     driveStep(DT, { keySteer: false }, null);
     road.step();
     watch();
   }
   return report(road);
 }
+
+export function driveWithCare(planned, { alone = false, watch } = {}) {
+  const begin = () => {
+    const road = planOnly(planned);
+    if (alone) RUN.plan = [];
+    return road;
+  };
+  return driveFrom(planned.spot, { begin, over: () => droveOn(planned), watch });
+}
+export const driveAgain = (fault) => driveFrom(againLesson({ code: fault.code, fault, back: fault.back }, 0, 1).spot);
 
 export function driveWithoutLooking(planned) {
   const { conn, spot } = planned;

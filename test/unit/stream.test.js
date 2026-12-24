@@ -20,12 +20,13 @@ import {
   vertexNormals,
 } from '../../js/render/stream-mesh.js';
 import { BRIDGE, bridgeInstances } from '../../js/render/bridges.js';
-import { cutGround, tunnelCuts } from '../../js/render/tunnel-ground.js';
+import { cityGround, cutGround, cutsNear, tunnelCuts } from '../../js/render/tunnel-ground.js';
 import {
   STREAM,
   STREAM_LAYER,
   STREAM_RANGE,
   dropPart,
+  loadFronts,
   showTileDetail,
   streamAdoptObjects,
   streamSquares,
@@ -325,6 +326,29 @@ test('a trim at a ramp station has a single endpoint for the offset kerb', () =>
   assert.ok(Math.abs(partial[1].y - 0.6) < 1e-9);
 });
 
+test('a tunnel far away in the loaded cells leaves the ground under the car', () => {
+  const cutAt = (x, z) => {
+    const p = [
+      [x, z],
+      [x + 20, z],
+      [x + 20, z + 8],
+      [x, z + 8],
+    ];
+    return { p, bounds: [x, z, x + 20, z + 8] };
+  };
+  const near = cutAt(1400, 0);
+  const cells = new Map([
+    ['0,0', { local: {} }],
+    ['2,0', { local: { cuts: [near] } }],
+    ['20,0', { local: { cuts: [cutAt(10300, 0)] } }],
+  ]);
+  assert.deepEqual(cutsNear(cells, { x: 0, z: 0 }), [near]);
+  assert.deepEqual(cutsNear(cells, { x: 5000, z: 0 }), []);
+  const { pos } = cityGround([{ pts: [{ x: 1400, z: 0 }] }], [near]);
+  const xs = pos.filter((_, k) => k % 3 === 0);
+  assert.ok(Math.min(...xs) <= -1800 && Math.max(...xs) >= 1800);
+});
+
 test('open tunnel approaches cut the ground and the covered stretch keeps its roof', () => {
   const square = (x0, x1) => [
     [x0, 0],
@@ -388,6 +412,23 @@ test('Marktplatz frontage signs are attached once across the tile boundary', () 
   });
   for (const { shops = [] } of Object.values(marketFrontages))
     for (const [, , name] of shops) assert.equal(names.filter((n) => n === name).length, 1, name);
+});
+
+test('a map brings its house fronts in a file, an older one in its index', async (t) => {
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(url);
+    return url.startsWith('a/')
+      ? Response.json({ version: 1, fronts: marketFrontages })
+      : new Response('', { status: 404 });
+  });
+  const warn = t.mock.method(console, 'warn', () => {});
+  const fronts = { file: 'fronts.json', bytes: 1 };
+  assert.deepEqual(await loadFronts('a/', { fronts }), marketFrontages);
+  assert.equal(await loadFronts('b/', { fronts }), undefined);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.deepEqual(await loadFronts('c/', { frontages: { '1,2': {} } }), { '1,2': {} });
+  assert.deepEqual(asked, ['a/fronts.json', 'b/fronts.json']);
 });
 
 test('all fixed tiles of the city hang on one frozen group, so a picture passes them in one step', () => {

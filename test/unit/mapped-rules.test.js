@@ -4,9 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CITIES } from '../../js/data/cities.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
+import { areaFile } from '../../js/core/facts.js';
 import { levelAt } from '../../js/core/levels.js';
 import { trapOptions } from '../../js/sim/signtrap.js';
-import { buildCityNet, cityAttrs, cityLimit, projector, readCity } from '../../tools/build_city.js';
+import {
+  buildCityNet,
+  cityAttrs,
+  cityLimit,
+  closeTurns,
+  cutsNothing,
+  projector,
+  readCity,
+} from '../../tools/build_city.js';
+import { Net } from '../../tools/build_towns.js';
 import { close } from '../helpers/city-edge.js';
 import { useCity } from '../helpers/fingerprint.js';
 import { giveWaySigns } from '../../tools/city_signs.js';
@@ -25,10 +35,14 @@ const streets = (M, name) => M.edgeList.filter((e) => e.street === name);
 
 for (const { id } of CITIES)
   test(`${id}: every mapped zebra of the street facts is a crossing of the published map`, () => {
-    const { crossings } = pack(id, 'facts.json');
+    const { crossings, areas } = pack(id, 'facts.json');
+    const all = [
+      crossings.rows,
+      ...(areas?.files || []).map(([i, j]) => pack(id, areaFile({ i, j })).crossings),
+    ].flat();
     const at = Object.fromEntries(crossings.fields.map((name, i) => [name, i]));
     const { x = 0, z = 1, kind = 4 } = at;
-    const zebras = crossings.rows.filter((r) => crossings.kinds[r[kind]] === 'zebra');
+    const zebras = all.filter((r) => crossings.kinds[r[kind]] === 'zebra');
     const drawn = graphs.get(id).streetPoints.filter((p) => p[0] === 'crossing');
     const missing = zebras.filter((r) => !drawn.some((p) => Math.hypot(p[1] - r[x], p[2] - r[z]) < 12));
     assert.ok(zebras.length > 0);
@@ -142,6 +156,23 @@ test('an OSM turn restriction becomes a closed turn of the junction it stands at
   ]);
 });
 
+test('two one-way streets on one line become one street with both directions, a real pair stays apart', () => {
+  const pair = (off) => [
+    ...RING_ROAD.filter((el) => el.id !== 11),
+    spot(20, 100, off),
+    street(11, [1, 3], { name: 'Allee', oneway: 'yes', lanes: '2' }),
+    street(21, [3, 20, 1], { name: 'Allee', oneway: 'yes', lanes: '1' }),
+  ];
+  const allee = (off) => cityOf(pair(off)).net.edges.filter((e) => e.name === 'Allee');
+  const [one, ...more] = allee(0.4);
+  assert.equal(more.length, 0);
+  assert.equal(one.ow, 0);
+  assert.deepEqual(one.pts[0].x < one.pts.at(-1).x ? one.nl : one.nl.toReversed(), [2, 1]);
+  assert.deepEqual([...one.ways].sort(), [11, 21]);
+  const apart = allee(9);
+  assert.ok(apart.length > 1 && apart.every((e) => e.ow));
+});
+
 test('turn rules for other hours or other vehicles close nothing', () => {
   const ignored = [
     rule('no_left_turn', 10, 1, 13, { except: 'psv;motorcar' }),
@@ -167,6 +198,31 @@ test('a turn rule that would cut a street off the map is left open', () => {
   assert.ok(net.edges.some((e) => e.name === 'Weg 12'));
 });
 
+test('closing many turns at once leaves the same turns open as closing them one after the other', () => {
+  for (const id of ['frankfurt', 'offenbach']) {
+    const M = open(id);
+    const edges = M.edgeList.map((e) => ({ id: e.id, a: e.a, b: e.b, kind: e.kind, lot: e.lot, ow: e.oneway ? 1 : 0 }));
+    const at = new Map(edges.map((e) => [e.id, e]));
+    const net = new Net(new Map(M.nodeList.map((n) => [n.id, { id: n.id, x: n.x, z: n.z }])), edges);
+    const real = M.turnBans.slice(0, 60).map((b) => [{ node: b.node, from: at.get(b.inEdge), to: at.get(b.edge) }]);
+    const sealed = M.nodeList
+      .filter((n) => n.arms.length === 3)
+      .slice(0, 40)
+      .flatMap((n) => {
+        const [to, ...others] = n.arms.map(({ e }) => at.get(e.id));
+        return others.map((from) => [{ node: n.id, from, to }]);
+      });
+    const approaches = [...real, ...sealed];
+    const fits = cutsNothing(net);
+    let kept = [];
+    for (const list of approaches) if (fits(kept.concat(list))) kept = kept.concat(list);
+    const all = closeTurns(approaches, fits);
+    assert.deepEqual(all.kept, kept, id);
+    assert.equal(all.cutting, approaches.length - kept.length);
+    assert.ok(all.cutting > 0 && kept.length > 20, `${id}: ${kept.length} closed, ${all.cutting} left open`);
+  }
+});
+
 test('Innenstadt: only the Theatertunnel lies below, Weißfrauenstraße above it stays at street level', () => {
   const M = open('frankfurt');
   const above = streets(M, 'Weißfrauenstraße');
@@ -184,6 +240,8 @@ test('the mapped town limit wins over the motorroad rule, a mapped rural limit i
   assert.equal(cityLimit({ highway: 'tertiary', 'maxspeed:type': 'DE:rural' }, 'town'), 100);
   assert.equal(cityLimit({ highway: 'residential', 'maxspeed:type': 'DE:zone30' }, 'zone'), 30);
   assert.equal(cityLimit({ highway: 'primary', maxspeed: '40', 'maxspeed:type': 'DE:urban' }, 'main'), 40);
+  const slow = (maxspeed) => cityLimit({ highway: 'residential', maxspeed }, 'zone');
+  assert.deepEqual(['5', '6', '7', '10', '15', '20', '25'].map(slow), [5, 5, 7, 10, 10, 20, 25]);
 });
 
 test('Innenstadt has no street at 100 and the Theatertunnel allows 50', () => {

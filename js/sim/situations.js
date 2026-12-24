@@ -1,10 +1,10 @@
-import { MAP, limitNow, yieldsTo } from '../core/map.js';
+import { MAP, limitNow, metresTogether, sigState, yieldsTo } from '../core/map.js';
 import { levelAt } from '../core/levels.js';
 import { onCarriageway } from '../core/pavement.js';
 import { preferred } from '../core/shared-lanes.js';
 import { SIM } from '../core/state.js';
-import { ms } from '../core/util.js';
-import { TR, leadsOn, mkPed, sharesRoad } from './traffic.js';
+import { addAll, clamp, ms } from '../core/util.js';
+import { RIDER, TR, leadsOn, mkPed, sharesRoad, turnsAcross } from './traffic.js';
 
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
 const dot = (a, b) => a.d.x * b.d.x + a.d.z * b.d.z;
@@ -21,8 +21,15 @@ export function connFrom(n, o, turn) {
 export const BIKE = { pace: 5, slow: 3.2, fast: 6.4, near: 30, back: 62 };
 export const CAR = { pace: 9.5, share: 0.85, slow: 3, near: 45, back: 95 };
 export const SLOWEST = 0.65;
-export const range = (a, b) => a.node.cr[a.id + '|' + b.id];
-const carPace = (e) => Math.min(ms(limitNow(e, SIM.env)) * CAR.share, e.vcap || Infinity);
+const BESIDE = 1.7;
+function sideBySide(a, b) {
+  const known = (a.sideBySide ??= new Map());
+  if (!known.has(b)) known.set(b, metresTogether(a.poly, b.poly, BESIDE));
+  return known.get(b);
+}
+export const range = (a, b) =>
+  turnsAcross(a, b) || turnsAcross(b, a) ? sideBySide(a, b) : a.node.cr[a.id + '|' + b.id];
+export const carPace = (e) => Math.min(ms(limitNow(e, SIM.env)) * CAR.share, e.vcap || Infinity);
 export const usualPace = (type, way) => (type === 'bike' ? BIKE.pace : Math.min(...way.map((c) => carPace(c.in))));
 
 export const givesWay = ({ node: n, in: e, turn }) =>
@@ -49,10 +56,14 @@ export const LANE_START = 3;
 export function startPlace(type, arm, conn, back) {
   const cycle = type === 'bike' && !!conn.bike && !!arm.e.blane;
   const last = (!cycle && (conn.appr || conn.lead)) || laneFor(arm.e, conn.inIdx, cycle);
-  const from = upstream(arm.e, conn.inIdx, back, { len: last.len, cycle });
-  const s = Math.max(LANE_START, from.len - back);
-  const lane = from.chain.length ? laneFor(from.e, from.idx, cycle) : last;
-  return { ...from, s, back: from.len - s, lane };
+  const place = (from) => ({ ...from, lane: from.chain.length ? laneFor(from.e, from.idx, cycle) : last });
+  let from = place(upstream(arm.e, conn.inIdx, back, { len: last.len, cycle }));
+  const [c, ...chain] = from.chain;
+  const beyond = from.len - back - from.lane.len;
+  if (c && beyond > c.poly.len / 2)
+    from = place({ e: c.out, idx: c.outIdx, chain, len: from.len - from.lane.len - c.poly.len });
+  const s = clamp(from.len - back, LANE_START, from.lane.len - LANE_START);
+  return { ...from, s, back: from.len - s };
 }
 
 const WAIT = { back: 1.2, apart: 0.9, path: 1.6 };
@@ -71,6 +82,23 @@ function waitingPeople(c, count) {
   });
 }
 
+const ACROSS = { pace: 1.35, kerbs: 1, start: 1.8, turn: 2.5 };
+const SIGNAL = { step: 0.5, watch: 240 };
+const greens = new WeakMap();
+function greenSeconds(c) {
+  if (greens.has(c)) return greens.get(c);
+  let [longest, green] = [0, -Infinity];
+  for (let t = 0; t < SIGNAL.watch; t += SIGNAL.step) {
+    green = sigState(c.node, c.in.id, t, c.sigTurn || c.turn) === 'g' ? green + SIGNAL.step : 0;
+    longest = Math.max(longest, green);
+  }
+  greens.set(c, longest);
+  return longest;
+}
+const timeToTurnAfterThem = (c) =>
+  c.node.type !== 'light' ||
+  greenSeconds(c) >= ACROSS.start + (2 * c.out.hw + ACROSS.kerbs) / ACROSS.pace + ACROSS.turn;
+
 const offTheRoad =
   (c) =>
   ({ x, z, e, cs }) =>
@@ -86,7 +114,7 @@ export function crossingPeds(c, eta, count = 2) {
       delay: Math.max(0, eta - 4.5) + k * 0.8,
     }),
   );
-  TR.peds.push(...people);
+  addAll(TR.peds, people);
   return people;
 }
 
@@ -113,6 +141,11 @@ function rider(c, { arm, conn }) {
   const cycle = c.node.bconnMap[arm.e.id];
   return { arm, conn: cycle && yieldsTo(c, cycle) ? cycle : conn, type: 'bike', maybe: true };
 }
+
+const straightOn = (c) =>
+  !c.in.bike &&
+  carPace(c.in) > BIKE.slow &&
+  (c.node.connMap[c.in.id] || []).find((o) => turnsAcross(c, o) && !o.closed && drivesOn(o));
 
 const fromSideRoad = ({ node, in: e }) =>
   node.type === 'prio' && node.prio.length === 2 && !node.prio.includes(e.id) && !node.stop.includes(e.id);
@@ -214,7 +247,8 @@ export const SITUATIONS = [
       c.turn !== 'straight' &&
       !!c.out.sw &&
       c.out.zebra == null &&
-      c.out.lane[c.outIdx].len > CROSSED
+      c.out.lane[c.outIdx].len > CROSSED &&
+      timeToTurnAfterThem(c)
         ? []
         : null,
     de: 'Beim Abbiegen haben Fußgänger, die die Straße überqueren, in die Sie einbiegen, Vorrang (§ 9 Abs. 3 StVO). Warten Sie, bis sie drüben sind.',
@@ -222,7 +256,7 @@ export const SITUATIONS = [
   },
   {
     id: 'bikeRight',
-    kind: 'turn',
+    kind: 'rider',
     faults: ['row', 'rowH', 'sh'],
     who(c) {
       const conn = c.in.bike && c.turn === 'right' && c.node.type !== 'roundabout' && c.node.bconnMap[c.in.id];
@@ -231,23 +265,35 @@ export const SITUATIONS = [
     de: 'Rechtsabbiegen: Der Radfahrer neben Ihnen fährt geradeaus und hat Vorrang. Schulterblick nach rechts, dann warten, bis er vorbei ist.',
     en: 'Turning right: the cyclist beside you goes straight on and has priority. Check over your right shoulder, then wait until they have passed.',
   },
+  {
+    id: 'bikeAhead',
+    kind: 'rider',
+    inOurLane: true,
+    faults: ['row', 'rowH', 'sh', 'bikegap', 'bikefollow'],
+    who(c) {
+      const conn = straightOn(c);
+      return conn ? [{ arm: c.ai, conn, type: 'bike', late: 0.5 }] : null;
+    },
+    de: 'Rechtsabbiegen: Der Radfahrer vor Ihnen fährt geradeaus und hat Vorrang. So kurz vor der Kreuzung nicht mehr überholen, sondern dahinter bleiben, bis er durch ist.',
+    en: 'Turning right: the cyclist ahead of you goes straight on and has priority. Do not overtake so close to the junction, stay behind until they are through.',
+  },
 ];
 export const situationOf = (id) => SITUATIONS.find((s) => s.id === id);
 
-const START = { car: [30, 140], bike: [30, 110], step: 5, apart: 12 };
+const START = { car: [30, 140], bike: [30, 110], ahead: [30, 200], step: 5, apart: 12 };
 const COME_IN = { hold: 4, behind: 1.5, usual: 0.85 };
 const PATIENCE = { light: 90, usual: 30 };
-function startsOf({ type, arm, conn }, theirs) {
-  const [near, far] = START[type];
+function startsOf({ type, arm, conn }, theirs, [near, far]) {
   const cycle = !!conn.bike && !!arm.e.blane;
   const len = cycle ? arm.e.blane[conn.inIdx].len : undefined;
   const most = Math.min(far, upstream(arm.e, conn.inIdx, far, { len, cycle }).len - LANE_START);
+  const side = type === 'bike' && !cycle ? RIDER.lane : 0;
   const list = [];
   for (let back = most; back >= near; back -= START.step) {
     const place = startPlace(type, arm, conn, back);
-    const { x, z } = place.lane.at(place.s);
+    const { x, z, dx, dz } = place.lane.at(place.s);
     const time = (place.back + theirs) / usualPace(type, [...place.chain, conn]);
-    list.push({ ...place, x, z, time });
+    list.push({ ...place, x: x + dz * side, z: z - dx * side, time });
   }
   return list;
 }
@@ -256,11 +302,15 @@ export function castOf(sit, c) {
   const who = sit.who(c);
   if (!who) return null;
   const actors = who
-    .map((actor) => ({ ...actor, starts: startsOf(actor, range(c, actor.conn)[0]) }))
+    .map((actor) => ({
+      ...actor,
+      starts: startsOf(actor, range(c, actor.conn)[0], START[sit.inOurLane ? 'ahead' : actor.type]),
+    }))
     .filter((o) => o.starts.length || !o.maybe);
   const people = waitingPeople(c, sit.walkers || 0);
   if (actors.some((o) => !o.starts.length) || !people.every(offTheRoad(c))) return null;
-  return { actors, people, patience: c.node.type === 'light' ? PATIENCE.light : PATIENCE.usual };
+  const patience = c.node.type === 'light' ? PATIENCE.light : PATIENCE.usual;
+  return { actors, people, patience, stands: !sit.inOurLane };
 }
 
 const sameLane = (a, b) => a.arm === b.arm && !!a.conn.bike === !!b.conn.bike;
@@ -281,7 +331,8 @@ function everybody(actors, mayStand, seconds, hold) {
   return list;
 }
 
-export function startPlaces({ actors, people, patience }, mayStand, seconds, hold = COME_IN.hold) {
+export function startPlaces({ actors, people, patience, stands }, mayStand, seconds, longest = COME_IN.hold) {
+  const hold = stands ? longest : 0;
   if (people.length && seconds - hold > patience) return null;
   if (!people.every(mayStand)) return null;
   const sure = actors.filter((o) => !o.maybe);

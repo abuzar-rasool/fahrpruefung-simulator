@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hourStrike, townSoundSites } from '../../js/audio/city.js';
+import { hourStrike, nearestMoving, townSoundSites } from '../../js/audio/city.js';
 import { MAP } from '../../js/core/map.js';
 import { town } from '../helpers/game.js';
 
@@ -33,10 +33,19 @@ test('town sounds are birds on quiet roads and one church, with no voices at sho
 });
 
 test('one-shot sounds are panned to the side they come from, relative to where the driver looks', async () => {
-  const { stereoSide } = await import('../../js/audio/sound.js');
+  const { stereoSide } = await import('../../js/audio/hearing.js');
   const driver = { x: 0, z: 0, h: 0, lookYaw: 0 };
   assert.ok(stereoSide(0, 10, driver) > 0.8);
   assert.ok(stereoSide(0, -10, driver) < -0.8);
   assert.ok(Math.abs(stereoSide(10, 0, driver)) < 0.01);
   assert.ok(stereoSide(0, 10, { ...driver, lookYaw: Math.PI }) < -0.8);
+});
+
+test('the nearest tram that moves is the one you hear', () => {
+  const here = { x: 0, z: 0 };
+  const far = { x: 40, z: 0, v: 5 };
+  const near = { x: 10, z: 0, v: 5 };
+  assert.equal(nearestMoving([far, near, { x: 2, z: 0, v: 0 }], here), near);
+  assert.equal(nearestMoving([{ x: 2, z: 0, v: 0 }], here), null);
+  assert.equal(nearestMoving(undefined, here), null);
 });

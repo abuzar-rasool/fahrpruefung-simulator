@@ -34,6 +34,7 @@ export function makeTrees(detailed = false) {
     imp: null,
     near: 55,
     mid: 170,
+    reach: 1,
     lastX: 1e9,
     lastZ: 1e9,
     t: 0,
@@ -112,7 +113,7 @@ export function selectSpecimens(trees) {
   const cells = new Map();
   for (const t of trees) {
     t.specimen = false;
-    if (t.v >= 6) continue;
+    if (t.v >= 6 || t.plain) continue;
     const i = Math.floor(t.x / 46);
     const j = Math.floor(t.z / 46);
     const key = i + ',' + j;
@@ -344,6 +345,12 @@ function uploadInstances(attr, count) {
   attr.addUpdateRange(0, count * attr.itemSize);
   attr.needsUpdate = true;
 }
+export function reachTrees(T, reach) {
+  if (T.reach === reach) return;
+  T.reach = reach;
+  T.lastX = 1e9;
+}
+
 export function treesUpdate(T, px, pz, force, camera) {
   if (!T.imp || !T.vars.length) return;
   if (camera) camera.getWorldDirection(aim);
@@ -363,8 +370,9 @@ export function treesUpdate(T, px, pz, force, camera) {
   }
   T.lastX = px;
   T.lastZ = pz;
-  const n2 = T.near * T.near;
-  const m2 = T.mid * T.mid;
+  const mid = T.mid * T.reach;
+  const n2 = (T.near * T.reach) ** 2;
+  const m2 = mid * mid;
   const cnt = T.vars.map(() => [0, 0, 0]);
   const IA = T.imp.instanceMatrix.array;
   const IC = T.imp.instanceColor.array;
@@ -395,7 +403,7 @@ export function treesUpdate(T, px, pz, force, camera) {
       cell.set(I.cell.subarray(prev * 2, end * 2), ni * 2);
       ni += end - prev;
     };
-    for (const k of listNear(listGrid(T.list, 64), px, pz, T.mid, I.near)) {
+    for (const k of listNear(listGrid(T.list, 64), px, pz, mid, I.near)) {
       const t = T.list[k];
       const dx = t.x - px;
       const dz = t.z - pz;

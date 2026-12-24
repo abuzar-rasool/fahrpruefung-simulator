@@ -16,7 +16,7 @@ export const MODES = {
     icon: '▶',
   },
   train: {
-    name: ['Ganze Strecke mit Hilfen', 'Full route with help'],
+    name: ['Probeprüfung mit Hinweisen', 'Mock test with hints'],
     first: [
       'Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.',
       'Practice drive on the test route, with help. Pull out when you are ready.',

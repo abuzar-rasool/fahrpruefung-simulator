@@ -1,7 +1,18 @@
 import { surveyFront } from './survey-front.js';
+import {
+  between,
+  frontBands,
+  gableOutline,
+  houseLook,
+  isHouse,
+  trimCode,
+  windowAxes,
+  windowStrips,
+} from './house-front.js';
+import { KIND, agedFront, churchRows, houseKind, houseWall, isPalace } from './house-age.js';
 import * as THREE from 'three';
 import { facadeColour, facadeGroup, facadeLevels } from '../core/tiles.js';
-import { hyp } from '../core/util.js';
+import { hyp, addAll } from '../core/util.js';
 import { clipLine } from './placement.js';
 import { GLAZING, glazingCode } from './shell-windows.js';
 import { FACADE_ROWS, FLAT, PLASTER, TILED, facadeBytes, facadeLook, neighbourTone } from './facades.js';
@@ -21,13 +32,16 @@ export class GeoB {
     this.style = null;
     this.far = null;
     this.glazing = GLAZING.none;
+    this.trim = 0;
+    this.trims = [];
   }
   v(p, u, w) {
     this.pos.push(p[0], p[1], p[2]);
     this.uv.push(u, w);
     this.col.push(this.c.r, this.c.g, this.c.b);
     this.sd.push(this.seed);
-    if (this.style) this.st.push(...this.style);
+    if (this.style) addAll(this.st, this.style);
+    if (this.trim) this.trims[this.n] = this.trim;
     return this.n++;
   }
   color(hex, k) {
@@ -144,8 +158,8 @@ function ceiling(G, p, view) {
   return true;
 }
 
-function compatibleRows(levels, rise) {
-  return levels && rise >= levels * 2.45 && rise <= levels * 4.5;
+function compatibleRows(levels, rise, highest = 4.5) {
+  return levels && rise >= levels * 2.45 && rise <= levels * highest;
 }
 
 const FAR_TONE = 0.86;
@@ -169,7 +183,8 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
   const detail = view?.detail !== false;
   const observed = facadeColour(flag);
   const levels = facadeLevels(flag);
-  const [use, [x, z, hl, hw, ang], packedWalls, packedRoofs] = rec;
+  const [use, [x, z, hl, hw, ang], packedWalls, packedRoofs, code = 0] = rec;
+  const kind = houseKind(code);
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   const unpack = (a) => {
@@ -193,7 +208,11 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
     hallPart(walls, roofs, G, colour, 0, pickOf(FLAT, 6), 0x999590, view);
     return null;
   }
-  if (4 * hl * hw >= TOWER.area && walls.some((w) => corners(w).some((q) => q[1] >= TOWER.height))) {
+  if (
+    kind < KIND.church &&
+    4 * hl * hw >= TOWER.area &&
+    walls.some((w) => corners(w).some((q) => q[1] >= TOWER.height))
+  ) {
     towerPart(walls, roofs, G, observed ?? pickOf(TOWER_COLOURS, 1), hash(0), view);
     return null;
   }
@@ -201,7 +220,23 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
   const tops = roofs.map(polygonOf);
   const pitched = tops.some((r) => r.n.y <= 0.97);
   const height = faces.reduce((m, f) => Math.max(m, f.top), 0) || 3;
-  const look = facadeLook({
+  const profile = view?.frontages?.[x + ',' + z];
+  const street = faces[houseWall(code) - 1];
+  const facts = isHouse(profile)
+    ? profile
+    : kind && !profile
+      ? agedFront(kind, {
+          x: identity.x,
+          z: identity.z,
+          width: street && widthOf(street),
+          top: street?.top ?? height,
+          fall: street && slopeTo(tops, street),
+          hash,
+          observed,
+          levels: compatibleRows(levels, (street?.top ?? height) - 0.3, isPalace(kind) ? 7 : 4.5) ? levels : 0,
+        })
+      : null;
+  const usual = facadeLook({
     use,
     x: identity.x,
     z: identity.z,
@@ -214,15 +249,19 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
     walls: palette,
     grouped: group > 0,
   });
+  const look = facts ? houseLook(usual, facts) : usual;
   const shade = 0.95 + hash(3) * 0.08;
-  const part = { x, z, hl, hw, c, s, use, hash, wc: look.colour, shade, fronts: [] };
-  houseWalls(G, faces, look, part, { levels, height, detail, view });
+  const part = { x, z, hl, hw, c, s, use, hash, wc: look.colour, shade, facts, fronts: [] };
+  part.front = facts?.normal ? streetFace(faces, facts.normal) : facts && !facts.church && street;
+  houseWalls(G, faces, look, part, { levels, height, detail, view, profile });
   houseRoofs(G, tops, look, part, {
-    tile: neighbourTone(roofC, identity.x + 31, identity.z + 17),
+    tile: facts?.roof ?? neighbourTone(roofC, identity.x + 31, identity.z + 17),
     detail,
     view,
     pickOf,
   });
+  if (part.street) houseCrown(G, tops, look, part, { detail, view });
+  G.win.trim = 0;
   return look.big ? null : part;
 }
 
@@ -232,50 +271,185 @@ function storeyHeight(levels, height, storey) {
   return Math.max(2.6, rise / Math.max(1, Math.round(rise / storey)));
 }
 
-function houseWalls(G, faces, look, part, { levels, height, detail, view }) {
+const facesStreet = ({ nx, nz }, normal) => nx * normal[0] + nz * normal[1] > 0.9;
+
+function widthOf({ p, nx, nz }) {
+  const t = p.map((q) => q[0] * -nz + q[2] * nx);
+  return Math.max(...t) - Math.min(...t);
+}
+
+const roofOver = (tops, { nx, nz }) => tops.find((r) => r.n.y <= 0.97 && facesStreet(r, [nx, nz]));
+
+function slopeTo(tops, face) {
+  const roof = roofOver(tops, face);
+  return roof ? Math.hypot(roof.n.x, roof.n.z) / roof.n.y : 0;
+}
+
+function streetFace(faces, normal) {
+  let best = null;
+  for (const face of faces)
+    if (facesStreet(face, normal) && face.p.some((q) => q[1] < 0) && !(best && widthOf(best) >= widthOf(face)))
+      best = face;
+  return best;
+}
+
+function panel(g, points, whole, strips, rowOf, { detail, view }) {
+  const draw = (list, into) => {
+    for (const { from, to, u0, u1 } of list) {
+      const piece = between(points, (q) => q[3], from, to);
+      if (piece.length < 3) continue;
+      const u = (t) => u0 + ((t - from) / (to - from)) * (u1 - u0);
+      const flat = piece.map((q) => [-q[3], q[1]]);
+      fill(g, piece, flat, into.detail && piece.map((q) => [u(q[3]), rowOf(q[1])]), into);
+    }
+  };
+  if (view?.shell) draw(whole, { shell: view.shell, detail: false });
+  if (detail) draw(strips, { detail });
+}
+
+function knownFront(G, face, look, part, { fh, detail, view }) {
   const g = G.win;
-  const { hash, shade } = part;
-  const fh = storeyHeight(levels, height, look.storey || 3);
+  const { facts } = part;
+  const { p, nx, nz, top } = face;
+  const right = p.map((q) => q[0] * nz - q[2] * nx);
+  const left = Math.min(...right);
+  const width = Math.max(...right) - left;
+  const axes = Array.isArray(facts.axes) ? windowAxes(width, facts.axes) : null;
+  const count = axes ? axes.at.length : facts.axes || Math.max(1, Math.round(width / 2.9));
+  const even = [{ from: 0, to: width, u0: 0, u1: count }];
+  const points = p.map((q, i) => [...q, right[i] - left]);
+  const style = facadeBytes(look, facts.floors, count);
+  part.street = { ...face, left, width, fh };
+  for (const { from, to, colour, open } of frontBands(look, facts, top, fh)) {
+    const band = between(points, (q) => q[1], from, to);
+    const wide = Math.max(2, Math.round(width / 2.9));
+    const whole = open ? [{ from: 0, to: width, u0: 0, u1: wide }] : even;
+    g.color(colour, part.shade);
+    g.far.copy(g.c).multiplyScalar(FAR_TONE);
+    g.style = open ? facadeBytes(look, facts.floors, wide) : style;
+    panel(g, band, whole, !open && axes ? windowStrips(width, axes) : whole, (y) => (y - 0.3) / fh, { detail, view });
+  }
+  g.color(look.colour, part.shade);
+  g.far.copy(g.c).multiplyScalar(FAR_TONE);
+  return { nu: count, cols: axes?.at.map((t) => t - width / 2), cell: axes?.cell };
+}
+
+function houseCrown(G, tops, look, part, { detail, view }) {
+  const { facts, street } = part;
+  const { gable, dormers = 0 } = facts;
+  if (!gable && !dormers) return;
+  const { nx, nz, top, left, width } = street;
+  const fall = slopeTo(tops, street);
+  const tile = facts.roof ?? 0x4a4643;
+  const [q] = street.p;
+  const depthOf = q[0] * nx + q[2] * nz;
+  const put = (middle, shape, { back, low, windows, colour }) => {
+    const reach = Math.min(5, Math.max(1.2, shape.height / Math.max(0.35, fall)));
+    const at = (o, d) => {
+      const [a, y] = o;
+      const t = left + middle + a;
+      return [t * nz + (depthOf - d) * nx, low + y, (depthOf - d) * nz - t * nx];
+    };
+    const outline = gableOutline(shape);
+    const g = G.win;
+    const half = shape.width / 2;
+    const rise = shape.height * 1.02;
+    const axes = windowAxes(shape.width, [windows]);
+    g.color(colour, part.shade);
+    g.far.copy(g.c).multiplyScalar(FAR_TONE);
+    g.style = facadeBytes({ upper: look.upper, ground: look.upper }, 40, windows);
+    const points = outline.map((o) => [...at(o, back - 0.03), o[0] + half]);
+    const whole = [{ from: 0, to: shape.width, u0: 0, u1: 0 }];
+    panel(g, points, whole, windowStrips(shape.width, axes), (y) => 2 + (y - low) / rise, { detail, view });
+    for (let i = 0; i + 1 < outline.length; i++) {
+      const [a, b] = [outline[i], outline[i + 1]];
+      const upright = Math.abs(a[0] - b[0]) < 0.01;
+      const over = upright ? 0 : 0.12;
+      const quad = [at(a, back - over), at(b, back - over), at(b, back + reach), at(a, back + reach)];
+      const g = upright ? G.plain : G.roof;
+      g.color(upright ? colour : tile, upright ? 0.74 : 0.9);
+      const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const flat = [
+        [0, 0],
+        [-length, 0],
+        [-length, reach],
+        [0, reach],
+      ];
+      fill(g, quad, flat, detail && flat.map(([a, d]) => (upright ? [0, 0] : [d / 2.2, a / 1.6])), view);
+    }
+  };
+  if (gable)
+    put((gable.at ?? 0.5) * width, gable, {
+      back: 0,
+      low: top - 0.05,
+      windows: gable.windows ?? 1,
+      colour: gable.slate ? tile : look.colour,
+    });
+  for (let i = 0; i < dormers; i++)
+    put(
+      ((i + 0.5) / dormers) * width,
+      { width: 1.5, height: 1.75 },
+      {
+        back: 0.7,
+        low: top + 0.7 * fall - 0.15,
+        windows: 1,
+        colour: tile,
+      },
+    );
+}
+
+function houseWalls(G, faces, look, part, { levels, height, detail, view, profile }) {
+  const g = G.win;
+  const { hash, shade, facts } = part;
+  const street = part.front;
+  const storey = facts
+    ? Math.max(1, ((street?.top ?? height) - 0.3) / facts.floors)
+    : storeyHeight(levels, height, look.storey || 3);
   const bayStep = look.bay || 2.65 + hash(8) * 0.7;
   const gateSide = Math.min(part.hl, part.hw) * 2 + 0.6;
-  const profile = view?.frontages?.[part.x + ',' + part.z];
+  g.trim = trimCode(facts?.trim);
   g.color(look.colour, shade);
   g.far = (g.tone ||= new THREE.Color()).copy(g.c).multiplyScalar(FAR_TONE);
   g.seed = hash(0);
-  for (const { p, n, nx, nz, top, peak } of faces) {
+  for (const face of faces) {
+    const { p, n, nx, nz, top, peak } = face;
     if (ceiling(G, p, view)) continue;
     const ux = -nz;
     const uz = nx;
     const t = p.map((q) => q[0] * ux + q[2] * uz);
     const flat = p.map((q, i) => [t[i], q[1]]);
     const foot = p.filter((q) => q[1] < 0);
-    if (profile && !look.big && surveyFront(G, view, profile, foot, n, top)) {
+    if (profile && !facts && !look.big && surveyFront(G, view, profile, foot, n, top)) {
       G.plain.color(profile.wall);
       fill(G.plain, p, flat, detail && p.map(() => [0, 0]), view);
       continue;
     }
     const t0 = Math.min(...t);
     const L = Math.max(0.1, Math.max(...t) - t0);
+    const fh = facts?.church ? Math.max(1, top - 0.3) / churchRows(top) : storey;
     const floors = Math.max(1, Math.floor((top - 0.3) / fh + 0.15));
     const gable = peak - top > 0.9;
     const blind = L < 1.7 || (look.garage && L > gateSide) || (gable && floors >= 3 && hash(13) < 0.3);
-    g.glazing = blind || !FACADE_ROWS[look.upper * 4][0] ? GLAZING.none : glazingCode(floors, fh);
+    g.glazing = blind || facts?.church || !FACADE_ROWS[look.upper * 4][0] ? GLAZING.none : glazingCode(floors, fh);
+    const known = face === street ? knownFront(G, face, look, part, { fh, detail, view }) : null;
     if (!detail) {
-      fill(g, p, flat, null, view);
+      if (!known) fill(g, p, flat, null, view);
       continue;
     }
-    const nu = Math.max(1, Math.round(L / bayStep));
-    g.style = facadeBytes(look, floors, blind ? 0 : nu, { gable, attic: gable && peak - top > 3.3 });
-    fill(
-      g,
-      p,
-      flat,
-      p.map((q, i) => [((t[i] - t0) / L) * nu, (q[1] - 0.3) / fh]),
-      view,
-    );
-    if (foot.length !== 2 || L < 4 || top < 2.5) continue;
+    const nu = known?.nu ?? Math.max(1, Math.round(L / bayStep));
+    if (!known) {
+      g.style = facadeBytes(look, floors, blind ? 0 : nu, { gable, attic: gable && peak - top > 3.3 });
+      fill(
+        g,
+        p,
+        flat,
+        p.map((q, i) => [((t[i] - t0) / L) * nu, (q[1] - 0.3) / fh]),
+        view,
+      );
+    }
+    if (facts?.church || foot.length !== 2 || L < (known ? 2 : 4) || top < 2.5) continue;
     const [A, B] = foot[0][0] * ux + foot[0][2] * uz <= foot[1][0] * ux + foot[1][2] * uz ? foot : [foot[1], foot[0]];
-    part.fronts.push({ A, B, nx, nz, ux, uz, L, nu, floors, fh, top });
+    part.fronts.push({ A, B, nx, nz, ux, uz, L, nu, floors, fh, top, ...(known && { known }) });
   }
 }
 

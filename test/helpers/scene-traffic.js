@@ -1,8 +1,10 @@
 import { CW } from '../../js/core/carriageway.js';
-import { sigState } from '../../js/core/map.js';
+import { MAP, cityFacts, sigState } from '../../js/core/map.js';
+import { streetAlong, tramways } from '../../js/core/tramways.js';
 import { ms } from '../../js/core/util.js';
 import { crossingPeds } from '../../js/sim/situations.js';
 import { TR, laneOf, mkVeh, placeOnLane, setPose, spawnZebraPed } from '../../js/sim/traffic.js';
+import { placeTram } from '../../js/sim/trams.js';
 import { streetOf } from './scene-town.js';
 
 function onTheRoad(v, { on, dir = 0, metres, at, to, kmh }) {
@@ -75,4 +77,18 @@ export function lampShows(conn, colour, seconds, calm = 4) {
       return;
     }
   throw new Error('The light never shows ' + colour + ' long enough');
+}
+
+export function tramOn({ on, at, dir = 0, kmh, stopIn = null }) {
+  const e = streetOf(on);
+  const p = e.poly.at(at);
+  const way = dir ? -1 : 1;
+  const { line, s } = tramways(MAP, cityFacts())
+    .lines.map((q) => ({ line: q, s: q.poly.project(p.x, p.z).s, gap: q.poly.project(p.x, p.z).dist }))
+    .find(({ line: q, s, gap }) => gap < e.hw && (q.poly.at(s).dx * p.dx + q.poly.at(s).dz * p.dz) * way > 0.9);
+  const t = placeTram(TR, line, s, ms(kmh));
+  if (stopIn == null) return t;
+  const { room } = streetAlong(MAP, line, s + stopIn);
+  t.stops = [{ s: s + stopIn, u: t.u + stopIn, name: 'Stop', inStreet: true, e, room, line }];
+  return t;
 }

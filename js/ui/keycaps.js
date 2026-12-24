@@ -21,6 +21,7 @@ const PAD = {
   clutch: ['L-Stick drücken', 'Press L-Stick'],
   shL: 'D-Pad ◀',
   shR: 'D-Pad ▶',
+  test: 'X',
 };
 const WHEEL = {
   clutch: ['Kupplungspedal', 'Clutch pedal'],

@@ -4,6 +4,7 @@ import { MAP, sigState } from '../../js/core/map.js';
 import { SIGN_IMG } from '../../js/data/signs.js';
 import { clearances, roadIndex } from '../../js/render/carriageways.js';
 import { PIC_ONLY, streetProps } from '../../js/render/streetprops.js';
+import { lampShows } from '../../js/render/world.js';
 import { useCity } from '../helpers/fingerprint.js';
 import { town } from '../helpers/game.js';
 
@@ -21,6 +22,7 @@ test.after(() => {
   MAP.built = false;
 });
 
+const allPoles = (SP) => SP.poles.flatMap((p) => [p, ...(p.shared || []).map((q) => ({ ...q, x: p.x, z: p.z }))]);
 const group = (p) => (p.kind === 'sign' ? (p.real ? 'real sign' : 'sign') : p.kind);
 const where = (p) =>
   `${group(p)} ${p.type || ''} ${p.edge || ''} ${p.node || ''} at ${p.x.toFixed(1)},${p.z.toFixed(1)} ` +
@@ -84,11 +86,23 @@ test('every signal approach in the city keeps a signal head and every stop and g
   const want = [];
   for (const e of MAP.edgeList)
     for (const m of e.msigns || []) if (m.draw && /^(stop|yield)$/.test(m.code)) want.push(m);
-  const real = SP.poles.filter((p) => /^(stop|yield)$/.test(p.real || ''));
+  const real = allPoles(SP).filter((p) => /^(stop|yield)$/.test(p.real || ''));
   assert.equal(real.length, want.length);
   const lost = Object.keys(SP.stats.lost).filter((t) => /^(stop|yield|noentry|z30|z30end|vb|vbend)$/.test(t));
   assert.deepEqual(lost, [], 'no stop, give-way, no-entry or zone sign is left out for want of room');
   assert.equal(SP.stats.stuck, 0);
+});
+
+test('each lamp at a junction shows the light that counts for its own street', () => {
+  const { lights } = city();
+  let extra = 0;
+  for (const L of lights)
+    for (const h of L.heads.filter((q) => !q.arrow)) {
+      if (!['A', 'C', 'I'].includes(h.m)) extra++;
+      for (let t = 0; t < 70; t += 2)
+        assert.equal(lampShows(L, h.m, t), sigState(L.n, h.e.id, t, 'straight'), `${L.n.id} ${h.e.id} at ${t} s`);
+    }
+  assert.ok(extra > 5, 'lamps of a third group: ' + extra);
 });
 
 test('the carriageway shapes cover the lanes and turn paths that cars drive on', () => {
@@ -124,7 +138,7 @@ test('generated towns keep signs, signals and lamps off the carriageway too', ()
 test('every street into a mapped roundabout shows the roundabout sign, and the ring itself no priority sign', () => {
   const SP = city();
   const poles = new Map();
-  for (const p of SP.poles) if (p.kind === 'sign' && !p.real) poles.set(`${p.type} ${p.node} ${p.edge}`, p);
+  for (const p of allPoles(SP)) if (p.kind === 'sign' && !p.real) poles.set(`${p.type} ${p.node} ${p.edge}`, p);
   const round = SP.signs.filter((q) => q.type === 'round');
   let entries = 0;
   for (const n of MAP.nodeList) {

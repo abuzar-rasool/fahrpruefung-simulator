@@ -8,7 +8,7 @@ export const BUMPS = {
 };
 const SLOWING = 3;
 
-const kindOf = (bump) => BUMPS[bump.kind] || BUMPS.bump;
+export const kindOf = (bump) => BUMPS[bump.kind] || BUMPS.bump;
 
 export function bumpHeight(e, s) {
   let height = 0;

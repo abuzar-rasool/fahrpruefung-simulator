@@ -10,9 +10,11 @@ const HOURS = { tag: 1, abend: 0.85, daemmerung: 0.7, nacht: 0.32 };
 const SKIES = { klar: 1, bewoelkt: 0.92, nebel: 0.7, regen: 0.5 };
 
 export function shopList(storefronts) {
-  return Object.values(storefronts || {})
-    .flat()
-    .map(([x, z, kind]) => ({ x, z, pull: SHOP_PULL[kind] ?? 1 }));
+  return (Array.isArray(storefronts) ? storefronts : Object.values(storefronts || {}).flat()).map(([x, z, kind]) => ({
+    x,
+    z,
+    pull: SHOP_PULL[kind] ?? 1,
+  }));
 }
 
 export function stationList(places) {

@@ -5,23 +5,24 @@ import { P } from '../sim/player.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
 import { busEmit, busOn } from '../core/events.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
-import { $, $$, $1, bi, isEn, pick } from './dom.js';
+import { $, $$, $1, bi, biPair, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, remapCancel, renderKeys, saveOpt } from './settings.js';
 import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
 import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
-import { keepSeedOnce, routeMeta, townRefresh } from './seedui.js';
-import { bindTownPicker, openTownPicker } from './town-picker.js';
+import { keepSeedOnce, routeMeta } from './seedui.js';
 import { driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { mountIcons } from './icons.js';
-import { bindSafetyCheck } from './safety-check.js';
-import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
+import { bindPractice, closePractice, openPractice } from './practice-list.js';
+import { bindStart, closeStart, driveFrom, openStart } from './start-screen.js';
 import { APP } from './actions.js';
+import { testFromHere } from './test-here.js';
+import { bindLastStop } from './last-stop.js';
 import { roundState } from './again.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
-const SUBS = ['settings', 'help', 'town', 'freeSpot'];
+const SUBS = ['settings', 'help', 'start', 'freeSpot'];
 const BOOT_FADE_MS = 650;
 const root = () => document.documentElement;
 
@@ -58,6 +59,12 @@ export function focusMenu() {
   const first = menuItems()[0];
   if (first) first.focus({ preventScroll: true });
 }
+function focusMenuSoon() {
+  requestAnimationFrame(() => {
+    if (menuOpen()) focusMenu();
+    else syncDialogs();
+  });
+}
 function openSub(id) {
   subFrom = SIM.state === 'pause' ? 'pause' : 'menu';
   subOpener = document.activeElement;
@@ -73,8 +80,8 @@ function openSub(id) {
 }
 function closeSub() {
   if (!subOpen()) return;
-  if (!$('freeSpot').hidden) {
-    closeFreePicker();
+  if (!$('start').hidden || !$('freeSpot').hidden) {
+    leavePicker();
     return;
   }
   remapCancel();
@@ -82,6 +89,12 @@ function closeSub() {
   $(subFrom === 'pause' && SIM.state === 'pause' ? 'pause' : 'menu').hidden = false;
   focusMenu();
   if (subOpener instanceof HTMLElement && subOpener.getClientRects().length) subOpener.focus({ preventScroll: true });
+}
+function leavePicker() {
+  if (!$('freeSpot').hidden) closePractice();
+  else if (!closeStart()) return;
+  syncDialogs();
+  if (!document.activeElement?.closest('#menu, #pause')) focusMenu();
 }
 function leaveSubFor(open) {
   for (const s of SUBS) $(s).hidden = true;
@@ -236,9 +249,8 @@ function bindProgress() {
     for (const s of SUBS) $(s).hidden = true;
     refreshHome();
     recommendCamera();
-    townRefresh();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
-    requestAnimationFrame(focusMenu);
+    focusMenuSoon();
   });
   busOn('pause', (on) => {
     uiSfx(on ? 'whoosh' : 'back');
@@ -249,15 +261,14 @@ function bindProgress() {
     if (k === 'cam') refreshHome();
     if (k !== 'lang') return;
     applyLangText();
-    townRefresh();
+    refreshHome();
     renderKeys();
     camNoteRender();
   });
   busOn('cameraSetup', () => leaveSubFor(obOpen));
-  busOn('townChanged', refreshHome);
   busOn('consentDone', () => {
     refreshHome();
-    requestAnimationFrame(focusMenu);
+    focusMenuSoon();
     askForCamera();
   });
   busOn('bootDone', askForCamera);
@@ -269,6 +280,16 @@ function pauseFaults(practice) {
   const s = exSummary();
   if (!s.light && !s.severe && !s.fatal) return ['Bisher keine Fehler', 'No faults so far'];
   return countText(s.severe + s.fatal, s.light);
+}
+
+const OTHER_START = ['Woanders starten', 'Start somewhere else'];
+const OTHER_EXERCISE = ['Andere Übung wählen', 'Choose another exercise'];
+
+export function otherDrive({ mode, lesson, freeSpot } = SIM) {
+  if (mode === 'demo') return '';
+  if (mode !== 'free') return 'exam';
+  if (lesson) return lesson.onboarding ? 'roam' : 'practice';
+  return !freeSpot || freeSpot.roam ? 'roam' : 'practice';
 }
 
 function pauseFill() {
@@ -285,15 +306,16 @@ function pauseFill() {
   $('pFaults').innerHTML = bi(faults[0], faults[1]);
   $('pFaults').hidden = SIM.mode === 'demo';
   $('bPauseRestart').hidden = !practice;
-  $('bPauseSpot').hidden = !practice;
+  const other = otherDrive();
+  $('bPauseSpot').hidden = !other;
+  if (other) $('pauseSpotT').innerHTML = biPair(other === 'practice' ? OTHER_EXERCISE : OTHER_START);
   $('bEnd').hidden = SIM.mode === 'demo';
   $('bEndNote').hidden = SIM.mode !== 'exam' || EX.phase === 'done';
   fillKeys();
-  requestAnimationFrame(focusMenu);
 }
 
 const PAD_LAYERS = [...LAYERS, 'menu'];
-const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1, pause: 8 };
+const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1, pause: 8, test: 2 };
 const pad = { was: {}, repeatAt: 0 };
 
 function padLayer() {
@@ -338,7 +360,11 @@ function padPoll(now) {
     revealFocus();
     APP.togglePause();
   }
-  if (SIM.state === 'drive') return;
+  const test = padPress('test', btn(PAD_BUTTONS.test), now);
+  if (SIM.state === 'drive') {
+    if (test) testFromHere();
+    return;
+  }
   const stickY = gp.axes[1] || 0;
   const stickX = gp.axes[0] || 0;
   const held = {
@@ -369,7 +395,6 @@ export function bindScreens() {
   refreshHome();
   recommendCamera();
   applyLangText();
-  bindTownPicker(closeSub);
   bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
     if (SIM.lesson?.again) {
@@ -383,9 +408,17 @@ export function bindScreens() {
     keepSeedOnce();
     APP.startDrive(SIM.mode);
   });
-  bindFreePicker();
-  bindSafetyCheck();
-  Object.assign(APP, { openFreePicker });
+  bindStart();
+  bindLastStop();
+  bindPractice();
+  Object.assign(APP, { openStart, openPractice, driveFrom });
+  $('bPauseSpot').addEventListener('click', () => {
+    const other = otherDrive();
+    if (other === 'practice') openPractice();
+    else openStart(other);
+  });
+  $('bStartBack').addEventListener('click', closeSub);
+  $('bSpotBack').addEventListener('click', closeSub);
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));
   $('bSources').addEventListener('click', () => {
@@ -395,11 +428,6 @@ export function bindScreens() {
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
   $('bSetBack').addEventListener('click', closeSub);
   $('bHelpBack').addEventListener('click', closeSub);
-  $('bTown').addEventListener('click', () => {
-    openTownPicker();
-    openSub('town');
-  });
-  $('bTownBack').addEventListener('click', closeSub);
   for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
     b.addEventListener('click', () => setLang(b.dataset.langPick));
   $('bHelpHt').addEventListener('click', () => leaveSubFor(obOpen));

@@ -61,7 +61,8 @@ function plasterOrBrick(walls, along, finish) {
 
 export function masonry(m, table, photos, environment, reach) {
   const at = uv();
-  const paint = attribute('color', 'vec4').rgb;
+  const tint = attribute('color', 'vec4');
+  const paint = tint.rgb;
   const style = attribute('style', 'vec4').mul(255).add(0.5).floor().toVar();
   const seed = attribute('envSeed', 'float');
   const toEye = cameraPosition.sub(positionWorld);
@@ -84,7 +85,7 @@ export function masonry(m, table, photos, environment, reach) {
     rows.element(first.add(1)),
     relief,
     room,
-    vec4(style.z, seed, style.w, 0),
+    vec4(style.z, seed, style.w, tint.a),
     paint,
     positionWorld.y,
     along,

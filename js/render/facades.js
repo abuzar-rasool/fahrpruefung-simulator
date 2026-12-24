@@ -1,11 +1,11 @@
 const row = (window, trim, wall, room) => [window, trim, wall, room];
 
 const FINISH = { plaster: 0, brick: 1, smooth: 2, sheet: 3 };
-const RELIEF = { none: 0, joints: 1, historic: 2, panels: 3, spandrel: 4 };
+const RELIEF = { none: 0, joints: 1, historic: 2, panels: 3, spandrel: 4, arched: 5 };
 export const ROOM = { home: 0, office: 1, lobby: 2, door: 3 };
 
 const { plaster, brick, smooth, sheet } = FINISH;
-const { none, joints, historic, panels, spandrel } = RELIEF;
+const { none, joints, historic, panels, spandrel, arched } = RELIEF;
 const { home, office, lobby, door } = ROOM;
 const white = 0;
 const dark = 1;
@@ -34,10 +34,13 @@ export const FACADES = {
   strip: row([0.5, 0.42, 0.72, 0.06], [0, 3, 0, dark], [0, 0, none, sheet], [office, 0, 0, 0]),
   sheds: row([0.24, 0.42, 0.68, 0.1], [0, 2, 0, dark], [0, 0.6, none, sheet], [office, 0, 0, 0.6]),
   garage: row([0.4, -0.2, 0.72, 0.14], [0.012, 1, 0, white], [0, 0, none, plaster], [door, 0, 0, 0]),
+  church: row([0.11, 0.24, 0.86, 0.12], [0.03, 2, 0, dark], [0, 0, arched, plaster], [office, 0, 0, 0]),
+  panelled: row([0.29, 0.27, 0.78, 0.14], [0, 1, 0, white], [0, 0, spandrel, plaster], [home, 0.2, 0, 0]),
 };
 
 export const FACADE_ROWS = Object.values(FACADES).flat();
 const ID = Object.fromEntries(Object.keys(FACADES).map((name, i) => [name, i]));
+export const styleRow = (name) => ID[name];
 
 export const PLASTER = [
   0xe9e2d0, 0xd3b27a, 0xc9c8c1, 0xd6a793, 0xe3d3ad, 0xaebaa0, 0xefebe1, 0xcfb58c, 0xb9c2c4, 0xe6cf9b, 0xc98f72,

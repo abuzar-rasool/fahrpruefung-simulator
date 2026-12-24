@@ -10,6 +10,7 @@ import * as sim_accident from '../sim/accident.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
 import * as sim_box_task from '../sim/box-task.js';
+import * as sim_cyclist_room from '../sim/cyclist-room.js';
 import * as sim_drive from '../sim/drive.js';
 import * as sim_examiner from '../sim/examiner.js';
 import * as sim_intro_run from '../sim/intro-run.js';
@@ -17,10 +18,15 @@ import * as sim_jam from '../sim/jam.js';
 import * as sim_junction_look from '../sim/junction-look.js';
 import * as sim_junction_scene from '../sim/junction-scene.js';
 import * as sim_kerb from '../sim/kerb.js';
+import * as sim_roam from '../sim/roam.js';
+import * as sim_place_spots from '../sim/place-spots.js';
 import * as sim_player from '../sim/player.js';
 import * as sim_situation_plan from '../sim/situation-plan.js';
 import * as sim_traffic from '../sim/traffic.js';
 import * as sim_street_events from '../sim/street-events.js';
+import * as data_places from '../data/places.js';
+import * as data_exam_areas from '../data/exam-areas.js';
+import * as sim_trams from '../sim/trams.js';
 import * as input_controls from '../input/controls.js';
 import * as input_headtrack from '../input/headtrack.js';
 import * as input_look from '../input/look.js';
@@ -31,6 +37,7 @@ import * as render_stream from '../render/stream.js';
 import * as render_view from '../render/view.js';
 import * as render_world from '../render/world.js';
 import * as audio_sound from '../audio/sound.js';
+import * as ui_area_map from '../ui/area-map.js';
 import * as ui_actions from '../ui/actions.js';
 import * as ui_dom from '../ui/dom.js';
 import * as ui_hud from '../ui/hud.js';
@@ -58,6 +65,7 @@ const mods = {
   sim_autopilot,
   sim_basictasks,
   sim_box_task,
+  sim_cyclist_room,
   sim_drive,
   sim_examiner,
   sim_intro_run,
@@ -66,9 +74,14 @@ const mods = {
   sim_junction_scene,
   sim_kerb,
   sim_player,
+  sim_place_spots,
+  sim_roam,
   sim_situation_plan,
   sim_traffic,
   sim_street_events,
+  data_places,
+  data_exam_areas,
+  sim_trams,
   input_controls,
   input_headtrack,
   input_look,
@@ -79,6 +92,7 @@ const mods = {
   render_view,
   render_world,
   audio_sound,
+  ui_area_map,
   ui_actions,
   ui_dom,
   ui_hud,

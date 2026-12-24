@@ -1,13 +1,18 @@
+import { featureRng } from '../core/world-format.js';
 import { clamp, mulberry32 } from '../core/util.js';
 import { bayDepth } from '../core/bays.js';
 import { heightAt } from '../core/levels.js';
-import { RB, leftArrow } from '../core/map.js';
+import { RB, cityFacts, groupOf, leftArrow } from '../core/map.js';
+import { TRAM, nearTrack, tramways } from '../core/tramways.js';
 import { CW } from '../core/carriageway.js';
 import { closureSigns } from '../core/closures.js';
 import { groundHeight, profileLine, roadProfiles } from './road-height.js';
 import { roadIndex } from './carriageways.js';
+import { sharePosts } from './sign-posts.js';
 
 export const CLEAR = 0.6;
+const TRAM_CLEAR = TRAM.wid / 2 + 0.3;
+export const GROUP_LAMPS = ['A', 'C', 'D', 'E', 'F'];
 export const INFO =
   /^(sn:|hs:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
 export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
@@ -62,15 +67,20 @@ const streetName = (e, seed) => {
   return STREETS[Math.abs(h) % STREETS.length];
 };
 
+const TOWN_SIGN_ROOM = 20;
+const townSignFits = (e) => !e.town && e.kind !== 'ramp' && e.len >= TOWN_SIGN_ROOM;
+
 export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps = false } = {}) {
   const profiles = roadProfiles(M);
-  const signs = [];
-  const poles = [];
+  let signs = [];
+  let poles = [];
+  const posts = [];
   const lights = [];
-  const plates = [];
+  let plates = [];
   const stats = { moved: 0, blocked: 0, slid: 0, dropped: 0, forced: 0, stuck: 0, lampsOff: 0, lost: {} };
   const roads = roadIndex(M);
-  const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR;
+  const tracks = tramways(M, cityFacts());
+  const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR && !nearTrack(tracks, at.x, at.z, TRAM_CLEAR);
   const real = { drawn: 0, hidden: 0 };
   const plateGrid = new Map();
   let tag = {};
@@ -95,8 +105,14 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     const hh = signPlate(type) ? (w * plateRatio(type)) / 2 : w / 2;
     const tx = Math.cos(h);
     const tz = Math.sin(h);
-    signs.push({ type, x, z, h, w, hh, height, baseY, pole: !noPole });
-    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height, kind: 'sign', type, ...tag });
+    const sign = { type, x, z, h, w, hh, height, baseY, pole: !noPole };
+    signs.push(sign);
+    if (!noPole) {
+      const pole = { x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height, kind: 'sign', type, ...tag };
+      poles.push(pole);
+      posts.push({ pole, signs: [] });
+    }
+    posts.at(-1)?.signs.push(sign);
     const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
     plates.push(plate);
     const key = plateCell(x, z);
@@ -232,6 +248,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         pos = nearestClear(spot(dist, 0), e, (left ? -1 : 1) * (idx === 0 ? 1 : -1));
         if (pos) stats.forced++;
         else if (MUST.test(list[0]) && (pos = nearestClear(spot(dist, 0), e, 0, 12))) stats.forced++;
+        else if (/^(stop|yield)$/.test(list[0]) && (pos = nearestClear(spot(dist, 0), e, 0, 12, true))) stats.forced++;
         else if (/^(stop|yield)$/.test(list[0])) {
           pos = best.at;
           stats.stuck++;
@@ -263,13 +280,13 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       plates[plates.length - 1].left = left;
     });
   }
-  function nearestClear(at, e, side, reach = 6) {
+  function nearestClear(at, e, side, reach = 6, pastEnds = false) {
     const profile = profiles?.get(e);
     for (let r = 0.5; r <= reach; r += 0.5)
       for (let k = 0; k < 24; k++) {
         const q = { ...at, x: at.x + r * Math.cos((k * Math.PI) / 12), z: at.z + r * Math.sin((k * Math.PI) / 12) };
         const pr = e.poly.project(q.x, q.z);
-        if ((side && pr.d * side <= e.hw) || pr.s < e.trimA || pr.s > e.len - e.trimB) continue;
+        if ((side && pr.d * side <= e.hw) || (!pastEnds && (pr.s < e.trimA || pr.s > e.len - e.trimB))) continue;
         q.y = profile ? heightAt(profile, pr.s) : 0;
         if (clear(q)) return q;
       }
@@ -321,7 +338,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       const at = besideRoad(q) || besideOwnRoad(q);
       addSign(q.type, at.x, at.z, q.h, q.size, q.height, q.noPole);
     }
-    const NR = mulberry32(M.seed * 13 + 5);
+    const random = mulberry32(M.seed * 13 + 5);
     const slots = {};
     const slot = (e, idx, fromEnd) => {
       const k = e.id + idx + fromEnd;
@@ -358,6 +375,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       if (n.type === 'rampend') continue;
       for (const a of n.arms) {
         const e = a.e;
+        const NR = M.info.worldBake ? featureRng(M.seed, 'sign:' + n.id + ':' + e.id) : random;
         tag = { node: n.id, edge: e.id };
         const others = n.arms.filter((o) => o !== a);
         const oz = city ? others.some((o) => !zl(o.e) && live(o) && o.canIn) : others.some((o) => !zl(o.e));
@@ -407,8 +425,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           if (e.dead) E(['sack'], 3);
           if (n.type === 'prio' && n.prio.includes(e.id) && !e.town && !e.ring) E('prio', 12);
           if (e.bike) E('bike', 18);
-          if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
-            edgeSign(e, a.outIdx, 4, false, 'ortE', 0.95, 1.9, 0.4);
+          if (townSignFits(e) && others.some((o) => o.e.town)) edgeSign(e, a.outIdx, 4, false, 'ortE', 0.95, 1.9, 0.4);
           if (e.id === 'r1') edgeSign(e, 0, 14, false, 'ab', 0.8, 2.4);
           if (e.oneway && e.kind !== 'ramp')
             for (const o of others)
@@ -464,8 +481,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           if (e.vb) A(['vbend'], 4);
           else if (zl(e) && zx) A(['z30end']);
           if (e.bikeStreet || bs) A(['fstrend']);
-          if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
-            edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
+          if (townSignFits(e) && others.some((o) => o.e.town)) edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
           if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', 0.8, 2.4);
         }
         if (
@@ -635,7 +651,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           if (a.canIn) {
             const e = a.e;
             const main = n.groups[0].includes(e.id);
-            const own = e.id === n.pairIn ? 'I' : main ? 'A' : 'C';
+            const own = e.id === n.pairIn ? 'I' : GROUP_LAMPS[groupOf(n, e.id)];
             const profile = profiles?.get(e);
             const sg = a.inIdx === 0 ? 1 : -1;
             const end = a.inIdx === 0 ? e.len - e.trimB : e.trimA;
@@ -676,7 +692,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
                   for (const extra of [0.8, 1.8, 2.8]) {
                     const q = at(side * (e.hw + extra), fwd);
                     const { gap } = roads.gap(q.x, q.z, q.y);
-                    if (gap >= CLEAR && gap <= 2 && inView(q, 0)) return { ...q, fwd };
+                    if (clear(q) && gap <= 2 && inView(q, 0)) return { ...q, fwd };
                   }
               if (near) return near;
               for (let fwd = 2.5; fwd >= -8; fwd -= 0.5) {
@@ -731,5 +747,12 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   }
   placeSigns();
   signals();
+  const gone = sharePosts(posts, clear);
+  plates = plates
+    .map((plate, i) => ({ plate, sign: signs[i] }))
+    .filter(({ sign }) => !gone.has(sign))
+    .map(({ plate, sign: { x, z, height, hh } }) => ({ ...plate, x, z, lo: height - hh, hi: height + hh }));
+  signs = signs.filter((sign) => !gone.has(sign));
+  poles = poles.filter((pole) => !gone.has(pole));
   return { signs, poles, lights, plates, stats, real };
 }

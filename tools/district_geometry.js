@@ -1,5 +1,7 @@
 import clip from 'polygon-clipping';
+import { clipRing, cutPart, sidesOf } from '../js/core/house-cuts.js';
 import { offsetPts } from '../js/render/stream-mesh.js';
+import { addAll } from '../js/core/util.js';
 
 const cross = (a, b, p) => (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
 function area(poly) {
@@ -59,20 +61,23 @@ function height(g) {
   return top / 10;
 }
 
-export function combineBuildings(osm, official) {
+export function combineBuildings(osm, measured, { fillGaps = true } = {}) {
   const index = grid();
-  for (const g of official) index.add(surface(g.foot, g));
+  const official = measured.filter((g) => !g.bridge);
+  for (const g of measured) index.add(surface(g.foot, g));
   const facades = new Map();
   const fallback = [];
   const errors = {};
   let partial = 0;
   let matched = 0;
   for (const g of osm) {
-    const hits = index.overlaps(g.foot).sort((a, b) => b.m2 - a.m2);
+    const all = index.overlaps(g.foot).sort((a, b) => b.m2 - a.m2);
+    const hits = all.filter((h) => !h.item.bridge);
     const coverage = hits.reduce((s, h) => s + h.m2, 0);
     const size = area(g.foot);
     if (coverage <= Math.min(0.5, size * 0.02)) {
-      fallback.push(g);
+      const underBridge = all.reduce((s, h) => s + h.m2, 0) - coverage > size * 0.5;
+      if (!underBridge || g.heightSource !== 'estimated') fallback.push(g);
       continue;
     }
     if (coverage < size * 0.7) {
@@ -98,9 +103,12 @@ export function combineBuildings(osm, official) {
       p90Metres: round(a[Math.floor(a.length * 0.9)]),
     };
   }
-  const parts = official.map((g) => (facades.get(g) ? { ...g, facade: facades.get(g) } : g)).concat(fallback);
+  const parts = official
+    .map((g) => (facades.get(g) ? { ...g, facade: facades.get(g) } : g))
+    .concat(fillGaps ? fallback : []);
   return {
     parts,
+    missing: fillGaps ? [] : fallback,
     summary: {
       osm: osm.length,
       officialParts: official.length,
@@ -133,6 +141,7 @@ export function roadSurvey(edges) {
             street: e.street || e.id,
             kind,
             cut: polygon([left[i - 1], left[i], right[i], right[i - 1]]),
+            strip: [line[i - 1].x, line[i - 1].z, line[i].x, line[i].z, e.hw + pad],
           }),
         );
     }
@@ -154,6 +163,7 @@ export function roadSurvey(edges) {
           m2: round(road.reduce((s, h) => s + h.m2, 0)),
           part: g,
           cuts: road.map((h) => h.item.cut),
+          strips: road.map((h) => h.item.strip),
         });
       else if (hits.length) {
         pavementOnly++;
@@ -220,7 +230,7 @@ function setback(g, cuts) {
   const upper = walls.map((r) => r.map((v, i) => (i % 3 === 1 && v < 0 ? bottom : v)));
   for (const [ring] of clip.intersection(base, clip.union(...cuts)))
     upper.push(points(ring).flatMap((p) => pack(p, bottom)));
-  results[0].rec[2].push(...upper);
+  addAll(results[0].rec[2], upper);
   results[0].rec[3] = roofs;
   for (const g of results.slice(1)) g.rec[3] = [];
   return results;
@@ -245,5 +255,76 @@ export function fitBuildings(parts, survey) {
     blocks: after.blocks,
     unresolved: new Set(after.issues.map((i) => i.part)),
     report: { before: before.issues.length, adjustments, remaining, pavementOnly: after.pavementOnly },
+  };
+}
+
+const STRIPS = { most: 6, lost: 3, spare: 5 };
+
+const outside = (feet, strip) =>
+  feet
+    .flatMap((foot) => sidesOf(strip).map((line) => clipRing(foot, line).ring))
+    .filter((foot) => foot.length > 2 && area(foot) >= 0.4);
+
+function stripsFor(part, survey) {
+  const strips = [];
+  let feet = [part.foot];
+  let issues = survey([part]).issues;
+  const limit = issues[0].m2 * STRIPS.lost + STRIPS.spare;
+  while (issues.length && strips.length < STRIPS.most) {
+    const strip = issues[0].strips[0].map((v) => Math.round(v * 10) / 10);
+    strip[4] = Math.ceil(issues[0].strips[0][4] * 10) / 10;
+    strips.push(strip);
+    feet = outside(feet, strip);
+    ({ issues } = survey(feet.map((foot) => ({ ...part, foot }))));
+  }
+  const left = feet.reduce((sum, foot) => sum + area(foot), 0);
+  if (issues.length || area(part.foot) - left > limit) return null;
+  if (!cutPart(part.rec, strips) && left > 1) return null;
+  return { strips, feet };
+}
+
+export function stripBuildings(parts, survey) {
+  const before = survey(parts);
+  const strips = new Map();
+  const pieces = new Map();
+  const adjustments = [];
+  for (const { part, id, x, z, street, m2 } of before.issues) {
+    const made = stripsFor(part, survey);
+    if (!made) continue;
+    strips.set(part, made.strips);
+    pieces.set(part, made.feet);
+    adjustments.push({ id, x, z, street, m2, action: made.feet.length ? 'strip' : 'omit' });
+  }
+  const after = survey(parts.flatMap((g) => (pieces.has(g) ? pieces.get(g).map((foot) => ({ ...g, foot })) : [g])));
+  return {
+    strips,
+    unresolved: new Set(after.issues.map((i) => i.part)),
+    report: {
+      before: before.issues.length,
+      adjustments,
+      remaining: after.issues.map(({ id, x, z, street, m2 }) => ({ id, x, z, street, m2 })),
+      pavementOnly: after.pavementOnly,
+    },
+  };
+}
+
+export function gapsNearRoads(missing, edges, reach = 30) {
+  const cells = new Set();
+  const put = (x, z) => cells.add(Math.floor(x / reach) + ',' + Math.floor(z / reach));
+  for (const e of edges) for (let s = 0; s <= e.len; s += reach / 3) put(...Object.values(e.poly.at(s)).slice(0, 2));
+  const near = ({ x, z }) => {
+    const [i, j] = [Math.floor(x / reach), Math.floor(z / reach)];
+    return [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => cells.has(i + a + ',' + (j + b))));
+  };
+  const houses = missing.filter((g) => area(g.foot) >= 30);
+  return {
+    parts: missing.length,
+    houses: houses.length,
+    nearRoads: houses.filter((g) => near(g.c)).length,
+    largest: houses
+      .filter((g) => near(g.c))
+      .sort((a, b) => area(b.foot) - area(a.foot))
+      .slice(0, 20)
+      .map((g) => ({ way: g.id, x: Math.round(g.c.x), z: Math.round(g.c.z), m2: Math.round(area(g.foot)) })),
   };
 }

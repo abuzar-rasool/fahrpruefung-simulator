@@ -6,14 +6,14 @@ import {
   junctionScenes,
   parseAccidents,
   pattern,
-  pointGrid,
   sceneOf,
   streetsAt,
   typicalHours,
 } from '../../tools/city_accidents.js';
 import { crossingKind, crossings, placesByRoad } from '../../tools/city_crossings.js';
 import { countStations, edgeRefs, stationTraffic, streetTraffic } from '../../tools/city_traffic.js';
-import { activeServices, csvCells, roadVehicle, stopName, transitStops, weekdaysOf } from '../../tools/city_transit.js';
+import { activeServices, csvCells, roadVehicle, transitStops, weekdaysOf } from '../../tools/city_transit.js';
+import { municipalitiesAt, municipalitiesOf, stopName } from '../../tools/stop_names.js';
 import { graphBox, graphProjection, inBox, plainStreet, streetIndex } from '../../tools/street_index.js';
 import { mapQuery, table, unionBox } from '../../tools/build_street_facts.js';
 
@@ -232,6 +232,24 @@ test('a playground is noted on every street it touches, a private one is not', (
   assert.deepEqual(placesByRoad(index, [way({ access: 'private' })], to), []);
 });
 
+const square = (gen, w, e) => ({
+  properties: { gen },
+  geometry: {
+    type: 'MultiPolygon',
+    coordinates: [
+      [
+        [w, 50],
+        [e, 50],
+        [e, 50.2],
+        [w, 50.2],
+        [w, 50],
+      ],
+    ].map((ring) => [ring]),
+  },
+});
+const municipalities = (...features) => municipalitiesOf({ features, numberMatched: features.length });
+const TOWNS = municipalities(square('Frankfurt am Main', 8.6, 8.75));
+
 const timetable = (visits) => ({
   stops: {
     west: { ...geo(100, 0), name: 'West', parent: '' },
@@ -242,13 +260,7 @@ const timetable = (visits) => ({
   },
   visits,
 });
-const poles = pointGrid([
-  { x: 262, z: 7, name: 'Rathaus' },
-  { x: 236, z: -7, name: 'Rathaus' },
-  { x: 250, z: 6, name: 'Kirche' },
-]);
-
-test('a stop stands on the right of its buses, one for each direction, at the mapped pole', () => {
+test('a stop has the place and the name of the timetable and is on the right of its buses, one for each direction', () => {
   const stops = transitStops(
     index,
     timetable([
@@ -256,33 +268,67 @@ test('a stop stands on the right of its buses, one for each direction, at the ma
       ['mid', 'west', 'east', '2', 'bus', 630],
       ['mid', 'east', 'west', '10', 'bus', 600],
     ]),
-    poles,
     to,
+    TOWNS,
   );
   assert.deepEqual(
-    stops.map((s) => [s.side, Math.round(s.x), Math.round(s.z), s.name, s.lines, s.departures]),
+    stops.map((s) => [s.side, Math.round(s.x), Math.round(s.z) + 0, s.name, s.lines, s.departures]),
     [
-      [-1, 236, -7, 'Rathaus', ['10'], 1],
-      [1, 262, 7, 'Rathaus', ['2', '10'], 2],
+      [-1, 250, 0, 'Rathaus', ['10'], 1],
+      [1, 250, 0, 'Rathaus', ['2', '10'], 2],
     ],
   );
 });
 
+test('a few rides that turn off elsewhere stay with the other rides of the same stop', () => {
+  const crossing = streetIndex({
+    ...graph,
+    edges: [
+      [0, 2, 'town', 0, 50, 0, []],
+      [1, 3, 'town', 0, 50, 0, []],
+    ],
+  });
+  const many = Array.from({ length: 20 }, (_, i) => ['mid', 'west', 'east', '10', 'bus', 500 + i]);
+  const rides = timetable([...many, ['mid', 'west', 'corner', '11', 'bus', 640]]);
+  rides.stops.corner = { ...geo(330, 260), name: 'Ecke' };
+  const stops = transitStops(crossing, rides, to, TOWNS);
+  assert.deepEqual(
+    stops.map((s) => [s.edge, s.departures]),
+    [[0, 21]],
+  );
+});
+
+test('a stop in the middle of a square belongs to the next street in the direction of its buses', () => {
+  const rides = timetable([['mid', 'west', 'east', '10', 'bus', 600]]);
+  rides.stops.mid = { ...rides.stops.mid, ...geo(250, -80) };
+  const [stop] = transitStops(index, rides, to, TOWNS);
+  assert.deepEqual([stop.side, Math.round(stop.z)], [1, -80]);
+  rides.stops.mid = { ...rides.stops.mid, ...geo(250, -160) };
+  assert.deepEqual(transitStops(index, rides, to, TOWNS), []);
+});
+
+test('buses against a one-way street still count at their stop', () => {
+  const oneWay = streetIndex({ ...graph, edges: [[0, 2, 'main', 1, 50, 0, []]] });
+  const stops = transitStops(oneWay, timetable([['mid', 'east', 'west', '10', 'bus', 600]]), to, TOWNS);
+  assert.deepEqual([stops.length, stops[0].side, stops[0].departures], [1, -1, 1]);
+});
+
 test('a tram stop in the middle of a divided road is on the left of its carriageway', () => {
   const divided = streetIndex({ ...graph, edges: [[0, 2, 'main', 1, 50, 0, []]] });
-  const island = pointGrid([{ x: 250, z: -8, name: 'Rathaus' }]);
-  const [stop] = transitStops(divided, timetable([['mid', 'west', 'east', '11', 'tram', 600]]), island, to);
-  assert.deepEqual([stop.side, stop.tram, stop.mapped], [-1, 1, true]);
+  const rides = timetable([['mid', 'west', 'east', '11', 'tram', 600]]);
+  rides.stops.mid = { ...rides.stops.mid, ...geo(250, -8) };
+  const [stop] = transitStops(divided, rides, to, TOWNS);
+  assert.deepEqual([stop.side, stop.tram], [-1, 1]);
 });
 
 test('a ride delivered twice counts once, and rides at night do not count for the day', () => {
   const ride = ['mid', 'west', 'east', '10', 'bus', 600];
-  const [stop] = transitStops(index, timetable([ride, ride, [...ride.slice(0, 5), 1430]]), poles, to);
+  const [stop] = transitStops(index, timetable([ride, ride, [...ride.slice(0, 5), 1430]]), to, TOWNS);
   assert.equal(stop.departures, 1);
 });
 
 test('a stop beyond the end of the mapped streets is left out', () => {
-  assert.deepEqual(transitStops(index, timetable([['end', 'east', null, '10', 'bus', 600]]), poles, to), []);
+  assert.deepEqual(transitStops(index, timetable([['end', 'east', null, '10', 'bus', 600]]), to, TOWNS), []);
 });
 
 test('the timetable day follows the weekly calendar and its exceptions', () => {
@@ -300,11 +346,80 @@ test('the timetable day follows the weekly calendar and its exceptions', () => {
   assert.deepEqual(csvCells('a,"b, ""c""",'), ['a', 'b, "c"', '']);
 });
 
-test('stop names lose the town, the platform and the direction', () => {
-  assert.equal(stopName('Offenbach (Main)-Zentrum Marktplatz/Berliner Str'), 'Marktplatz/Berliner Straße');
-  assert.equal(stopName('Frankfurt (Main) Willy-Brandt-Platz'), 'Willy-Brandt-Platz');
+test('a stop name loses the platform and the direction', () => {
   assert.equal(stopName('Kaiserleistr. (Bst. 2) -> Nordring/Goethering'), 'Kaiserleistraße');
   assert.equal(plainStreet('Kaiserleistr.'), plainStreet('Kaiserleistraße'));
+});
+
+const nameIn = (town, text) => stopName(text, municipalities(square(town, 8, 9)));
+
+test('a stop name loses its town in every way a timetable writes it', () => {
+  const written = [
+    ['Offenbach am Main', 'Offenbach (Main)-Zentrum Marktplatz/Berliner Str', 'Marktplatz/Berliner Straße'],
+    ['Offenbach am Main', 'Offenbach (Main)-Offenbach Ost Rhönstraße', 'Rhönstraße'],
+    ['Offenbach am Main', 'Offenbach (Main)-Bieberer Berg Heusenstammer Weg', 'Heusenstammer Weg'],
+    ['Offenbach am Main', 'Offenbach am Main Carl-Legien-Straße', 'Carl-Legien-Straße'],
+    ['Offenbach am Main', 'OF Marktplatz', 'Marktplatz'],
+    ['Frankfurt am Main', 'Ffm Eschborner Landstraße West | Einstieg', 'Eschborner Landstraße West'],
+    ['Mühlheim am Main', 'Mühlheim a.M. Hausener Weg', 'Hausener Weg'],
+    ['Neu-Isenburg', 'Neu-Isenburg Pappelweg', 'Pappelweg'],
+    ['Neu-Isenburg', 'Neu-Isenburg-Zeppelinheim Bahnhof', 'Bahnhof'],
+    ['Bad Homburg v.d.Höhe', 'Bad Homburg v.d.H.-Ober-Eschbach Am Grünen Weg', 'Am Grünen Weg'],
+    ['Hanau', 'Hanau-Steinheim (Main) Bahnhof', 'Bahnhof'],
+    ['Nidderau', 'Nidderau-Eichen Nidderau-Eichen Bahnhof', 'Bahnhof'],
+    ['Paderborn', 'Pb-Schl.Neuhaus, Schillerstr', 'Schillerstraße'],
+    ['Garching b.München', 'Garching, Auweg', 'Auweg'],
+    ['Neubiberg', 'Neubiberg,Brunhildenstr.', 'Brunhildenstraße'],
+    ['Puchheim', 'Puchheim Bf, Benzstraße', 'Benzstraße'],
+  ];
+  for (const [town, text, name] of written) assert.equal(nameIn(town, text), name, text);
+});
+
+test('a stop keeps its whole name when the town belongs to it or nothing useful is left', () => {
+  const kept = [
+    ['Frankfurt am Main', 'Frankfurter Berg'],
+    ['Eschborn', 'Eschborner Dreieck'],
+    ['Neu-Isenburg', 'Isenburger Schloss'],
+    ['Kronberg im Taunus', 'Kronberg (Taunus) Süd'],
+    ['Karlsfeld', 'Karlsfeld (S) Ost'],
+    ['Garching b.München', 'Garching'],
+    ['Aschheim', 'Am Messesee'],
+    ['Stahnsdorf', 'S Griebnitzsee'],
+    ['Steinbach (Taunus)', 'St Josef'],
+  ];
+  for (const [town, text] of kept) assert.equal(nameIn(town, text), text);
+});
+
+test('the town of a stop is the one where it stands, with the neighbours behind the border', () => {
+  const towns = municipalities(
+    square('Offenbach am Main', 8.7, 8.8),
+    square('Neu-Isenburg', 8.6, 8.7),
+    square('Hanau', 8.9, 9),
+  );
+  const at = (lon) => municipalitiesAt(towns, { lat: 50.1, lon }).map(({ name }) => name);
+  assert.deepEqual(at(8.65), ['Neu-Isenburg']);
+  assert.deepEqual(at(8.69), ['Neu-Isenburg', 'Offenbach am Main']);
+  assert.deepEqual(at(8.71), ['Offenbach am Main', 'Neu-Isenburg']);
+  assert.equal(stopName('Neu-Isenburg Pappelweg', municipalitiesAt(towns, { lat: 50.1, lon: 8.71 })), 'Pappelweg');
+  assert.equal(
+    stopName('Hanau Freiheitsplatz', municipalitiesAt(towns, { lat: 50.1, lon: 8.65 })),
+    'Hanau Freiheitsplatz',
+  );
+  assert.throws(() => municipalitiesOf({ features: [square('Hanau', 8, 9)], numberMatched: 2 }));
+});
+
+test('a stop beside a street of the next town loses the name of its own town', () => {
+  const rides = timetable([['mid', 'west', 'east', '10', 'bus', 600]]);
+  rides.stops.hall.name = 'Neu-Isenburg Rathaus';
+  const { lon } = rides.stops.mid;
+  const towns = municipalities(
+    square('Neu-Isenburg', 8.6, lon + 0.0001),
+    square('Frankfurt am Main', lon + 0.0001, 8.8),
+  );
+  assert.deepEqual(
+    transitStops(index, rides, to, towns).map(({ name, edge }) => [name, edge]),
+    [['Rathaus', 0]],
+  );
 });
 
 test('a traffic count holds for its own street and spreads only along that street', () => {

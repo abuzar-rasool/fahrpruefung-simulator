@@ -21,14 +21,15 @@ const SPOTS = {
 };
 export const plateSpot = (model, behind) => SPOTS[model]?.[behind ? 'rear' : 'front'];
 
-const DISTRICTS = ['OF', 'OF', 'OF', 'F', 'F', 'F', 'HU', 'GG', 'HG', 'DA', 'WI', 'FB', 'MZ', 'AB'];
+const OWN = { cars: 3, of: 5 };
 const LETTERS = 'ABCDEFGHJKLMNPRTUVWXY';
 
-export function plateTexts() {
+export function plateTexts([own, ...around]) {
   const random = mulberry32(1956);
   const letter = () => LETTERS[Math.floor(random() * LETTERS.length)];
-  return Array.from({ length: PLATES }, () => {
-    const district = DISTRICTS[Math.floor(random() * DISTRICTS.length)];
+  return Array.from({ length: PLATES }, (_, i) => {
+    const pick = around[Math.floor(random() * around.length)];
+    const district = i % OWN.of < OWN.cars || !pick ? own : pick;
     return [district, letter() + letter() + ' 0' + Math.floor(10 + random() * 90)];
   });
 }
@@ -65,12 +66,12 @@ function drawPlate(g, x, y, district, number) {
   g.fill();
 }
 
-export function plateTexture() {
+export function plateTexture(districts) {
   const canvas = document.createElement('canvas');
   canvas.width = CELL.w * COLUMNS;
   canvas.height = CELL.h * ROWS;
   const g = canvas.getContext('2d');
-  plateTexts().forEach(([district, number], i) =>
+  plateTexts(districts).forEach(([district, number], i) =>
     drawPlate(g, (i % COLUMNS) * CELL.w, Math.floor(i / COLUMNS) * CELL.h, district, number),
   );
   const texture = new THREE.CanvasTexture(canvas);

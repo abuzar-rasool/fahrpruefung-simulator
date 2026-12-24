@@ -4,10 +4,11 @@ import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
-import { sfx } from '../audio/sound.js';
+import { actionSound, sfx } from '../audio/sound.js';
 import { remapKey } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
+import { testFromHere } from '../ui/test-here.js';
 import { bindTouch } from './touch.js';
 
 export function bindInput() {
@@ -46,7 +47,7 @@ export function bindInput() {
       return;
     }
     if (c === 'Escape' || (c === 'KeyP' && keyUnused(c) && SIM.state !== 'menu')) {
-      const subOpen = ['settings', 'help', 'town', 'freeSpot'].some((id) => {
+      const subOpen = ['settings', 'help', 'start', 'freeSpot'].some((id) => {
         const el = document.getElementById(id);
         return el && !el.hidden;
       });
@@ -77,6 +78,10 @@ export function bindInput() {
       tipOpen(SIM.lastFault);
       return;
     }
+    if (INPUT.map.test.includes(c) && !ev.repeat && !AP.on && testFromHere()) {
+      ev.preventDefault();
+      return;
+    }
     if (/^Arrow|^Space$/.test(c)) ev.preventDefault();
     if (INPUT.held.has(c)) return;
     INPUT.held.add(c);
@@ -84,7 +89,7 @@ export function bindInput() {
     for (const a of ['indL', 'indR', 'hand', 'gear', 'gearUp', 'gearDn', 'lights', 'wiper'])
       if (INPUT.map[a].includes(c)) {
         playerAction(a);
-        sfx(a === 'hand' ? 'hand' : 'click');
+        actionSound(a);
       }
     if (INPUT.map.recenter.includes(c)) htCalibrate();
   });

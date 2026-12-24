@@ -2,8 +2,10 @@ import { SIM } from '../core/state.js';
 import { CW } from '../core/carriageway.js';
 import { onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
+import { learnerAside } from './cyclist-room.js';
 import { EX } from './examiner.js';
 import { P } from './player.js';
+import { TR } from './traffic.js';
 
 const KEY_ASSIST = {
   minSpeed: 3,
@@ -70,7 +72,7 @@ function passContinuation(e) {
   return ways.length === 1 ? ways[0] : null;
 }
 
-function pursue(poly, s, nextPoly = null) {
+function pursue(poly, s, nextPoly, aside) {
   const ahead = Math.max(LANE_HELP.ahead, P.sv * LANE_HELP.aheadTime);
   const at = s + ahead;
   const end = poly.at(poly.len);
@@ -82,10 +84,10 @@ function pursue(poly, s, nextPoly = null) {
     q =
       over <= nextPoly.len
         ? nextPoly.at(over)
-        : { x: nEnd.x + nEnd.dx * (over - nextPoly.len), z: nEnd.z + nEnd.dz * (over - nextPoly.len) };
-  } else q = { x: end.x + end.dx * (at - poly.len), z: end.z + end.dz * (at - poly.len) };
-  const dx = q.x - P.x;
-  const dz = q.z - P.z;
+        : { ...nEnd, x: nEnd.x + nEnd.dx * (over - nextPoly.len), z: nEnd.z + nEnd.dz * (over - nextPoly.len) };
+  } else q = { ...end, x: end.x + end.dx * (at - poly.len), z: end.z + end.dz * (at - poly.len) };
+  const dx = q.x + q.dz * aside - P.x;
+  const dz = q.z - q.dx * aside - P.z;
   const angle = wrapPi(Math.atan2(dz, dx) - P.h);
   return (2 * Math.sin(angle)) / ahead;
 }
@@ -172,7 +174,7 @@ function streetLaneCurvature() {
   }
   P.laneLocked = true;
   const cont = !intoTurn ? passContinuation(e) : null;
-  return pursue(poly, pr.s, cont ? cont.poly : null);
+  return pursue(poly, pr.s, cont ? cont.poly : null, learnerAside(P, TR.veh, poly));
 }
 
 function autobahnLaneCurvature() {

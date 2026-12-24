@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SKYLINE } from '../../js/data/skyline.js';
 import { TOWER, lod2Set, meshPart, ROOF_COLOURS, WALL_COLOURS } from '../../js/render/lod2mesh.js';
+import { skylineOf, towersOf } from '../../tools/build_skyline.js';
 import { skylineHaze, skylineTowers, towerOnRim } from '../../js/render/skyline.js';
 
 const geo = (id) => JSON.parse(fs.readFileSync(`public/towns/${id}/v1/graph.json`, 'utf8')).geo;
@@ -55,4 +56,15 @@ test('only a high and wide building gets a glass front, an ordinary house keeps 
   assert.ok(build(TOWER.height + 30, 14).glass.n > 0);
   assert.equal(build(18, 14).glass.n, 0);
   assert.equal(build(TOWER.height + 30, 5).glass.n, 0);
+});
+
+test('a whole city brings its own towers and leaves the shared list of the other cities alone', () => {
+  const place = [52.5174, 13.3951, 0, 0];
+  const parts = [block(120, 14), block(100, 14), block(30, 14), block(120, 3)];
+  const skyline = skylineOf(towersOf(parts, place));
+  assert.deepEqual(skyline, [[52.5174, 13.3951, 120, 14, 14, 0, 0]]);
+  const [tower, ...rest] = skylineTowers(place, skyline);
+  assert.equal(rest.length, 0);
+  assert.ok(Math.hypot(tower.x, tower.z) < 1);
+  assert.equal(skylineTowers(place).length, SKYLINE.length);
 });

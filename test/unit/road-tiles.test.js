@@ -6,6 +6,7 @@ import { MAP, START, buildMap, realTown, setCityGraph } from '../../js/core/map.
 import { useFitTable } from '../../js/core/kerbs.js';
 import { ROAD_LAYERS, facingUp, roadBuilder, sampleGeometry } from '../../js/render/road-tiles.js';
 import { plateBuilder } from '../../js/render/sign-tiles.js';
+import { RAIL } from '../../js/render/road-geom.js';
 import { roadWorks } from '../../js/render/road-works.js';
 import { squareAt, squaresIn, SQUARE } from '../../js/render/squares.js';
 
@@ -110,6 +111,43 @@ test('the sample of a layer has the vertex format of its tiles, so no program is
 function plate(batch) {
   batch.quad(batch.v(0, 1, 0, 0, 0), batch.v(1, 1, 0, 1, 0), batch.v(1, 2, 0, 1, 1), batch.v(0, 2, 0, 0, 1));
 }
+
+test('rain wets the lines like the road they lie on, so they do not stay bright as if they were dry', () => {
+  const wet = Object.keys(ROAD_LAYERS).filter((name) => ROAD_LAYERS[name].wet);
+  assert.deepEqual(wet, ['asph', 'zone', 'ab', 'cobbles', 'paving', 'bay', 'red', 'white', 'steel']);
+  for (const file of ['world.js', 'stream.js']) {
+    const code = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'js', 'render', file), 'utf8');
+    assert.match(code, /\bwet\b[^;]*userData\.envWet = 1/, file);
+  }
+});
+
+test('a tram rail is dark steel with a groove, so nobody takes it for a white line', () => {
+  const ASPHALT = 0x45;
+  const WHITE = 0xe3;
+  const GAUGE = 1.435;
+  const shades = RAIL.across.map(({ width, colour }) => [
+    width,
+    Math.max(...colour.match(/\w\w/g).map((v) => parseInt(v, 16))),
+  ]);
+  const wide = shades.reduce((sum, [width]) => sum + width, 0);
+  assert.ok(Math.abs(wide - (RAIL.outer - RAIL.inner)) < 1e-9);
+  assert.ok(shades.reduce((sum, [width, shade]) => sum + width * shade, 0) / wide < ASPHALT, 'dark from far away');
+  assert.ok(Math.max(...shades.map(([, shade]) => shade)) < WHITE / 2, 'no part is near to white');
+  const groove = shades.findIndex(([, shade]) => shade < 0x18);
+  const before = shades.slice(0, groove).reduce((sum, [width]) => sum + width, 0);
+  assert.ok(Math.abs(RAIL.outer - before - GAUGE / 2) < 1e-9, 'the groove lies inside the gauge');
+  const works = worksOf(city('frankfurt-rebstock'));
+  const builder = roadBuilder(works);
+  let seen = 0;
+  for (const key of builder.keys()) {
+    const { steel } = finish(builder.build(key));
+    if (!steel) continue;
+    const across = [...steel.attributes.uv.array].filter((_, i) => i % 2 === 0);
+    seen += across.length;
+    assert.ok(across.includes(0) && across.includes(1), key + ': the rail shows its whole width');
+  }
+  assert.ok(seen > 100);
+});
 
 test('a point belongs to one square, a box to every square it touches', () => {
   assert.deepEqual([squareAt(0, 0), squareAt(-0.1, 255.9), squareAt(256, -256)], ['0,0', '-1,0', '1,-1']);

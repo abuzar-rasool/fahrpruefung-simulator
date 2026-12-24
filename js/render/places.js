@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import { GeoB } from './lod2mesh.js';
-import { offenbachPlaces } from '../data/offenbach-places.js';
+import { cityDetails } from './city-details.js';
+import { photoPending } from './surfaces.js';
+
+let walls = null;
+
+export function placeWalls() {
+  if (walls) return walls;
+  const href = new URL('../../assets/textures/civic.webp', import.meta.url).href;
+  photoPending(new Promise((ok, failed) => (walls = new THREE.TextureLoader().load(href, ok, undefined, failed))));
+  walls.colorSpace = THREE.SRGBColorSpace;
+  return walls;
+}
 
 function label(group, name, w, h, x, y, z, symbol = '') {
   const c = document.createElement('canvas');
@@ -38,10 +49,9 @@ function label(group, name, w, h, x, y, z, symbol = '') {
 }
 
 export function buildPlaces(scene, town, paving) {
-  const places = town.places ?? (town.id === 'offenbach' ? offenbachPlaces : []);
+  const { places } = cityDetails(town);
   if (!places.length) return;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.79, side: THREE.DoubleSide });
-  let atlas;
   for (const p of places) {
     const group = new THREE.Group();
     group.position.set(p.x, 0, p.z);
@@ -55,13 +65,11 @@ export function buildPlaces(scene, town, paving) {
     const trim = 0xd4c9b3;
     const glass = 0x324045;
     function finish(x, y, z, w, h, section) {
-      atlas ??= new THREE.TextureLoader().load(new URL('../../assets/textures/civic.webp', import.meta.url).href);
-      atlas.colorSpace = THREE.SRGBColorSpace;
       const geo = new THREE.PlaneGeometry(w, h);
       const uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++)
         uv.setXY(i, 0.01 + 0.48 * uv.getX(i) + 0.5 * (section % 2), 0.01 + 0.48 * uv.getY(i) + (section < 2 ? 0.5 : 0));
-      const wall = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.9 }));
+      const wall = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: placeWalls(), roughness: 0.9 }));
       wall.position.set(x, y, z);
       wall.receiveShadow = true;
       group.add(wall);

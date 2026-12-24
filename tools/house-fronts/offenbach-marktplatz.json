@@ -1,0 +1,22 @@
+{
+  "city": "offenbach",
+  "street": "Marktplatz",
+  "licence": "CC-BY-SA-4.0",
+  "credit": "Marktplatz frontage observations · robffm / Mapillary · CC BY-SA 4.0 · see docs/CREDITS.md",
+  "geo": [50.0868,8.7713,972.7,886.4],
+  "houses": [
+    {"at":[481.7,-1093],"front":{"openCanopy":true}},
+    {"at":[481.7,-1088.1],"front":{"openCanopy":true}},
+    {"at":[481.8,-1083.1],"front":{"openCanopy":true}},
+    {"at":[501.3,-1124.9],"front":{"openCanopy":true}},
+    {"at":[466.8,-1146.3],"front":{"normal":[1,0],"wall":14801597,"rows":7,"ribbon":true,"shops":[[474,-1146,"Ziyafat"]]}},
+    {"at":[507.5,-1135],"front":{"normal":[-1,0],"wall":14275784,"rows":4,"shops":[[504,-1135,"KFC"]]}},
+    {"at":[473.4,-1125.2],"front":{"normal":[1,0],"wall":14801597,"rows":6,"ribbon":true,"shops":[[476,-1121,"Fielmann"]]}},
+    {"at":[468,-1112.9],"front":{"normal":[1,0],"wall":14801597,"rows":6,"ribbon":true,"shops":[]}},
+    {"at":[467,-1080],"front":{"normal":[1,0],"wall":14278624,"rows":6,"ribbon":true,"shops":[[472,-1084,"Schwanen Apotheke am Markt"],[472,-1069,"DS by Issam"]]}},
+    {"at":[505.3,-1124.3],"front":{"normal":[-1,0],"wall":13945531,"rows":6,"shops":[[504,-1129,"Pizza Hut"],[504,-1122,"döner meister"]]}},
+    {"at":[507,-1121.1],"front":{"normal":[-1,0],"wall":13945531,"rows":6,"shops":[]}},
+    {"at":[512.2,-1102.2],"front":{"normal":[-1,0],"wall":11839642,"rows":5,"shops":[[506,-1104,"dm"]]}},
+    {"at":[511.3,-1082.3],"front":{"normal":[-1,0],"wall":12760743,"rows":5,"shops":[[506,-1082,"REWE"]]}}
+  ]
+}

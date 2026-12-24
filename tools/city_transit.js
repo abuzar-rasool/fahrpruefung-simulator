@@ -1,16 +1,17 @@
 import zlib from 'node:zlib';
 import fs from 'node:fs';
-import { hyp } from '../js/core/util.js';
+import { hyp, addAll } from '../js/core/util.js';
 import { zipEntries } from './lod2_bulk.js';
-import { inBox, plainStreet } from './street_index.js';
+import { municipalitiesAt, stopName } from './stop_names.js';
+import { inBox } from './street_index.js';
 
 const DAY_START = 7 * 60;
 const DAY_END = 19 * 60;
 export const DAY_HOURS = (DAY_END - DAY_START) / 60;
 const ROAD_REACH = 28;
-const POLE_REACH = 45;
-const STATION_REACH = 170;
-const UNMAPPED = 15;
+const STATION_REACH = [60, 110];
+const ALONG = 0.7;
+const FEW = 0.1;
 const SAME_STOP = 35;
 const PAST_END = 5;
 const ON_ROAD = 3;
@@ -173,40 +174,40 @@ export async function readTimetable(zipFile, box) {
   };
 }
 
-export const stopName = (text) =>
-  text
-    .replace(/^(Offenbach|Frankfurt|Hanau)( \((Main|M)\))?(-[^ ]+)?,? +(?=\S)/, '')
-    .replace(/^(OF|F) (?=[A-ZÄÖÜ])/, '')
-    .replace(/ *(\(Bst\.|->|\|| Mast ).*$/, '')
-    .replace(/(S|s)tr\.?(?=$|[ /])/g, (_, s) => s + 'traße')
-    .trim();
-
-export function sameStop(a, b) {
-  const [p, q] = [plainStreet(a), plainStreet(b)];
-  return p !== '' && q !== '' && (p.includes(q) || q.includes(p));
-}
-
 function direction(from, to) {
   const length = hyp(to.x - from.x, to.z - from.z);
   return length > 20 ? { x: (to.x - from.x) / length, z: (to.z - from.z) / length } : null;
 }
 
-export function boardingEdge(index, at, heading, tram = false) {
-  const hits = index.near(at.x, at.z, ROAD_REACH, (e) => e.open && !/^(motorway|ramp)$/.test(e.kind));
+function streetWithin(index, at, heading, tram, { reach = ROAD_REACH, against = false } = {}) {
+  const far = reach > ROAD_REACH;
+  const hits = index.near(at.x, at.z, reach, (e) => e.open && !/^(motorway|ramp)$/.test(e.kind));
   let best = null;
   for (const hit of hits) {
     const { dx, dz } = hit.edge.poly.at(hit.s);
     const along = heading ? dx * heading.x + dz * heading.z : 0;
-    if (hit.edge.oneway && along < -0.4) continue;
+    if (far && Math.abs(along) < ALONG) continue;
+    if (hit.edge.oneway && !against && along < -0.4) continue;
     if (hit.dist - Math.abs(hit.d) > PAST_END) continue;
-    const forward = hit.edge.oneway || (heading ? along >= 0 : hit.d >= 0);
+    const forward = (hit.edge.oneway && !against) || (heading ? along >= 0 : hit.d >= 0);
     const travel = forward ? 1 : -1;
-    const wrongSide = tram || hit.d * travel > -ON_ROAD ? 0 : 12;
-    const side = Math.abs(hit.d) > ON_ROAD ? Math.sign(hit.d) : travel;
+    const wrongSide = far || tram || hit.d * travel > -ON_ROAD ? 0 : 12;
+    const side = !far && Math.abs(hit.d) > ON_ROAD ? Math.sign(hit.d) : travel;
     const cost = hit.dist + (heading ? 14 * (1 - Math.abs(along)) : 0) + wrongSide;
     if (!best || cost < best.cost) best = { ...hit, side, cost };
   }
   return best;
+}
+
+export function boardingEdge(index, at, heading, tram = false) {
+  const near = streetWithin(index, at, heading, tram);
+  if (near || !heading) return near;
+  const others = [{ against: true }, ...STATION_REACH.map((reach) => ({ reach }))];
+  for (const other of others) {
+    const hit = streetWithin(index, at, heading, tram, other);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 const usual = (values) => {
@@ -216,7 +217,7 @@ const usual = (values) => {
 };
 const lineOrder = (p, q) => p.localeCompare(q, 'de', { numeric: true });
 
-export function transitStops(index, timetable, poles, to) {
+export function transitStops(index, timetable, to, municipalities) {
   const place = (id) => {
     const stop = id && timetable.stops[id];
     return stop ? to(stop.lat, stop.lon) : null;
@@ -235,43 +236,38 @@ export function transitStops(index, timetable, poles, to) {
     const at = place(id);
     const heading = direction(place(usual(behind)) || at, place(ahead) || at);
     const stop = timetable.stops[id];
-    const name = stopName(timetable.stops[stop.parent]?.name || stop.name);
+    const name = stopName(timetable.stops[stop.parent]?.name || stop.name, municipalitiesAt(municipalities, stop));
     const tram = rides.every((r) => r.vehicle === 'tram');
-    const spots = [{ point: at, extra: UNMAPPED }];
-    for (const { point, dist } of poles(at.x, at.z, STATION_REACH))
-      if (dist <= POLE_REACH || sameStop(point.name, name))
-        spots.push({ point, extra: dist / 8 + (sameStop(point.name, name) ? 0 : 6), pole: point });
-    const best = spots
-      .map((spot) => ({ ...spot, hit: boardingEdge(index, spot.point, heading, tram) }))
-      .filter((spot) => spot.hit)
-      .sort((p, q) => p.hit.cost + p.extra - q.hit.cost - q.extra)[0];
-    if (best) found.push({ ...best.hit, pole: best.pole, name, rides });
+    const hit = boardingEdge(index, at, heading, tram);
+    if (hit) found.push({ ...hit, id, at, name, rides });
+  }
+  const busiest = new Map();
+  for (const stop of found) if (!(busiest.get(stop.id)?.rides.length >= stop.rides.length)) busiest.set(stop.id, stop);
+  for (const stop of found) {
+    const main = busiest.get(stop.id);
+    if (stop.rides.length <= FEW * main.rides.length)
+      Object.assign(stop, { edge: main.edge, s: main.s, side: main.side });
   }
   const merged = [];
   for (const stop of found.sort((p, q) => p.edge.i - q.edge.i || p.side - q.side || p.s - q.s)) {
     const last = merged.at(-1);
     if (last && last.edge === stop.edge && last.side === stop.side && stop.s - last.s <= SAME_STOP) {
-      last.rides.push(...stop.rides);
+      addAll(last.rides, stop.rides);
       last.names.push(stop.name);
-      if (!last.pole) Object.assign(last, { pole: stop.pole, s: stop.pole ? stop.s : last.s });
     } else merged.push({ ...stop, names: [stop.name] });
   }
   return merged.map((stop) => {
-    const { pole, s } = stop;
-    const road = stop.edge.poly.at(s);
-    const beside = pole || { x: road.x - road.dz * 5 * stop.side, z: road.z + road.dx * 5 * stop.side };
     const rides = new Set(stop.rides.map((r) => r.line + '|' + r.minute));
     return {
-      x: beside.x,
-      z: beside.z,
+      x: stop.at.x,
+      z: stop.at.z,
       edge: stop.edge.i,
-      s,
+      s: stop.s,
       side: stop.side,
       tram: stop.rides.every((r) => r.vehicle === 'tram') ? 1 : 0,
       departures: rides.size,
-      name: pole?.name || usual(stop.names),
+      name: usual(stop.names),
       lines: [...new Set(stop.rides.map((r) => r.line))].sort(lineOrder),
-      mapped: !!pole,
     };
   });
 }

@@ -1,4 +1,5 @@
-import { lineX, mulberry32 } from './util.js';
+import { featureOrder, featureRng } from './world-format.js';
+import { addAll, lineX, mulberry32 } from './util.js';
 
 export const TRAPS = {
   anliegerFirst: 0.5,
@@ -36,10 +37,11 @@ export function armSide(ai, ao) {
   return cr > 0.5 ? 'right' : cr < -0.5 ? 'left' : null;
 }
 
-export function closuresOf(M) {
+export function closuresOf(M, tests = []) {
+  if (M.world) return M.world.closures;
   const known = MEMO.get(M.edges);
   if (known) return known;
-  const out = buildClosures(M);
+  const out = buildClosures(M, tests);
   MEMO.set(M.edges, out);
   return out;
 }
@@ -257,14 +259,21 @@ function shuffled(R, list) {
   return a;
 }
 
-function buildClosures(M) {
+function buildClosures(M, tests) {
   const R = mulberry32((M.seed * 4567 + 88) | 0);
+  const routes = tests.map(({ role, route }) => ({ ...M, role, route }));
   const used = usedByRoute(M);
+  for (const route of routes) {
+    const more = usedByRoute(route);
+    for (const key of ['edges', 'nodes', 'turns']) for (const id of more[key]) used[key].add(id);
+    addAll(used.startNodes, more.startNodes);
+    for (const step of route.route) if (step.site) used.startNodes.push(step.site.node);
+  }
   const mapped = M.turnBans || [];
   const list = [...mapped];
   const traps = {};
   const base = stateGraph(M);
-  const need = routeStates(M).filter((k) => base.there.has(k) && base.back.has(k));
+  const need = [M, ...routes].flatMap(routeStates).filter((k) => base.there.has(k) && base.back.has(k));
   const reachable = () => {
     const g = stateGraph(M);
     return need.every((k) => g.there.has(k) && g.back.has(k));
@@ -298,60 +307,72 @@ function buildClosures(M) {
     list.push(cl);
     return cl;
   };
-  const slots = routeSlots(M, used);
+
+  const draw = (name) => (M.info?.worldBake ? featureRng(M.seed, 'closure:' + M.role.start + ':' + name)() : R());
+  const order = (list) =>
+    M.info?.worldBake
+      ? featureOrder(M.seed, 'closure', list, (q) => q.id || [q.kind, q.node, q.inEdge, q.edge].join(':'))
+      : shuffled(R, list);
   const byKind = (pool) => {
     const kinds = [...new Set(pool.map((s) => s.kind))].sort();
     const w = TRAPS.weights;
-    const order = kinds
-      .map((k) => [k, R() * (w[k] || 0.3)])
+    const ranked = kinds
+      .map((k) => [k, draw('kind:' + k) * (w[k] || 0.3)])
       .sort((a, b) => b[1] - a[1])
       .map((x) => x[0]);
-    return order.flatMap((k) =>
-      shuffled(
-        R,
-        pool.filter((s) => s.kind === k),
-      ),
-    );
+    return ranked.flatMap((k) => order(pool.filter((s) => s.kind === k)));
   };
   const T = mulberry32((M.seed * 2711 + 188) | 0);
-  const setTrap = (order) => {
-    for (const s of order) {
-      const cl = apply({ ...s, trap: true });
-      if (cl) {
-        traps[s.node + '|' + s.inEdge] = cl;
-        return cl;
+  const trapDraw = (name) => (M.info?.worldBake ? draw('trap:' + name) : T());
+  function pickTraps(route, test) {
+    const slots = routeSlots(route, used);
+    const setTrap = (order) => {
+      for (const s of order) {
+        if (tests.length && (traps[s.node + '|' + s.inEdge] || used.startNodes.includes(s.node))) continue;
+        const cl = apply({ ...s, trap: true });
+        if (cl) {
+          traps[s.node + '|' + s.inEdge] = cl;
+          if (test) {
+            test.traps.push({ ...cl });
+            for (const key of ['trap', 'k', 'metres', 'planTurn', 'out']) delete cl[key];
+            return test.traps.at(-1);
+          }
+          return cl;
+        }
       }
-    }
-    return null;
-  };
-  const anl = slots.filter((s) => s.kind === 'anlieger');
-  const rest = slots.filter((s) => s.kind !== 'anlieger');
-  const first = setTrap(
-    T() < TRAPS.anliegerFirst ? shuffled(R, anl).concat(byKind(rest)) : byKind(rest).concat(shuffled(R, anl)),
-  );
-  if (first && T() < TRAPS.second)
-    setTrap(
-      byKind(
-        slots.filter(
-          (s) =>
-            s.kind !== first.kind &&
-            Math.abs(s.k - first.k) >= TRAPS.gapSteps &&
-            Math.abs(s.metres - first.metres) >= TRAPS.gapMetres &&
-            s.edge !== first.edge &&
-            !traps[s.node + '|' + s.inEdge],
-        ),
-      ),
+      return null;
+    };
+    const anl = slots.filter((s) => s.kind === 'anlieger');
+    const rest = slots.filter((s) => s.kind !== 'anlieger');
+    const first = setTrap(
+      trapDraw('anlieger') < TRAPS.anliegerFirst ? order(anl).concat(byKind(rest)) : byKind(rest).concat(order(anl)),
     );
+    if (first && trapDraw('second') < TRAPS.second)
+      setTrap(
+        byKind(
+          slots.filter(
+            (s) =>
+              s.kind !== first.kind &&
+              Math.abs(s.k - first.k) >= TRAPS.gapSteps &&
+              Math.abs(s.metres - first.metres) >= TRAPS.gapMetres &&
+              s.edge !== first.edge &&
+              !traps[s.node + '|' + s.inEdge],
+          ),
+        ),
+      );
+  }
+  if (tests.length) routes.forEach((route, i) => pickTraps(route, tests[i]));
+  else pickTraps(M, null);
   const free = M.edgeList.filter((e) => closable(e, used) && !used.nodes.has(e.a) && !used.nodes.has(e.b));
   const loose = M.edgeList.filter((e) => closable(e, used));
   let left = M.info && M.info.town ? TRAPS.anliegerReal : TRAPS.anlieger;
-  for (const e of shuffled(R, free.length >= left ? free : loose)) {
+  for (const e of order(free.length >= left ? free : loose)) {
     if (left <= 0) break;
     if (apply({ kind: 'anlieger', edge: e.id, node: e.a, trap: false })) left--;
   }
-  if (R() < TRAPS.works)
-    for (const e of shuffled(R, loose)) if (apply({ kind: 'works', edge: e.id, node: e.a, trap: false })) break;
-  if (R() < TRAPS.turnban) {
+  if (draw('works') < TRAPS.works)
+    for (const e of order(loose)) if (apply({ kind: 'works', edge: e.id, node: e.a, trap: false })) break;
+  if (draw('turn') < TRAPS.turnban) {
     const opts = [];
     for (const n of M.nodeList) {
       if (!junction(n) || used.startNodes.includes(n.id)) continue;
@@ -362,7 +383,7 @@ function buildClosures(M) {
             opts.push({ kind: 'turnban', node: n.id, inEdge: ai.e.id, edge: c.out.id, side: 'left', trap: false });
       }
     }
-    for (const s of shuffled(R, opts)) if (apply(s)) break;
+    for (const s of order(opts)) if (apply(s)) break;
   }
   return { list, traps };
 }

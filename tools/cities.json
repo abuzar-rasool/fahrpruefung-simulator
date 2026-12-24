@@ -3,7 +3,6 @@
     "id": "offenbach",
     "name": "Offenbach am Main",
     "state": "DE-HE",
-    "wholeCity": true,
     "lod2Bulk": [
       "Kreisfreie Stadt Offenbach-am-Main/Offenbach_am_Main-LoD2",
       "Landkreis Offenbach/Heusenstamm-LoD2",
@@ -56,7 +55,7 @@
   },
   {
     "id": "frankfurt-rebstock",
-    "name": "Frankfurt am Main – TÜV Rebstock",
+    "name": "Frankfurt am Main – Rebstock",
     "state": "DE-HE",
     "lat": 50.107,
     "lon": 8.6115,
@@ -75,5 +74,418 @@
       "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 17-LoD2"
     ],
     "trees": "frankfurt"
+  },
+  {
+    "id": "paderborn",
+    "name": "Paderborn",
+    "state": "DE-NW",
+    "relation": 148074,
+    "mapillary": false,
+    "extract": "europe/germany/nordrhein-westfalen/detmold-regbez",
+    "lat": 51.7177,
+    "lon": 8.7527,
+    "seed": 7,
+    "start": {
+      "lat": 51.74771,
+      "lon": 8.74764
+    },
+    "autobahn": {
+      "ref": "A 33",
+      "exits": [
+        "25",
+        "27",
+        "28"
+      ]
+    },
+    "plates": [
+      "PB",
+      "HX",
+      "LIP",
+      "GT",
+      "HSK",
+      "SO"
+    ]
+  },
+  {
+    "id": "berlin",
+    "name": "Berlin",
+    "state": "DE-BE",
+    "relation": 62422,
+    "mapillary": false,
+    "extract": "europe/germany/berlin",
+    "lat": 52.5174,
+    "lon": 13.3951,
+    "seed": 7,
+    "start": {
+      "lat": 52.46445,
+      "lon": 13.36925
+    },
+    "trees": "berlin",
+    "plates": [
+      "B",
+      "P",
+      "OHV",
+      "BAR",
+      "MOL",
+      "LDS",
+      "TF",
+      "PM",
+      "HVL"
+    ]
+  },
+  {
+    "id": "bamberg",
+    "name": "Bamberg",
+    "state": "DE-BY",
+    "relation": 62525,
+    "mapillary": false,
+    "extract": "europe/germany/bayern/oberfranken/oberfranken",
+    "lat": 49.8916,
+    "lon": 10.8868,
+    "seed": 7,
+    "start": {
+      "lat": 49.91603,
+      "lon": 10.90575
+    },
+    "plates": [
+      "BA",
+      "FO",
+      "HAS",
+      "LIF",
+      "STE",
+      "ERH",
+      "CO",
+      "NEC",
+      "NEA",
+      "BT"
+    ]
+  },
+  {
+    "id": "muenchen",
+    "name": "München",
+    "state": "DE-BY",
+    "mapillary": false,
+    "extract": "europe/germany/bayern/oberbayern",
+    "lat": 48.1374,
+    "lon": 11.5755,
+    "seed": 7,
+    "cities": [
+      {
+        "id": "muenchen",
+        "name": "München",
+        "relation": 62428
+      }
+    ],
+    "startConfirmed": false,
+    "testArea": 8000,
+    "starts": [
+      {
+        "id": "muenchen-start",
+        "name": "München Westend",
+        "lat": 48.13462,
+        "lon": 11.54257
+      },
+      {
+        "id": "tuev-muenchen",
+        "name": "TÜV München",
+        "lat": 48.1323,
+        "lon": 11.523,
+        "test": true
+      }
+    ],
+    "plates": [
+      "M",
+      "DAH",
+      "FFB",
+      "STA",
+      "EBE",
+      "ED",
+      "FS"
+    ],
+    "nameEn": "Munich"
+  },
+  {
+    "id": "hamburg",
+    "name": "Hamburg",
+    "state": "DE-HH",
+    "relation": 62782,
+    "mapillary": false,
+    "extract": "europe/germany/hamburg",
+    "lat": 53.5503,
+    "lon": 9.992,
+    "seed": 7,
+    "start": {
+      "lat": 53.5457,
+      "lon": 10.03906
+    },
+    "trees": "hamburg",
+    "plates": [
+      "HH",
+      "PI",
+      "SE",
+      "OD",
+      "RZ",
+      "WL",
+      "STD"
+    ]
+  },
+  {
+    "id": "rhein-main",
+    "name": "Frankfurt und Offenbach am Main",
+    "state": "DE-HE",
+    "extract": "europe/germany/hessen",
+    "cities": [
+      {
+        "id": "frankfurt",
+        "name": "Frankfurt am Main",
+        "relation": 62400
+      },
+      {
+        "id": "offenbach",
+        "name": "Offenbach am Main",
+        "relation": 62695
+      }
+    ],
+    "lat": 50.0868,
+    "lon": 8.7713,
+    "shift": {
+      "dx": 972.7,
+      "dz": 886.4
+    },
+    "seed": 7,
+    "testArea": 8000,
+    "starts": [
+      {
+        "id": "frankfurt-start",
+        "pack": "frankfurt",
+        "name": "Frankfurt Innenstadt",
+        "lat": 50.11654,
+        "lon": 8.6645,
+        "autobahn": {
+          "ref": "A 648",
+          "exits": [
+            "2",
+            "4",
+            "5"
+          ]
+        }
+      },
+      {
+        "id": "tuev-kalbach",
+        "pack": "frankfurt-kalbach",
+        "name": "TÜV Kalbach",
+        "lat": 50.1889,
+        "lon": 8.6513,
+        "test": true,
+        "autobahn": {
+          "ref": "A 661",
+          "exits": [
+            "5",
+            "7",
+            "9"
+          ]
+        }
+      },
+      {
+        "id": "rebstock",
+        "pack": "frankfurt-rebstock",
+        "name": "TÜV Rebstock",
+        "lat": 50.107,
+        "lon": 8.6115,
+        "autobahn": {
+          "ref": "A 648",
+          "exits": [
+            "2",
+            "4",
+            "5"
+          ]
+        }
+      },
+      {
+        "id": "tuev-offenbach",
+        "pack": "offenbach",
+        "name": "TÜV Offenbach",
+        "lat": 50.08685,
+        "lon": 8.77135,
+        "test": true,
+        "town": "offenbach",
+        "autobahn": {
+          "ref": "A 3",
+          "exits": [
+            "52",
+            "53",
+            "54"
+          ]
+        }
+      },
+      {
+        "id": "offenbach-start",
+        "name": "Offenbach Innenstadt",
+        "lat": 50.10505,
+        "lon": 8.75596
+      }
+    ],
+    "roads": [
+      { "ref": ["A 661"], "class": ["motorway"], "box": { "s": 50.062, "w": 8.728, "n": 50.112, "e": 8.75 }, "margin": 60 },
+      { "class": ["motorway_link"], "box": { "s": 50.09, "w": 8.728, "n": 50.112, "e": 8.75 }, "margin": 60 },
+      {
+        "ref": [
+          "A 3"
+        ],
+        "class": [
+          "motorway"
+        ],
+        "box": {
+          "s": 50.05,
+          "w": 8.728,
+          "n": 50.09,
+          "e": 8.843
+        },
+        "margin": 200
+      },
+      {
+        "class": [
+          "motorway_link"
+        ],
+        "box": {
+          "s": 50.05,
+          "w": 8.728,
+          "n": 50.09,
+          "e": 8.843
+        },
+        "margin": 200
+      },
+      {
+        "ref": [
+          "L 3001",
+          "L 3313",
+          "B 459",
+          "L 3117",
+          "L 3405"
+        ],
+        "box": {
+          "s": 50.05,
+          "w": 8.72,
+          "n": 50.11,
+          "e": 8.85
+        },
+        "margin": 200
+      },
+      {
+        "ref": [
+          "A 3"
+        ],
+        "class": [
+          "motorway"
+        ],
+        "box": {
+          "s": 50.025,
+          "w": 8.84,
+          "n": 50.07,
+          "e": 8.945
+        },
+        "margin": 30
+      },
+      {
+        "class": [
+          "trunk",
+          "trunk_link",
+          "motorway_link"
+        ],
+        "box": {
+          "s": 50.0525,
+          "w": 8.8825,
+          "n": 50.0645,
+          "e": 8.9007
+        },
+        "margin": 30
+      }
+    ],
+    "mapillary": {
+      "s": 50.0465,
+      "w": 8.72,
+      "n": 50.139,
+      "e": 8.85,
+      "cities": ["offenbach"]
+    },
+    "lod2Bulk": [
+      "Kreisfreie Stadt Frankfurt/Bergen-Enkheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Berkersheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Bockenheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Bonames-LoD2",
+      "Kreisfreie Stadt Frankfurt/Eckenheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Eschersheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Fechenheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Flughafen-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 10-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 11-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 12-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 13-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 14-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 15-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 16-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 17-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 18-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 19-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 1-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 20-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 21-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 22-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 23-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 24-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 25-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 26-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 27-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 28-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 29-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 30-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 31-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 32-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 33-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 9-LoD2",
+      "Kreisfreie Stadt Frankfurt/Ginnheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Griesheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Harheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Hausen-LoD2",
+      "Kreisfreie Stadt Frankfurt/Heddernheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Hoechst-LoD2",
+      "Kreisfreie Stadt Frankfurt/Kalbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Main-LoD2",
+      "Kreisfreie Stadt Frankfurt/Nieder-Erlenbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Nieder-Eschbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Niederrad-LoD2",
+      "Kreisfreie Stadt Frankfurt/Niederursel-F.-LoD2",
+      "Kreisfreie Stadt Frankfurt/Niederursel-H.-LoD2",
+      "Kreisfreie Stadt Frankfurt/Nied-LoD2",
+      "Kreisfreie Stadt Frankfurt/Oberrad-LoD2",
+      "Kreisfreie Stadt Frankfurt/Praunheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Preungesheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Roedelheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Schwanheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Seckbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Sindlingen-LoD2",
+      "Kreisfreie Stadt Frankfurt/Sossenheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Unterliederbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Wald-LoD2",
+      "Kreisfreie Stadt Frankfurt/Zeilsheim-LoD2",
+      "Kreisfreie Stadt Offenbach-am-Main/Offenbach_am_Main-LoD2",
+      "Hochtaunus/Bad_Homburg_v._d._Hoehe-LoD2",
+      "Hochtaunus/Friedrichsdorf-LoD2",
+      "Hochtaunus/Kronberg_im_Taunus-LoD2",
+      "Hochtaunus/Oberursel_(Taunus)-LoD2",
+      "Hochtaunus/Steinbach_(Taunus)-LoD2",
+      "Main-Kinzig-Kreis/Maintal-LoD2",
+      "Main-Taunus-Kreis/Eschborn-LoD2",
+      "Wetteraukreis/Bad_Vilbel-LoD2",
+      "Wetteraukreis/Karben-LoD2",
+      "Landkreis Offenbach/Dietzenbach-LoD2",
+      "Landkreis Offenbach/Dreieich-LoD2",
+      "Landkreis Offenbach/Heusenstamm-LoD2",
+      "Landkreis Offenbach/Muehlheim_am_Main-LoD2",
+      "Landkreis Offenbach/Neu-Isenburg-LoD2",
+      "Landkreis Offenbach/Obertshausen-LoD2"
+    ],
+    "trees": "frankfurt",
+    "plates": ["F", "OF", "MTK", "HG", "HU", "GG", "DA", "FB", "WI", "MZ"]
   }
 ]

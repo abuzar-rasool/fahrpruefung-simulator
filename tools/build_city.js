@@ -29,10 +29,15 @@ import {
   loadSigns,
   signCacheComplete,
 } from './mapillary_signs.js';
-import { streetPoints } from './city_crossings.js';
+import { streetFurniture } from './city_crossings.js';
+import { bumpKind, edgeSurfaces, speedBumps } from './city_surfaces.js';
+import { edgeLimits, isTownSign } from './city_limits.js';
 import { advisoryLanes, cityMarkings } from './city_markings.js';
+import { spreadPairs } from './city_pairs.js';
+import { joinRampMouths } from './city_ramps.js';
 import { giveWaySigns, packSigns, snapCitySigns } from './city_signs.js';
 import { restrictionQuery, turnBans, turnRules } from './city_turns.js';
+import { addAll, boundsOf, wrapPi } from '../js/core/util.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const UA = 'glowlane-city-build/1.0 (street maps for a driving simulator)';
@@ -162,8 +167,8 @@ export function rings(relation, proj) {
       grown = false;
       for (let i = 0; i < ways.length; i++) {
         const w = ways[i];
-        if (key(w[0]) === key(ring.at(-1))) ring.push(...w.slice(1));
-        else if (key(w.at(-1)) === key(ring.at(-1))) ring.push(...w.slice(0, -1).reverse());
+        if (key(w[0]) === key(ring.at(-1))) addAll(ring, w.slice(1));
+        else if (key(w.at(-1)) === key(ring.at(-1))) addAll(ring, w.slice(0, -1).reverse());
         else continue;
         ways.splice(i, 1);
         grown = true;
@@ -312,8 +317,8 @@ function corridorLines(corridor, proj, a661 = { elements: [] }, west = { element
   const from = named(CITY.a661.from);
   const to = named(CITY.a661.to);
   if (from.length && to.length) {
-    const z0 = Math.min(...from.map((p) => p.z)) - CITY.corridorMargin;
-    const z1 = Math.max(...to.map((p) => p.z));
+    const z0 = boundsOf(from).z0 - CITY.corridorMargin;
+    const z1 = boundsOf(to).z1;
     for (const el of a661.elements) {
       if (el.type !== 'way' || !el.geometry || !CITY.a661.ref.test((el.tags || {}).ref || '')) continue;
       const pts = el.geometry.map((g) => proj(g.lat, g.lon));
@@ -335,14 +340,8 @@ export function regionOf(boundary, corridor, proj, a661, west, east) {
   const inCity = (x, z) => outer.some((ring) => pointInRing(ring, x, z));
   const inHub = (x, z) => !!hub && Math.hypot(x - hub.hub.x, z - hub.hub.z) < hub.r;
   const inside = (x, z) => inCity(x, z) || nearBoundary(x, z) || nearCorridor(x, z);
-  const all = [...outer.flat(), ...lines.flatMap((l) => l.pts)];
   const pad = Math.max(CITY.cityMargin, CITY.corridorMargin);
-  const bounds = {
-    x0: Math.min(...all.map((p) => p.x)) - pad,
-    x1: Math.max(...all.map((p) => p.x)) + pad,
-    z0: Math.min(...all.map((p) => p.z)) - pad,
-    z1: Math.max(...all.map((p) => p.z)) + pad,
-  };
+  const bounds = boundsOf([...outer.flat(), ...lines.flatMap((l) => l.pts)], pad);
   return {
     outer,
     inCity,
@@ -569,6 +568,9 @@ const typedLimit = (tags, kind) => {
   return types.includes('DE:urban') ? 50 : types.includes('DE:rural') ? 100 : null;
 };
 
+const SLOWEST = [20, 10, 7, 5];
+const knownLimit = (v) => (v < 20 ? SLOWEST.find((k) => k <= v) || 5 : v);
+
 export function cityLimit(tags, kind) {
   if (zoneTagged(tags) && [null, 30].includes(num(tags.maxspeed))) return 30;
   const ways = [tags['maxspeed:forward'], tags['maxspeed:backward']].map(num).filter(Boolean);
@@ -579,7 +581,7 @@ export function cityLimit(tags, kind) {
   if (m === 'none' || m === 'DE:motorway') return 0;
   if (m === 'DE:rural') return 100;
   if (!m && (kind === 'motorway' || kind === 'ramp')) return 0;
-  return limitOf(tags, kind);
+  return knownLimit(limitOf(tags, kind));
 }
 
 export function onewayOf(tags) {
@@ -660,10 +662,14 @@ export function readCity(data, proj) {
   const schools = [];
   const levels = [];
   const junctions = [];
+  const townSigns = [];
   for (const el of data.elements) {
     if (el.type === 'node' && el.lat != null) {
       const p = proj(el.lat, el.lon);
-      pts.set(el.id, { id: 'o' + el.id, x: p.x, z: p.z, sig: !!(el.tags && el.tags.highway === 'traffic_signals') });
+      if (isTownSign(el.tags)) townSigns.push({ id: 'o' + el.id, x: p.x, z: p.z });
+      const bump = bumpKind(el.tags);
+      const sig = !!(el.tags && el.tags.highway === 'traffic_signals');
+      pts.set(el.id, { id: 'o' + el.id, x: p.x, z: p.z, sig, ...(bump ? { bump } : {}) });
       if (el.tags && el.tags.highway === 'motorway_junction')
         junctions.push({ ref: el.tags.ref || '', name: el.tags.name || '', x: p.x, z: p.z });
     }
@@ -679,12 +685,12 @@ export function readCity(data, proj) {
     if (nodes.length < 2) continue;
     const attr = cityAttrs(el.tags);
     ways.push({ id: el.id, nodes, attr, tags: el.tags });
-    lefts.push(...leftApproaches(el.tags, nodes));
+    addAll(lefts, leftApproaches(el.tags, nodes));
     if (attr.lv || attr.kind === 'motorway' || attr.kind === 'ramp' || attr.link) levels.push(ways.at(-1));
   }
   const signals = [...pts.values()].filter((p) => p.sig);
   const giveWay = giveWaySigns(data.elements, ways, pts);
-  return { ways, schools, signals, lefts, levels, junctions, giveWay, turns: turnRules(data.elements) };
+  return { ways, schools, signals, lefts, levels, junctions, townSigns, giveWay, turns: turnRules(data.elements) };
 }
 
 export function clipPoint(inside, a, b, id) {
@@ -747,6 +753,61 @@ function cutAt(pts, s) {
     out.push(pts[i]);
   }
   return [pts, [pts.at(-1), pts.at(-1)]];
+}
+
+const ONE_LINE = 2.5;
+
+function widestGap(p, q) {
+  const N = 12;
+  const L = polyLen(p);
+  let most = 0;
+  for (let i = 0; i <= N; i++) {
+    const at = cutAt(p, (L * i) / N)[0].at(-1);
+    let near = Infinity;
+    for (let k = 1; k < q.length; k++) {
+      const [a, b] = [q[k - 1], q[k]];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const t = ((at.x - a.x) * dx + (at.z - a.z) * dz) / (dx * dx + dz * dz || 1);
+      const u = Math.max(0, Math.min(1, t));
+      near = Math.min(near, Math.hypot(at.x - a.x - dx * u, at.z - a.z - dz * u));
+    }
+    most = Math.max(most, near);
+  }
+  return most;
+}
+
+const lanesOfWay = (e, k) => (e.ow && e.ow > 0 !== (k === 0) ? 0 : e.nl ? e.nl[k] : 1);
+
+export function joinOneLine(net) {
+  const byEnds = new Map();
+  const gone = new Set();
+  const all = (p = [], q = []) => [...new Set([...p, ...q])];
+  for (const e of net.edges) {
+    if (e.a === e.b) continue;
+    const key = e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a;
+    const list = byEnds.get(key) || byEnds.set(key, []).get(key);
+    const twin = list.find((o) => Math.max(widestGap(o.pts, e.pts), widestGap(e.pts, o.pts)) < ONE_LINE);
+    if (!twin) {
+      list.push(e);
+      continue;
+    }
+    const f = e.a === twin.a ? e : flip(e);
+    const nl = [0, 1].map((k) => Math.max(lanesOfWay(twin, k), lanesOfWay(f, k)));
+    const turns = [0, 1].map((k) => [twin, f].map((o) => o.tu?.[k]).find((t) => t && t.length === nl[k]) || null);
+    Object.assign(twin, {
+      ow: twin.ow === f.ow ? twin.ow : 0,
+      nl,
+      tu: turns[0] || turns[1] ? turns : undefined,
+      endsA: all(twin.endsA, f.endsA),
+      endsB: all(twin.endsB, f.endsB),
+      through: all(twin.through, f.through),
+      ways: all(twin.ways, f.ways),
+    });
+    gone.add(e);
+  }
+  net.edges = net.edges.filter((e) => !gone.has(e));
+  return gone.size;
 }
 
 export function splitRepeats(net) {
@@ -1019,8 +1080,31 @@ export function lightPairs(net, signals) {
   for (const e of links) for (const id of [e.a, e.b]) uses.set(id, (uses.get(id) || 0) + 1);
   const joined = links.filter((e) => uses.get(e.a) > 1 || uses.get(e.b) > 1);
   for (const e of links) if (!joined.includes(e)) e.pair = true;
-  if (joined.length) net.merge(joined.map((e) => [e.a, e.b]));
-  return { apart: links.length - joined.length, joined: joined.length };
+  const corners = lastCorners(net, joined);
+  const all = [...joined, ...corners];
+  if (all.length) net.merge(all.map((e) => [e.a, e.b]));
+  return { apart: links.length - joined.length, joined: joined.length, corners: corners.length / 2 };
+}
+
+export function lastCorners(net, joined) {
+  const inside = new Set(joined.flatMap((e) => [e.a, e.b]));
+  const next = new Map();
+  for (const e of net.edges) {
+    if (e.a === e.b || BIG(e) || polyLen(e.pts) >= CITY.lightLink / 2) continue;
+    for (const [id, other] of [
+      [e.a, e.b],
+      [e.b, e.a],
+    ])
+      if (!inside.has(id) && inside.has(other)) (next.get(id) || next.set(id, []).get(id)).push([e, other]);
+  }
+  const partners = (id) => joined.flatMap((e) => (e.a === id ? [e.b] : e.b === id ? [e.a] : []));
+  const found = [];
+  for (const list of next.values()) {
+    if (list.length !== 2 || list[0][1] === list[1][1]) continue;
+    const [p, q] = list.map(([, other]) => partners(other));
+    if (p.some((id) => q.includes(id))) for (const [e] of list) found.push(e);
+  }
+  return found;
 }
 
 export function inferZones(net) {
@@ -1088,6 +1172,47 @@ function rampLinks(net, banned) {
   return links;
 }
 
+const among = (list) => {
+  const at = new Map();
+  for (const b of list) (at.get(b.node) || at.set(b.node, []).get(b.node)).push(b);
+  return (node, from, to) => !!at.get(node)?.some((b) => b.from === from && b.to === to);
+};
+
+export function cutsNothing(net) {
+  const lost = (list) => {
+    const inCore = net.core(among(list));
+    return new Set(net.edges.filter((e) => !e.lot && !inCore(e, true) && !inCore(e, false)));
+  };
+  const already = lost([]);
+  const wayBack = rampLinks(net, among([]));
+  return (list) => {
+    const links = rampLinks(net, among(list));
+    return [...wayBack].every((link) => links.has(link)) && [...lost(list)].every((e) => already.has(e));
+  };
+}
+
+export function closeTurns(approaches, fits) {
+  let kept = [];
+  let cutting = 0;
+  const close = (some) => {
+    if (!some.length) return;
+    const next = kept.concat(some.flat());
+    if (fits(next)) {
+      kept = next;
+      return;
+    }
+    if (some.length === 1) {
+      cutting++;
+      return;
+    }
+    const half = some.length >> 1;
+    close(some.slice(0, half));
+    close(some.slice(half));
+  };
+  close(approaches);
+  return { kept, cutting };
+}
+
 export function applyTurnBans(net, rules, g, log = () => {}) {
   const { bans, stats } = turnBans(net, rules, g);
   const byApproach = new Map();
@@ -1095,24 +1220,7 @@ export function applyTurnBans(net, rules, g, log = () => {}) {
     const key = b.node + '|' + net.edges.indexOf(b.from);
     (byApproach.get(key) || byApproach.set(key, []).get(key)).push(b);
   }
-  const among = (list) => (node, from, to) => list.some((b) => b.node === node && b.from === from && b.to === to);
-  const lost = (list) => {
-    const inCore = net.core(among(list));
-    return new Set(net.edges.filter((e) => !e.lot && !inCore(e, true) && !inCore(e, false)));
-  };
-  const already = lost([]);
-  const wayBack = rampLinks(net, among([]));
-  const keepsWayBack = (list) => {
-    const links = rampLinks(net, among(list));
-    return [...wayBack].every((link) => links.has(link));
-  };
-  let kept = [];
-  let cutting = 0;
-  for (const list of byApproach.values()) {
-    const next = kept.concat(list);
-    if (keepsWayBack(next) && [...lost(next)].every((e) => already.has(e))) kept = next;
-    else cutting++;
-  }
+  const { kept, cutting } = closeTurns([...byApproach.values()], cutsNothing(net));
   net.markThrough(among(kept));
   log(
     `  ${stats.placed} of ${stats.rules} turn rules at a junction of the map, ${kept.length} closed turns, ` +
@@ -1148,12 +1256,17 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   log(`  ${g.segs.length} segments, ${net.edges.length} chains (${Date.now() - t0} ms)`);
   tidy(net, CITY.minCore);
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
+  log(`  ${joinRampMouths(net)} pairs of Autobahn ramps joined to one junction`);
   const pairs = lightPairs(net, read.signals);
-  log(`  ${pairs.apart} signal pairs kept apart, ${pairs.joined} links of longer chains joined`);
+  log(
+    `  ${pairs.apart} signal pairs kept apart, ${pairs.joined} links of longer chains joined, ${pairs.corners} corners without a light of their own added`,
+  );
+  log(`  ${joinOneLine(net)} streets drawn twice on one line joined`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
   markLefts(net, read.lefts, 35);
   laneEnds(net);
   log(`  ${laneStarts(net)} branches start on the lane they continue`);
+  log(`  ${spreadPairs(net)} carriageways moved apart that lay on the oncoming one`);
   log(`  ${inferZones(net)} unmarked streets inside a Tempo 30 zone`);
   const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < LONE_LIGHT));
@@ -1251,6 +1364,27 @@ export function medianSides(oriented) {
   return out;
 }
 
+const JOG = { length: 4, aside: Math.PI / 3, same: Math.PI / 6 };
+
+export function withoutJogs(pts) {
+  const heading = pts.slice(1).map((p, k) => Math.atan2(p.z - pts[k].z, p.x - pts[k].x));
+  const turned = (a, b) => Math.abs(wrapPi(heading[a] - heading[b]));
+  for (let from = 0; from + 2 < heading.length; from++) {
+    let length = 0;
+    let aside = 0;
+    for (let to = from + 2; to < heading.length; to++) {
+      length += Math.hypot(pts[to].x - pts[to - 1].x, pts[to].z - pts[to - 1].z);
+      if (length > JOG.length) break;
+      aside = Math.max(aside, turned(to - 1, from));
+      if (aside < JOG.aside || turned(to, from) > JOG.same) continue;
+      const [a, b] = [pts[from + 1], pts[to]];
+      const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      return withoutJogs([...pts.slice(0, from + 1), middle, ...pts.slice(to + 1)]);
+    }
+  }
+  return pts;
+}
+
 function keepEnds(f, e) {
   const flipped = f !== e;
   const head = (flipped ? e.fixB : e.fixA) || 1;
@@ -1258,7 +1392,15 @@ function keepEnds(f, e) {
   const pts = f.pts;
   if (head + tail >= pts.length) return pts;
   const mid = simplify(pts.slice(head - 1, pts.length - tail + 1), 0.8);
-  return [...pts.slice(0, head - 1), ...mid, ...pts.slice(pts.length - tail + 1)];
+  return [...pts.slice(0, head - 1), ...withoutJogs(mid), ...pts.slice(pts.length - tail + 1)];
+}
+
+const EXIT_ON_STREET = 5;
+
+export function drivableExits(junctions, edges) {
+  const on = junctions.map((j) => edges.some(({ pts }) => nearOn(pts, j) <= EXIT_ON_STREET));
+  const twin = (j) => junctions.some((o, i) => on[i] && o.name === j.name && o.ref === j.ref);
+  return junctions.filter((j, i) => on[i] || !twin(j));
 }
 
 const byNumbers = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
@@ -1320,7 +1462,10 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     ...(site ? { gate: at(site.gate), site: siteOut(site, (p) => at(p)) } : {}),
     outline: region.outer.map((ring) => flat(simplify(ring, 2))),
     exits: Object.fromEntries(Object.entries(region.exits).map(([k, p]) => [k, at(p)])),
-    junctions: read.junctions.filter((j) => region.inside(j.x, j.z)).map((j) => [...at(j), j.ref, j.name]),
+    junctions: drivableExits(
+      read.junctions.filter((j) => region.inside(j.x, j.z)),
+      net.edges,
+    ).map((j) => [...at(j), j.ref, j.name]),
     lights: lone.filter((p) => region.inside(p.x, p.z)).map(at),
     schools: read.schools.filter((p) => region.inside(p.x, p.z)).map(at),
     names,
@@ -1345,6 +1490,9 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     bikes,
     advisory: advisoryLanes(read.ways, oriented, bikes),
     markings: cityMarkings(read.ways, oriented),
+    limits: edgeLimits(read.ways, read.townSigns, oriented),
+    surfaces: edgeSurfaces(read.ways, oriented),
+    bumps: speedBumps(read.ways, oriented, at),
     turns: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
       const t = f.tu || [];
@@ -1404,13 +1552,18 @@ export function mappedSigns(net, proj, giveWay, log = console.log) {
 export async function citySignStep(
   net,
   proj,
-  { log = console.log, cache = defaultSignCache(), giveWay = [], box, offline = false } = {},
+  { log = console.log, cache = defaultSignCache(), giveWay = [], box, offline = false, keep = () => true } = {},
 ) {
   if (!signCacheComplete(cache, box) && (offline || !(await fetchSigns(cache, log, box)))) {
     log('  no complete set of Mapillary signs: add a token (docs/CITIES.md) and build again to get the real signs');
     return null;
   }
-  const { signs, stats } = snapCitySigns([...loadSigns(cache, box), ...giveWay], proj, net);
+  const isWanted = ({ geometry }) => {
+    const [lon, lat] = geometry.coordinates;
+    const { x, z } = proj(lat, lon);
+    return keep(x, z);
+  };
+  const { signs, stats } = snapCitySigns([...loadSigns(cache, box).filter(isWanted), ...giveWay], proj, net);
   const packed = packSigns(signs);
   log(
     `  Mapillary: ${stats.features} features, ${stats.kept} signs on the graph (${stats.far} far from roads, ` +
@@ -1419,7 +1572,7 @@ export async function citySignStep(
   return { attribution: MAPILLARY_ATTRIBUTION, ...packed };
 }
 
-export async function cityStreetPoints({ data, region, town, proj }, cache, log = console.log, cachedOnly = false) {
+export async function cityFurniture({ data, region, town, proj }, cache, log = console.log, cachedOnly = false) {
   const { dx, dz } = town.shift;
   const ground = await loadGround(cache, region, town, log, null, cachedOnly);
   const nodes = new Map([...data.elements, ...ground].filter((el) => el.type === 'node').map((el) => [el.id, el]));
@@ -1427,7 +1580,7 @@ export async function cityStreetPoints({ data, region, town, proj }, cache, log 
     const p = proj(lat, lon);
     return { x: p.x + dx, z: p.z + dz };
   };
-  return streetPoints([...nodes.values()], to, (x, z) => region.inside(x - dx, z - dz));
+  return streetFurniture([...nodes.values()], to, (x, z) => region.inside(x - dx, z - dz));
 }
 
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'glowlane', 'osm-city');
@@ -1444,7 +1597,7 @@ async function main() {
   const out = cityOut(town, read, region, net, site, lone, bans);
   const msigns = await citySignStep(net, proj, { giveWay: read.giveWay });
   if (msigns) out.msigns = msigns;
-  out.streetPoints = await cityStreetPoints({ data, region, town, proj }, cache);
+  Object.assign(out, await cityFurniture({ data, region, town, proj }, cache));
   const outArg = process.argv.find((a) => a.startsWith('--out='));
   const dir = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
   fs.mkdirSync(dir, { recursive: true });
@@ -1452,6 +1605,10 @@ async function main() {
   fs.writeFileSync(file, JSON.stringify(out) + '\n');
   const st = cityStats(out);
   console.log(st, path.relative(ROOT, file));
+  if (outArg || !fs.existsSync(path.join(dir, 'index.json'))) return;
+  const { writeHouseKinds } = await import('./build_house_kinds.js');
+  const { cityRecord } = await import('./city_sources.js');
+  console.log('building ages', await writeHouseKinds(dir, cityRecord(CITY.id)));
 }
 
 if (import.meta.url === 'file://' + process.argv[1]) await main();

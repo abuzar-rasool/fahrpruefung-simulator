@@ -1,15 +1,18 @@
 import * as THREE from 'three';
-import { GeomBatch } from './road-geom.js';
+import { GeomBatch, TEXTURE_SCALE } from './road-geom.js';
 import { lineOf, placeOf, squareIndex, touching } from './squares.js';
+import { addAll } from '../core/util.js';
 
 export const ROAD_LAYERS = {
   gravel: { flat: false },
-  asph: { flat: true, worn: true },
-  zone: { flat: true, worn: true },
-  ab: { flat: true },
-  bay: { flat: true },
-  red: { flat: true },
-  white: { flat: true },
+  asph: { flat: true, worn: true, wet: true },
+  zone: { flat: true, worn: true, wet: true },
+  ab: { flat: true, wet: true },
+  cobbles: { flat: true, laid: true, wet: true },
+  paving: { flat: true, laid: true, wet: true },
+  bay: { flat: true, wet: true },
+  red: { flat: true, wet: true },
+  white: { flat: true, wet: true },
   walk: { flat: true },
   kerb: { flat: true },
   kerbV: { flat: false },
@@ -17,12 +20,11 @@ export const ROAD_LAYERS = {
   iron: { flat: false },
   green: { flat: true },
   ballast: { flat: true },
-  steel: { flat: true },
+  steel: { flat: true, laid: true, wet: true },
   rail: { flat: false },
   front: { flat: false, sign: true },
   back: { flat: false, sign: true },
 };
-const TEXTURE_SCALE = 0.22;
 const UP = [0, 127, 0, 0];
 
 export function facingUp({ pos, idx }) {
@@ -52,8 +54,9 @@ function normalsOf(batch) {
 
 class TileLayer {
   constructor(name, i, j) {
-    const { flat, worn } = ROAD_LAYERS[name];
+    const { flat, worn, laid } = ROAD_LAYERS[name];
     this.flat = flat;
+    this.laid = !!laid;
     this.worn = !!worn;
     this.i = i;
     this.j = j;
@@ -92,8 +95,9 @@ class TileLayer {
     const p = v * 3;
     this.pos.push(pos[p], pos[p + 1], pos[p + 2]);
     if (this.flat) {
-      this.uv.push(pos[p] * TEXTURE_SCALE, pos[p + 2] * TEXTURE_SCALE);
-      this.nrm.push(...UP);
+      if (this.laid) this.uv.push(uv[v * 2], uv[v * 2 + 1]);
+      else this.uv.push(pos[p] * TEXTURE_SCALE, pos[p + 2] * TEXTURE_SCALE);
+      addAll(this.nrm, UP);
     } else {
       this.uv.push(uv[v * 2], uv[v * 2 + 1]);
       for (let k = 0; k < 3; k++) this.nrm.push(Math.round(normals[p + k] * 127));

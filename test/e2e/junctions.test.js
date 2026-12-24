@@ -22,7 +22,7 @@ test(
     const { page } = g;
     await page.click('#consentNo');
     await page.waitForFunction(() => document.documentElement.classList.contains('boot-ready') && window.cityFacts?.());
-    await page.evaluate(() => APP.openFreePicker({ practise: true }));
+    await page.evaluate(() => APP.openPractice());
     assert.match(
       await page.locator(ROW).innerText(),
       /16 Unfälle mit Verletzten, davon 11 mit einem Rad von der Seite/,

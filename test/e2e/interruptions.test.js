@@ -50,7 +50,7 @@ test(
     const g = await game();
     await g.page.click('#consentNo');
     await g.page.evaluate(() => {
-      startDrive('train');
+      APP.startLesson('rvl');
       exFinish();
     });
     await g.page.keyboard.press('Escape');

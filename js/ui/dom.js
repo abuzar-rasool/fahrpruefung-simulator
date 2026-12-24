@@ -7,6 +7,7 @@ export const $1 = (selector) => document.querySelector(selector);
 export const isEn = () => SIM.opt.lang === 'en';
 export const tx = (de, en) => (isEn() ? en : de);
 export const bi = (de, en) => '<span class="de">' + de + '</span><span class="en">' + en + '</span>';
+export const biPair = ([de, en]) => bi(de, en);
 export function pick(text) {
   const i = text.indexOf(' · ');
   if (i < 0) return text;
