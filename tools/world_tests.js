@@ -130,7 +130,8 @@ export function planTests(M, graph, count, stage) {
 
 export function practiceBays(M, tests, starts) {
   const taken = new Set([...starts.map((start) => start.edge), ...tests.flatMap(quietStreets)]);
-  for (const start of starts) placePracticeBoxes(M, boxPlaces(M), taken, position(M, start));
+  for (const start of starts)
+    placePracticeBoxes(M, boxPlaces(M), { tasks: taken, route: new Set(), home: position(M, start) });
 }
 
 export function testCells(M, test, eachBox) {
