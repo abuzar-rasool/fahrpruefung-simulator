@@ -56,7 +56,7 @@ const LIMITS = [
     'fail',
     'Nicht bestanden',
     '1 schwerer und 4 leichte Fehler sind zusammen zu viel.',
-    '1 serious and 4 minor faults are too many together.',
+    '1 serious fault and 4 minor faults are too many together.',
   ],
   [
     2,
@@ -121,6 +121,18 @@ test('a drive under 300 m never claims there were no faults', () => {
   assert.doesNotMatch(intro.reason.join(), /keine Fehler|no faults/i);
 });
 
+for (const [serious, minor, de, en] of [
+  [1, 1, '1 schwerer, 1 leichter Fehler', '1 serious fault, 1 minor fault'],
+  [1, 2, '1 schwerer, 2 leichte Fehler', '1 serious fault, 2 minor faults'],
+  [2, 1, '2 schwere, 1 leichter Fehler', '2 serious faults, 1 minor fault'],
+  [3, 4, '3 schwere, 4 leichte Fehler', '3 serious faults, 4 minor faults'],
+  [1, 0, '1 schwerer Fehler', '1 serious fault'],
+  [0, 2, '2 leichte Fehler', '2 minor faults'],
+])
+  test(`the number of faults is right in both languages: ${serious} serious, ${minor} minor`, () => {
+    assert.deepEqual(countText(serious, minor).map(plain), [de, en]);
+  });
+
 test('faults on a short drive are still shown in their area', () => {
   const areas = areaResults([fault(2, 1), fault(1, 2)], { dist: 100 });
   assert.equal(plain(areas[0].text[0]), '1 schwerer, 1 leichter Fehler');
@@ -168,6 +180,5 @@ test('lesson and free practice results use singular and plural correctly', () =>
     '1 Fehler in 1 Minute.',
     '1 fault in 1 minute.',
   ]);
-  assert.deepEqual(countText(1, 2).map(plain), ['1 schwerer, 2 leichte Fehler', '1 serious, 2 minor faults']);
   assert.equal(clockText(500), '08:20');
 });
