@@ -7,6 +7,7 @@ const MAX_MB = 60;
 const TOKEN_FILES = [path.join(os.homedir(), '.config', 'glowlane', 'mapillary-token')];
 const PUBLIC_MAIL =
   /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|gmx|web|posteo|proton(mail)?|users\.noreply\.github)\./;
+const SKILL_LINKS = ['.agents/skills', '.claude/skills'];
 const NOBODY = { name: 'Test run', email: 'test-run@example.invalid' };
 
 const SECRETS = [
@@ -112,7 +113,10 @@ export function snapshot(cwd, base, name = 'work') {
   const links = lines(git(['ls-tree', '-r', tree]))
     .filter((row) => row.startsWith('120000'))
     .map((row) => row.split('\t')[1])
-    .filter((file) => /^(\/|\w:|.*\.\.)/.test(git(['cat-file', 'blob', `${tree}:${file}`])));
+    .filter((file) => {
+      const target = git(['cat-file', 'blob', `${tree}:${file}`]);
+      return /^(\/|\w:|.*\.\.)/.test(target) && !(SKILL_LINKS.includes(file) && target === '../skills');
+    });
   if (links.length) throw new Stop(`These links lead out of the project, remove them from git: ${links.join(', ')}`);
   const diff = (extra) =>
     git([

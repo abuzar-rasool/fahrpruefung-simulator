@@ -1,15 +1,15 @@
 name: Idea or new content
-description: Propose a feature, a new city or test centre, a lesson, or a driving scenario
+description: A feature, city, test centre, lesson or driving situation
 labels: [enhancement]
 body:
   - type: dropdown
     id: kind
     attributes:
-      label: What do you propose?
+      label: What is it about?
       options:
         - A new city or test centre (Prüfstelle)
         - A new lesson or practice spot
-        - A new driving scenario or examiner rule
+        - A new driving situation or examiner rule
         - A change to controls, settings or the display
         - Something else
     validations:
@@ -17,28 +17,28 @@ body:
   - type: textarea
     id: situation
     attributes:
-      label: The situation from the driver's point of view
-      description: What does a learner need, and what should happen in the game?
+      label: What does the learner need?
+      description: Describe the situation. What should happen in the game?
     validations:
       required: true
   - type: textarea
     id: place
     attributes:
-      label: Place details (for a city or test centre)
-      description: Name of the test centre, its address or coordinates, the area around it that exams use, and typical routes or tricky junctions.
+      label: Place (for a city or test centre)
+      description: Name and address of the test centre, usual exam area, difficult junctions.
   - type: textarea
     id: rule
     attributes:
-      label: Rule or source (for a lesson, scenario or examiner rule)
-      description: The StVO paragraph, the Fahraufgabenkatalog item or what a driving instructor taught you.
+      label: Source (for a lesson, situation or rule)
+      description: StVO paragraph, Fahraufgabenkatalog, or what your driving instructor says.
   - type: textarea
     id: data
     attributes:
       label: Data and licences
-      description: Any maps, photos, models or other data you want to use, with their licence. See docs/CREDITS.md.
+      description: Which maps, photos, models or other data do you want to use? Which licence does each one have? See docs/CREDITS.md.
   - type: checkboxes
     id: help
     attributes:
-      label: Contribution
+      label: Your help
       options:
-        - label: I would like to open a pull request for this myself
+        - label: I want to open a pull request for this myself

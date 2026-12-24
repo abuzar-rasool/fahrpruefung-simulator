@@ -131,6 +131,28 @@ test('online run: open changes, links out of the project and too much data stop 
   assert.match(refusal(dir, base), /62 MB of changes/);
 });
 
+test('online run: the two links to the skills folder go up, any other target or place stops', (t) => {
+  const { dir, git, write, commit, base } = project(t);
+  const link = (target, name) => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.symlinkSync(target, path.join(dir, name));
+  };
+  write('skills/one/SKILL.md', 'Do this.\n');
+  link('../skills', '.agents/skills');
+  link('../skills', '.claude/skills');
+  commit();
+  const sent = snapshot(dir, base).commit;
+  assert.match(git(['ls-tree', '-r', '--name-only', sent]), /\.agents\/skills\n\.claude\/skills\n/);
+  link('../skills', 'docs/skills');
+  commit();
+  assert.match(refusal(dir, base), /links lead out of the project.*: docs\/skills$/);
+  fs.rmSync(path.join(dir, 'docs/skills'));
+  fs.rmSync(path.join(dir, '.claude/skills'));
+  link('../../skills', '.claude/skills');
+  commit();
+  assert.match(refusal(dir, base), /links lead out of the project.*: \.claude\/skills$/);
+});
+
 test('online run: a branch without the newest main has to take it in first', (t) => {
   const { dir, git, write, commit, base } = project(t);
   git(['switch', '-q', '-c', 'work']);
