@@ -123,6 +123,25 @@ test('pause, tip and crash screens take the focus, keep it and give the drive ba
 });
 
 test(
+  'a button chosen in the pause stays, also when the menu wanted the focus one picture before',
+  ONE_TEST,
+  async () => {
+    const g = await game();
+    const focus = await g.page.evaluate(async () => {
+      document.getElementById('consentNo').click();
+      startDrive('free');
+      for (const code of ['Escape', 'ArrowDown'])
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true }));
+      const chosen = document.activeElement.id;
+      for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok));
+      return [SIM.state, chosen, document.activeElement.id];
+    });
+    assert.deepEqual(focus, ['pause', 'bPauseRestart', 'bPauseRestart']);
+    assert.deepEqual(g.errors, []);
+  },
+);
+
+test(
   'a collision shows the accident first, then the page with the speed, and driving on gives a whole car',
   ONE_TEST,
   async () => {

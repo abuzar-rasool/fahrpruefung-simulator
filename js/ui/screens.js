@@ -59,6 +59,12 @@ export function focusMenu() {
   const first = menuItems()[0];
   if (first) first.focus({ preventScroll: true });
 }
+function focusMenuSoon() {
+  requestAnimationFrame(() => {
+    if (menuOpen()) focusMenu();
+    else syncDialogs();
+  });
+}
 function openSub(id) {
   subFrom = SIM.state === 'pause' ? 'pause' : 'menu';
   subOpener = document.activeElement;
@@ -244,7 +250,7 @@ function bindProgress() {
     refreshHome();
     recommendCamera();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
-    requestAnimationFrame(focusMenu);
+    focusMenuSoon();
   });
   busOn('pause', (on) => {
     uiSfx(on ? 'whoosh' : 'back');
@@ -262,7 +268,7 @@ function bindProgress() {
   busOn('cameraSetup', () => leaveSubFor(obOpen));
   busOn('consentDone', () => {
     refreshHome();
-    requestAnimationFrame(focusMenu);
+    focusMenuSoon();
     askForCamera();
   });
   busOn('bootDone', askForCamera);
