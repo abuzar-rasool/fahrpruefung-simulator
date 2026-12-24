@@ -4,11 +4,14 @@ import { DT } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { P } from '../../js/sim/player.js';
+import { RUN } from '../../js/sim/situation-plan.js';
 import { situationOf } from '../../js/sim/situations.js';
 import { TR, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { useRoute } from '../helpers/mock-test.js';
+import { driveWithCare, driveWithoutLooking, placesOnMap } from '../helpers/planned-place.js';
 import {
   cyclistBehind,
+  isBeside,
   laneTo,
   lightFor,
   putAtLight,
@@ -144,6 +147,39 @@ for (const city of cities)
     });
     if (tried.some(Boolean)) citiesWith.set(ALSO_CARS, citiesWith.get(ALSO_CARS) + 1);
     else t.skip('no such place');
+  });
+
+function driveToRed(planned, drive) {
+  const { conn } = planned;
+  let light = null;
+  let beside = 0;
+  const watch = () => {
+    if (!light && P.apNode === conn.node && P.e === conn.in && P.apDist < 35) light = turnsRed(conn);
+    const [bike] = RUN.now?.actors ?? [];
+    if (light && lightFor(conn) !== 'g' && P.v < 0.3 && bike?.v < 0.3 && isBeside(bike)) beside += DT;
+  };
+  const seen = drive(planned, { watch });
+  light?.restore();
+  return { ...seen, beside, red: !!light?.found };
+}
+
+const PLANNED = 'the cyclist of a mock test also comes while the learner waits at red';
+citiesWith.set(PLANNED, 0);
+for (const city of cities)
+  test(`${city.id}: ${PLANNED}`, (t) => {
+    useRoute(city, 1);
+    const places = placesOnMap('bikeRight').filter(({ conn }) => conn.node.type === 'light');
+    for (const planned of places.take(PLACES)) {
+      const careful = driveToRed(planned, driveWithCare);
+      if (!careful.red || careful.state !== 'met') continue;
+      assert.ok(careful.beside > 1, `${planned.conn.id}: ${careful.beside.toFixed(1)} s`);
+      assert.deepEqual(careful.codes, [], planned.conn.id);
+      const careless = driveToRed(planned, driveWithoutLooking);
+      assert.ok(careless.codes.includes('rowH'), `${planned.conn.id}: ${careless.codes}`);
+      citiesWith.set(PLANNED, citiesWith.get(PLANNED) + 1);
+      return;
+    }
+    t.skip('no such place');
   });
 
 test('the examples above cover every case in at least three cities', () => {
