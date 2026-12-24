@@ -16,7 +16,7 @@ const LIMIT = {
 };
 const WAIT = { soon: 1, good: 1.5, set: 1.5, other: 6, lost: 25, longest: 240 };
 const GONE = { past: 9, away: 12 };
-const SWING = { len: 15, middle: 1.5, square: 4.6, angled: 2.9, slow: 1, from: -6, near: 3 };
+const SWING = { len: 15, middle: 1.5, square: 4.6, angled: 2.9, from: -22, near: 3 };
 const OUT = { angle: 20, speed: 1 };
 
 export function boxNow(e, P = EX.P) {
@@ -179,7 +179,7 @@ function swingArea(e) {
 }
 function swinging(T, G) {
   if (T.phase === 'out') return T.moved;
-  return !!T.first || (EX.P.v < SWING.slow && G.along > SWING.from && G.away < SWING.near);
+  return !!T.first || (G.along > SWING.from && G.past < SWING.near);
 }
 
 function goingIn(T, G, dir, dt) {
