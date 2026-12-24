@@ -50,7 +50,12 @@ function blurred(source, x, y) {
 }
 
 export function finishedPicture(renderer) {
-  const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: renderer.samples });
+  const target = new RenderTarget(1, 1, {
+    type: HalfFloatType,
+    samples: renderer.samples,
+    storeMultisampledColorBuffer: false,
+    storeMultisampledDepthBuffer: false,
+  });
   const size = new Vector2();
   const fit = () => {
     renderer.getDrawingBufferSize(size);
@@ -90,16 +95,20 @@ export function finishedPicture(renderer) {
     });
     return light;
   })();
-  const lit = sharp.add(glow).add(glare).toVar();
-  const lum = dot(lit, vec3(0.2126, 0.7152, 0.0722));
-  const shadowW = smoothstep(0.02, 0.3, lum).oneMinus();
-  const hiW = smoothstep(0.35, 1.15, lum);
-  const split = mix(vec3(1), vec3(0.94, 0.98, 1.06), shadowW.mul(0.7)).mul(
-    mix(vec3(1), vec3(1.04, 1.01, 0.95), hiW.mul(0.65)),
-  );
-  const edge = length(screenUV.sub(0.5).mul(vec2(1.15, 1)));
-  const vignette = mix(float(1), smoothstep(0.95, 0.36, edge), 0.16);
-  const rich = new RenderPipeline(renderer, vec4(lit.mul(split).mul(vignette), 1));
+  const graded = (picture) => {
+    const lit = picture.toVar();
+    const lum = dot(lit, vec3(0.2126, 0.7152, 0.0722));
+    const shadowW = smoothstep(0.02, 0.3, lum).oneMinus();
+    const hiW = smoothstep(0.35, 1.15, lum);
+    const split = mix(vec3(1), vec3(0.94, 0.98, 1.06), shadowW.mul(0.7)).mul(
+      mix(vec3(1), vec3(1.04, 1.01, 0.95), hiW.mul(0.65)),
+    );
+    const edge = length(screenUV.sub(0.5).mul(vec2(1.15, 1)));
+    const vignette = mix(float(1), smoothstep(0.95, 0.36, edge), 0.16);
+    return new RenderPipeline(renderer, vec4(lit.mul(split).mul(vignette), 1));
+  };
+  const day = graded(sharp.add(glare));
+  const night = graded(sharp.add(glow));
   const plain = new RenderPipeline(renderer, colour);
-  return { fit, rich, plain, strength, sunScreen, sunTint };
+  return { fit, day, night, plain, strength, sunScreen, sunTint };
 }

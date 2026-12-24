@@ -6,7 +6,7 @@ import { TAU, clamp, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
 import { EX } from '../sim/examiner.js';
-import { bakeCabinAO, demisterVents, sunBand, wheelControls, wheelHubRing, wheelLacing } from './cabin-detail.js';
+import { bakeCabinAO, demisterVents, wheelControls, wheelHubRing, wheelLacing } from './cabin-detail.js';
 import { MG } from './world.js';
 import { CAR, P } from '../sim/player.js';
 
@@ -79,7 +79,7 @@ export function buildCockpit(car, renderer) {
       }
     });
     bakeCabinAO(model);
-    g.add(model, demisterVents(), sunBand());
+    g.add(model, demisterVents());
     const w = part('Wheel');
     if (w) spin.add(w, wheelLacing(), wheelControls(), wheelHubRing());
     const col = part('Column');

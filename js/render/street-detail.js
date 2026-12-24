@@ -12,7 +12,7 @@ function appendGeometry(target, source) {
 }
 
 function visorGeometry(yCenter) {
-  const segs = 12;
+  const segs = 6;
   const rOut = 0.146;
   const rIn = 0.136;
   const xBack = -0.138;

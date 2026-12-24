@@ -212,12 +212,7 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
   const puddles = kind === 3 ? null : puddlesOn(environment, m.vertexColors).toVar();
   const toEye = cameraPosition.sub(positionWorld);
   const viewDist = length(toEye);
-  const dryRough =
-    kind === 3
-      ? materialRoughness
-      : mix(0.6, 0.88, smoothstep(0.05, 0.42, abs(dot(normalWorld, toEye.div(viewDist.max(0.001))))))
-          .mul(mix(0.88, 1.08, aged))
-          .mul(mix(0.88, 1.08, grain.r));
+  const dryRough = kind === 3 ? materialRoughness : mix(0.76, 0.92, grain.r);
   const wetRim = puddles ? puddles.mul(puddles.oneMinus()).mul(0.55) : float(0);
   m.colorNode = vec4(
     color.mul(wet.mul(puddles ? puddles.mul(0.24).add(wetRim).add(0.46) : 0.38).oneMinus()),

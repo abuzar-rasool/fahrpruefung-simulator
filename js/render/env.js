@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { frameLead, trafficPose } from './motion.js';
 import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
-import { pebbleRoughness, upholsteryWeave } from './cabin-detail.js';
+import { upholsteryWeave } from './cabin-detail.js';
 import { signalHousingGeometry } from './street-detail.js';
 import { ENV_TEX, roadFinish } from './surfaces.js';
 import { MODELS_HDR } from '../data/models_tex.js';
@@ -1178,33 +1178,27 @@ function envDetail() {
     }
     const leat = imgTex('leat_n');
     const weave = upholsteryWeave();
-    const pebble = pebbleRoughness();
     weave.anisotropy = an;
-    pebble.anisotropy = an;
     const grain = {
-      Liner: [weave, 110, 0.38, false],
-      SeatFabric: [weave, 60, 0.85, false],
-      Sleeve: [weave, 12, 0.6, false],
-      WheelLeather: [leat, 14, 0.85, true],
-      SoftTopW: [leat, 16, 0.6, true],
-      SoftTop: [leat, 32, 0.58, true],
-      Trim: [leat, 36, 0.48, true],
-      SeatSide: [leat, 38, 0.55, true],
+      Liner: [weave, 110, 0.38],
+      SeatFabric: [weave, 60, 0.85],
+      Sleeve: [weave, 12, 0.6],
+      WheelLeather: [leat, 14, 0.85],
+      SoftTopW: [leat, 16, 0.6],
+      SoftTop: [leat, 32, 0.58],
+      Trim: [leat, 36, 0.48],
+      SeatSide: [leat, 38, 0.55],
     };
     carGroup.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material)) {
         const surface = grain[m.name];
         if (!surface || !m.isMeshStandardMaterial || m.normalMap) continue;
-        const [texture, repeat, strength, soft] = surface;
+        const [texture, repeat, strength] = surface;
         if (!texture.image?.width) continue;
         m.normalMap = texture.clone();
         m.normalMap.repeat.setScalar(repeat);
         m.normalScale.setScalar(strength);
-        if (soft && !m.roughnessMap) {
-          m.roughnessMap = pebble.clone();
-          m.roughnessMap.repeat.setScalar(repeat);
-        }
         m.needsUpdate = true;
       }
     });
@@ -1587,35 +1581,21 @@ export function envInit() {
   });
   carGroup.traverse((o) => {
     if (!o.isMesh) return;
-    if (!Array.isArray(o.material) && o.material?.isMeshStandardMaterial && /Paint/.test(o.material.name)) {
-      const m = o.material;
-      const coat = new THREE.MeshPhysicalMaterial({
-        name: m.name,
-        color: m.color,
-        map: m.map,
-        roughness: m.roughness,
-        metalness: m.metalness,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 0.6,
-        side: m.side,
-      });
-      coat.userData = { ...m.userData, envK: 1 };
-      o.material = coat;
-      return;
-    }
+    if (renderer.gpuEnv) for (const m of [].concat(o.material)) m.fog = false;
     for (const m of [].concat(o.material))
       if (m.isMeshStandardMaterial && m.userData.envK == null) {
         m.userData.envK = 1;
         if (/^(SoftTop|SoftTopW|Trim)$/.test(m.name)) m.color.multiplyScalar(0.76);
         if (m.name === 'WheelLeather') m.roughness = 0.44;
-        m.envMapIntensity = /Paint|Decor|Satin/.test(m.name)
-          ? 1.25
-          : /Glass|Piano|Lens/.test(m.name)
-            ? 0.95
-            : /WheelLeather/.test(m.name)
-              ? 0.72
-              : 0.45;
+        m.envMapIntensity = /Paint/.test(m.name)
+          ? 1
+          : /Decor|Satin/.test(m.name)
+            ? 1.25
+            : /Glass|Piano|Lens/.test(m.name)
+              ? 0.95
+              : /WheelLeather/.test(m.name)
+                ? 0.72
+                : 0.45;
         if (m.map && !m.emissiveMap && !m.transparent && m.emissive.getHex() === 0 && !/Paint|Tyre/.test(m.name)) {
           m.emissiveMap = m.map;
           ENV.cabin.push(m);

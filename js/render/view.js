@@ -557,7 +557,8 @@ export async function warmUp(onStep) {
     await practiseCrash(fleetCars(), VR.list ?? [], () =>
       pipelines.drawUntilReady(() => render(SIM.state === 'street')),
     );
-    if (sceneTarget()) await pipelines.drawUntilReady(() => [false, true].forEach((rich) => drawMain(rich)));
+    if (sceneTarget())
+      await pipelines.drawUntilReady(() => ['plain', 'day', 'night'].forEach((kind) => drawMain(kind)));
     render(SIM.state === 'street');
     onStep(3, 3);
     return;
@@ -809,7 +810,7 @@ const SUN_POS = new THREE.Vector3();
 const CAM_FWD = new THREE.Vector3();
 function updateSunGlare() {
   const aspect = Math.max(0.5, camera.aspect || 1.6);
-  if (SIM.env?.dark || SIM.env?.rain || SIM.env?.fog || !SIM.sunOff) {
+  if (SIM.env?.fog || !SIM.sunOff) {
     finish.sunScreen.value.set(0.5, 0.2, 0, aspect);
     return;
   }
@@ -833,18 +834,19 @@ function sceneTarget() {
   finish ??= renderer.finishedPicture(renderer);
   return finish.fit();
 }
-function drawMain(rich = renderer.richPicture?.(level.graphics)) {
+const finishFor = (graphics) =>
+  !renderer.richPicture(graphics) ? 'plain' : SIM.env?.dark || SIM.env?.rain ? 'night' : 'day';
+function drawMain(kind = null) {
   const target = sceneTarget();
-  if (target) W3.sigLenses?.round?.material.color.setScalar(rich ? SIGNAL_GLOW : 1);
+  const look = target && (kind ?? finishFor(level.graphics));
+  if (target) W3.sigLenses?.round?.material.color.setScalar(look === 'plain' ? 1 : SIGNAL_GLOW);
   renderer.setRenderTarget(target);
   renderer.render(scene, camera);
   if (!target) return;
   renderer.setRenderTarget(null);
-  if (rich) {
-    finish.strength.value = SIM.env?.dark ? 0.34 : SIM.env?.rain ? 0.24 : 0.19;
-    updateSunGlare();
-  }
-  finish[rich ? 'rich' : 'plain'].render();
+  if (look === 'night') finish.strength.value = SIM.env?.dark ? 0.34 : 0.24;
+  if (look === 'day') updateSunGlare();
+  finish[look].render();
 }
 function drawPicture(street, shownAt) {
   placePlayer();

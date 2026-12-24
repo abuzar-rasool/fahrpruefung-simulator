@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { illuminanceToScene } from '../../js/render/light.js';
 import { streetLit } from '../../js/render/gpu-light.js';
-import { bakeCabinAO, pebbleRoughness } from '../../js/render/cabin-detail.js';
+import { bakeCabinAO } from '../../js/render/cabin-detail.js';
 import { signalHousingGeometry } from '../../js/render/street-detail.js';
 import { finishedPicture, richPicture } from '../../js/render/gpu-finish.js';
 
@@ -39,19 +39,6 @@ test('street lamps never borrow the unlit shader of other street furniture', () 
   assert.equal(new Set(looks).size, looks.length);
 });
 
-test('cockpit pebble roughness map stays linear and varies smoothly across soft-touch surfaces', () => {
-  const map = pebbleRoughness();
-  assert.equal(map.colorSpace, '');
-  const data = map.image.data;
-  let low = 255;
-  let high = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    low = Math.min(low, data[i]);
-    high = Math.max(high, data[i]);
-  }
-  assert.ok(low >= 190 && high <= 255 && high - low >= 25, `unexpected range ${low}..${high}`);
-});
-
 test('baked cabin ambient occlusion darkens lower dash crevices while keeping exterior paint untouched', () => {
   const cabin = new THREE.Group();
   const dashGeo = new THREE.BufferGeometry();
@@ -73,7 +60,7 @@ test('3D signal housing geometry extends curved sun visors forward in front of t
   const pos = geo.getAttribute('position');
   const norm = geo.getAttribute('normal');
   assert.equal(pos.count, norm.count);
-  assert.ok(pos.count > 400);
+  assert.ok(pos.count > 200);
   let minX = Infinity;
   for (let i = 0; i < pos.count; i++) minX = Math.min(minX, pos.getX(i));
   assert.ok(minX < -0.32, `expected visors extending past -0.32, got ${minX}`);
@@ -89,7 +76,7 @@ test('the scene keeps one drawing target at every quality step, so no shader is 
   ratio = 0.75;
   assert.equal(finish.fit(), target);
   assert.deepEqual([target.width, target.height, target.samples], [960, 600, 4]);
-  assert.notEqual(finish.rich, finish.plain);
+  assert.equal(new Set([finish.day, finish.night, finish.plain]).size, 3);
 });
 
 test('the glow and sharpening switch off after the first quality step down', () => {

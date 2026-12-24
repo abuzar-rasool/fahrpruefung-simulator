@@ -10,8 +10,9 @@ import {
   Vector4,
 } from 'three/webgpu';
 import {
+  Fn,
+  If,
   attribute,
-  float,
   output,
   positionView,
   renderGroup,
@@ -189,23 +190,26 @@ export function airFog(fog, sky) {
   const { x: near, y: far } = uniform(reach).setGroup(renderGroup);
   const sun = uniform(sunInView).setGroup(renderGroup);
   const sunGlow = uniform(sky.uGlow.value).setGroup(renderGroup);
-  const depth = positionView.z.negate();
-  const plain = vec3(smoothstep(near, far, depth));
-  const air = exp(
-    max(depth.sub(near), 0)
-      .div(far.sub(near))
-      .mul(vec3(-1.1, -1.45, -1.95)),
-  ).oneMinus();
-  const clearAir = smoothstep(40, 110, near);
-  const lift = float(1).div(max(positionView.y, 0).mul(0.01).add(1)).mul(0.3).add(0.7);
-  const amount = mix(plain, max(air.mul(lift), plain), clearAir);
-  const align = max(dot(positionView.normalize(), sun.xyz), 0);
-  const a2 = align.mul(align);
-  const a4 = a2.mul(a2);
-  const a16 = a4.mul(a4).mul(a4).mul(a4);
-  const scattered = a4.mul(0.26).add(a16.mul(0.22)).mul(clearAir).mul(sun.w);
-  const haze = mix(colour, max(colour, sunGlow), scattered.clamp(0, 0.48));
-  return vec4(mix(output.rgb.max(0).pow(1 / 2.2), haze, amount).pow(2.2), output.a);
+  return Fn(() => {
+    const seen = output.toVar();
+    const depth = positionView.z.negate().toVar();
+    If(depth.greaterThan(near), () => {
+      const plain = vec3(smoothstep(near, far, depth));
+      const air = exp(
+        depth
+          .sub(near)
+          .div(far.sub(near))
+          .mul(vec3(-1.1, -1.45, -1.95)),
+      ).oneMinus();
+      const clearAir = smoothstep(40, 110, near);
+      const align = max(dot(positionView.normalize(), sun.xyz), 0);
+      const scattered = align.pow(4).mul(0.4).mul(clearAir).mul(sun.w);
+      const haze = mix(colour, max(colour, sunGlow), scattered);
+      const amount = mix(plain, max(air, plain), clearAir);
+      seen.rgb.assign(mix(seen.rgb.max(0).pow(1 / 2.2), haze, amount).pow(2.2));
+    });
+    return seen;
+  })();
 }
 
 export function hdr(t) {

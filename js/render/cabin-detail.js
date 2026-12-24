@@ -30,39 +30,6 @@ export function upholsteryWeave() {
   return map;
 }
 
-export function pebbleRoughness() {
-  const size = 64;
-  const pixels = new Uint8Array(size * size * 4);
-  const cell = (x, y) => {
-    const u = ((x % size) + size) % size;
-    const v = ((y % size) + size) % size;
-    const n = Math.sin(u * 12.9898 + v * 78.233) * 43758.5453;
-    return n - Math.floor(n);
-  };
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const fine = cell(x, y);
-      const broad =
-        (cell(x >> 1, y >> 1) +
-          cell((x + 2) >> 1, y >> 1) +
-          cell(x >> 1, (y + 2) >> 1) +
-          cell((x + 2) >> 1, (y + 2) >> 1)) *
-        0.25;
-      const g = Math.round(196 + fine * 30 + broad * 24);
-      const i = 4 * (y * size + x);
-      pixels[i] = pixels[i + 1] = pixels[i + 2] = g;
-      pixels[i + 3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(pixels, size, size);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.generateMipmaps = true;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.magFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
-
 export function bakeCabinAO(root) {
   root.updateMatrixWorld(true);
   const invRoot = root.matrixWorld.clone().invert();
@@ -258,34 +225,4 @@ export function wheelHubRing() {
   ring.position.set(0, -0.004, 0.021);
   ring.receiveShadow = true;
   return ring;
-}
-
-export function sunBand() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 16;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 64);
-  grad.addColorStop(0, 'rgba(6, 12, 18, 0.42)');
-  grad.addColorStop(0.45, 'rgba(8, 16, 24, 0.16)');
-  grad.addColorStop(0.85, 'rgba(8, 16, 24, 0)');
-  grad.addColorStop(1, 'rgba(8, 16, 24, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 16, 64);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const geo = new THREE.BufferGeometry();
-  const w = 0.82;
-  geo.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([1.63, 1.56, -w, 1.63, 1.56, w, 1.79, 1.43, w, 1.79, 1.43, -w], 3),
-  );
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  mesh.renderOrder = 3;
-  return mesh;
 }
