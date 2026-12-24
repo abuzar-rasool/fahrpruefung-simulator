@@ -1482,7 +1482,6 @@ function decidesHere(v, front, c) {
   if (!MAP.info.city || !v.isGhost || !cannotStop(v, front)) return false;
   return !v.lead || v.leadGap > front + c.poly.len + LAST_STOP.behind;
 }
-const HARD_BRAKE = -6;
 export function stepVeh(v, dt) {
   if (v.jamHold && holdQueueHead(v)) return;
   const e = v.e;
@@ -1645,16 +1644,20 @@ export function stepVeh(v, dt) {
   v.leadGap = L.gap;
   if (v.lead) freeHeadLock(v, dt);
   let acc = calmBrake(v, idm(v.v, v0, L.gap, L.lv, 2, v.T));
-  if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
-    TR.events.push({ type: 'forcedBrake', veh: v, acc });
+  v.brakesFor = acc < 0 ? L.w : null;
   if (stopGap < 1e8) {
     const stopping = idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5);
-    if (stopGap === learnerGap && stopping < Math.min(acc, HARD_BRAKE) && v.v > 3 && !v.siren && !v.pull)
-      TR.events.push({ type: 'forcedBrake', veh: v, acc: stopping, crossing: true });
     const calm = MAP.info.city && !v.isGhost && stopGap !== learnerGap;
-    acc = Math.min(acc, calm ? Math.max(stopping, -enoughBrake(v.v, stopGap)) : stopping);
+    const atStop = calm ? Math.max(stopping, -enoughBrake(v.v, stopGap)) : stopping;
+    if (atStop < acc) {
+      acc = atStop;
+      v.brakesFor = stopGap === learnerGap ? TR.player : null;
+    }
   }
-  if (v.sb > 0) acc = Math.min(acc, -4.6);
+  if (v.sb > 0) {
+    acc = Math.min(acc, -4.6);
+    v.brakesFor = v.cutOff ? TR.player : null;
+  }
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   const pastStop = MAP.info.city && v.waiting && !v.conn && stopGap <= 0;
@@ -2992,7 +2995,7 @@ function abStep(dt) {
     }
     const acc = idm(c.v, c.v0, Math.max(gap, 0.05), lv, 2.5);
     if (lead && lead.isPlayer && acc < -3.2 && c.v > 8 && gap < Math.max(c.v * 0.6, (c.v - lv) * 3))
-      TR.events.push({ type: 'forcedBrake', veh: c, acc, ab: true });
+      TR.events.push({ type: 'forcedBrake', veh: c, acc });
     c.acc = acc;
     c.brake = acc < -0.8;
     c.v = Math.max(0, c.v + acc * dt);

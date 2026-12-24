@@ -2,6 +2,7 @@ import { TRAM, streetAlong } from '../core/tramways.js';
 import { MAP } from '../core/map.js';
 import { hyp, ms } from '../core/util.js';
 import { EX, exFault } from './examiner.js';
+import { brakesHardFor } from './right-of-way.js';
 import { TR } from './traffic.js';
 import { TRAMS, besideTram, canStop, partOf, servesInStreet, tramTaking, wayOf } from './trams.js';
 import { passengersBusy } from './tram-passengers.js';
@@ -41,6 +42,11 @@ function tookTheTrack(q, P, book) {
     if (eta > 0) Object.assign(seen, { in: EX.t, eta, m });
   }
 }
+function streetOfTram(t) {
+  const { line, s } = partOf(t);
+  const name = streetAlong(MAP, line, s)?.e.street;
+  return name ? ` (${name})` : '';
+}
 function judgeTheTrack(book) {
   for (const [z, seen] of book.met) {
     const { t, m } = seen;
@@ -49,15 +55,20 @@ function judgeTheTrack(book) {
       continue;
     }
     if (seen.in == null || !seen.warned || seen.judged || EX.t - seen.in > ROW.forgets) continue;
-    if (!t.brakesFor?.isPlayer) continue;
+    if (!brakesHardFor(t, EX.P)) continue;
     const danger = t.acc < -ROW.hard;
     const [de, en] = ROW_TEXT[m.rule];
+    const street = streetOfTram(t);
     exFault(
       'tramrow',
       danger ? 3 : 2,
       'VB',
-      (danger ? 'Vorrang der Straßenbahn missachtet und sie gefährdet ' : 'Straßenbahn zum Bremsen gezwungen ') + de,
-      (danger ? 'Ignored the right of way of a tram and put it in danger ' : 'Forced a tram to brake ') + en,
+      (danger
+        ? `Vorrang der Straßenbahn${street} missachtet und sie gefährdet `
+        : `Straßenbahn${street} zum Bremsen gezwungen `) + de,
+      (danger
+        ? `Ignored the right of way of a tram${street} and put it in danger `
+        : `Forced a tram${street} to brake `) + en,
       8,
       { incident: `tram${t.id}` },
     );

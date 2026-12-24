@@ -1,7 +1,7 @@
 import { guessConn, limitNow, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
-import { EX, FORCED_TO_BRAKE, exFault } from './examiner.js';
+import { EX, forcedByLearner } from './examiner.js';
 import { BIKE, CAR, SLOWEST, carPace, crossingPeds, givesWay, range, usualPace } from './situations.js';
 import { stoppingRoom } from './street-events.js';
 import { RIDER, TR, crossingPedStep, endNode, laneOf, mkVeh, placeOnLane } from './traffic.js';
@@ -16,7 +16,6 @@ const AT_KERB = { early: 1.5, slow: 3, starts: 0.3 };
 const MET = { ahead: 40, seconds: 6, waiting: 9 };
 const REACH = 400;
 export const FAR = 1e9;
-const FORCED = { acc: -3.5, within: 2 };
 const LOST = { pace: 0.7, gives: 1.5, start: 2, longest: 90 };
 
 const anybody = (w) => !!w;
@@ -62,9 +61,6 @@ export function leftOver(v) {
 
 export const ownSignal = (S, t = 0) =>
   S.node.type === 'light' ? sigState(S.node, S.conn.in.id, TR.time + t, S.conn.sigTurn || S.conn.turn) : 'g';
-
-const signalOf = (S, { path }) =>
-  S.node.type === 'light' ? sigState(S.node, path.in.id, TR.time, path.sigTurn || path.turn) : 'g';
 
 const wayOn = (n, e, { out }) => n.connMap[e.id]?.find((c) => !c.bike && c.out.id === out);
 
@@ -255,19 +251,7 @@ export function cutOff(S, v) {
   return !late && !early && !waits;
 }
 
-const othersInTheWay = (S, v) => TR.veh.some((w) => w !== v && w.conn?.node === S.node && range(v.path, w.conn));
-function hadToBrake(S, v) {
-  const P = EX.P;
-  if (P.v < 1) {
-    const stoodToo = v.v < 1 && signalOf(S, v) === 'g' && toLine(S) < MET.waiting;
-    Object.assign(v, { brakedT: -FAR, stoodToo });
-  }
-  if (v.passed || v.tookPrio || P.v < 1 || P.jx?.node !== S.node || v.stoodToo) return false;
-  const hard = v.acc <= FORCED.acc;
-  if (hard && !v.lead && signalOf(S, v) === 'g' && !othersInTheWay(S, v)) v.brakedT = EX.t;
-  const forUs = EX.t - (v.brakedT ?? -FAR) < FORCED.within;
-  return v.cutOff || (hard && v.lead === P) || (forUs && !canStillStop(toLine(S) + v.mine));
-}
+const hadToBrakeFor = (S, v) => EX.P.jx?.node === S.node && !v.passed && forcedByLearner(v, v.path, S.conn);
 
 export function nearJunction(S) {
   const line = toLine(S);
@@ -280,28 +264,13 @@ export function notePassing(S) {
   if (near && S.crossers?.some((p) => p.state === 'cross' && p.e === S.conn.out)) S.met = true;
   for (const v of S.actors || []) {
     if (v.yields) continue;
-    if (hadToBrake(S, v)) S.forced = true;
+    if (hadToBrakeFor(S, v)) S.forced = v;
     if (v.passed || leftOver(v) + v.theirs > 0) continue;
     v.passed = true;
     S.passT ??= EX.t;
     S.passEta ??= arrival(S, v.mine, false);
     if (near && (S.passEta < MET.seconds || waiting)) S.met = true;
   }
-}
-
-const FORCED_FAULTS = {
-  lookout: [
-    'Bei Grün in die Kreuzung gefahren, ohne auf ein Auto zu achten, das noch kreuzte (§ 1, § 11 Abs. 3 StVO)',
-    'Drove into the junction on green without watching for a car that was still crossing',
-  ],
-  rowH: FORCED_TO_BRAKE,
-};
-
-export function judgeForced(S) {
-  if (!S.forced || S.said || !EX.P.jx) return;
-  S.said = true;
-  const code = S.runs ? 'lookout' : 'rowH';
-  exFault(code, 2, 'VB', ...FORCED_FAULTS[code], 6);
 }
 
 const CRASHES = ['crash', 'pedhit'];

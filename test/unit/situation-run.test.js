@@ -8,21 +8,11 @@ import { hyp, mulberry32, setRng } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, exInit, pedChecks } from '../../js/sim/examiner.js';
-import {
-  aimAt,
-  approach,
-  arrival,
-  beyondCrossing,
-  junctionsAhead,
-  letWalk,
-  notePassing,
-  ownSignal,
-  stageCrossing,
-} from '../../js/sim/meeting.js';
+import { arrival, beyondCrossing, junctionsAhead, letWalk, ownSignal, stageCrossing } from '../../js/sim/meeting.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { RUN } from '../../js/sim/situation-plan.js';
 import { drawByNeed, startRun } from '../../js/sim/situation-run.js';
-import { SITUATIONS, castOf, situationOf, startPlaces } from '../../js/sim/situations.js';
+import { SITUATIONS, castOf, situationOf } from '../../js/sim/situations.js';
 import { surpriseCame } from '../../js/sim/surprises.js';
 import {
   TR,
@@ -294,52 +284,6 @@ test('people at a light are across early enough, so the learner can still turn a
       }
       assert.ok(green > 1, `${city.id} ${conn.id}: they cross at green`);
     }
-  }
-});
-
-test('an oncoming car that waited for others and starts together with the learner was not forced to brake', () => {
-  const { conn, spot, place } = placesOnMap('leftOncoming').next().value;
-  startSimDrive('free', true, spot);
-  const [found] = startPlaces(castOf(situationOf(place.id), conn), () => true, 10, Infinity);
-  const S = { node: conn.node, conn };
-  const other = aimAt(
-    S,
-    approach('car', found.conn, found.start, () => true),
-    0,
-  );
-  Object.assign(P, { conn, jx: { node: conn.node }, s: 2, v: 3 });
-  for (const tookPrio of [false, true]) {
-    S.forced = false;
-    S.actors = [Object.assign(other, { tookPrio, lead: P, acc: -6, brakedT: null })];
-    notePassing(S);
-    assert.equal(S.forced, !tookPrio);
-  }
-});
-
-test('a learner who stood at the line together with the oncoming car did not force it to brake', () => {
-  const { conn, spot, place } = placesOnMap('leftOncoming').next().value;
-  startSimDrive('free', true, spot);
-  const [found] = startPlaces(castOf(situationOf(place.id), conn), () => true, 10, Infinity);
-  const S = { node: conn.node, conn };
-  const other = aimAt(
-    S,
-    approach('car', found.conn, found.start, () => true),
-    0,
-  );
-  Object.assign(P, { conn, jx: { node: conn.node }, s: 2 });
-  for (const [learner, car, forced] of [
-    [0, 0, false],
-    [0, 5, true],
-    [3, 0, true],
-  ]) {
-    S.forced = false;
-    S.actors = [Object.assign(other, { v: car, lead: null, acc: 0, brakedT: null, stoodToo: false })];
-    P.v = learner;
-    notePassing(S);
-    P.v = 3;
-    Object.assign(other, { lead: P, acc: -6 });
-    notePassing(S);
-    assert.equal(S.forced, forced, `learner ${learner} m/s, car ${car} m/s`);
   }
 });
 

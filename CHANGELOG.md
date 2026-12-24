@@ -18,6 +18,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Right before left.** Where streets meet at a flat angle, two cars no longer both wait. You no longer get a mistake there although you may go first.
 - **Cars at a side street.** They no longer stand in your lane where two streets run together. They also do not start and stop again when you come.
 - **Trams in Frankfurt.** A tram keeps the junction free when you or another car wait on its track at red. Before, a drive could stop there for good.
+- **Right of way.** You get a mistake only when somebody with priority must brake hard because of you, not because of a queue, a red light or a person. The report says who had to brake, and from which street.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
@@ -26,6 +27,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.
 - **Klare Sicht bei Nacht.** Weiße Geländer, Markierungen und nasse Straßen nah am Auto legen keinen grauen Nebel mehr über Armaturenbrett und Motorhaube.
 - **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide.
+- **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
 
 ## 2.5.0 (2026-12-25)
 
