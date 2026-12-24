@@ -46,8 +46,8 @@ const CAUSES = [
     when: ({ slowSide }) => slowSide === 'graphics',
     text: ['Deine Grafikkarte ist am Limit.', 'Your graphics card is at its limit.'],
     step: [
-      'Mach das Browserfenster kleiner oder stelle die Grafikqualität auf „Sparsam“.',
-      'Make the browser window smaller or set the graphics quality to “Low-end”.',
+      'Mach das Browserfenster kleiner oder stelle in den Einstellungen „Grafik“ auf „Sparsam“.',
+      'Make the browser window smaller or set “Graphics” to “Low” in the settings.',
     ],
   },
 ];
