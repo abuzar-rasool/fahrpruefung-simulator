@@ -6,6 +6,8 @@ import { SQUARE } from '../js/render/squares.js';
 import { tunnelCuts } from '../js/render/tunnel-ground.js';
 import { addAll } from '../js/core/util.js';
 
+const finePlace = (box) => box.map((v) => Math.round(v * 1e4) / 1e4);
+
 export function groundBlock(cover, key, species = []) {
   const { cell, x0, z0 } = cover;
   const [i, j] = key.split(',').map(Number);
@@ -64,7 +66,7 @@ export function detailCells(M, props, cover, cell, fronts = null) {
     }
   const groups = bridgeInstances(roads, roadIndex(roads, [], SQUARE), SQUARE);
   for (const boxes of groups.values())
-    for (const box of boxes) {
+    for (const box of boxes.map(finePlace)) {
       const local = cell(worldKey(box[0], box[2]));
       (local.supports ??= []).push(box);
     }
