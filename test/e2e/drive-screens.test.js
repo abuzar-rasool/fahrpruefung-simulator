@@ -141,48 +141,55 @@ test(
   },
 );
 
+const hit = (page, type) =>
+  page.evaluate((kind) => {
+    startDrive('free');
+    SIM.speed = 0;
+    const seen = [];
+    const other = { type: kind, len: 4.3, wid: 1.8, v: 0, h: P.h, parked: true, color: 0x2f6d9a, level: P.level };
+    TR.veh = [];
+    TR.peds = [];
+    P.hand = false;
+    P.v = P.sv = 50 / 3.6;
+    other.x = P.x + Math.cos(P.h) * 7;
+    other.z = P.z + Math.sin(P.h) * 7;
+    TR.parked.push(other);
+    for (let i = 0; i < 400 && SIM.state !== 'crash'; i++) {
+      step(DT);
+      if (seen.at(-1) !== SIM.state) seen.push(SIM.state);
+      if (i % 6 === 0) render();
+    }
+    render();
+    const dents = ACC.now.bodies.map((b) => b.dents.length);
+    return { seen, dents, dark: !$('accidentDark').hidden, text: $('crashFacts').innerText };
+  }, type);
+
 test(
   'a collision shows the accident first, then the page with the speed, and driving on gives a whole car',
   ONE_TEST,
   async () => {
     const g = await game();
     await g.page.click('#consentNo');
-    const hit = (type) =>
-      g.page.evaluate((kind) => {
-        startDrive('free');
-        SIM.speed = 0;
-        const seen = [];
-        const other = { type: kind, len: 4.3, wid: 1.8, v: 0, h: P.h, parked: true, color: 0x2f6d9a, level: P.level };
-        TR.veh = [];
-        TR.peds = [];
-        P.hand = false;
-        P.v = P.sv = 50 / 3.6;
-        other.x = P.x + Math.cos(P.h) * 7;
-        other.z = P.z + Math.sin(P.h) * 7;
-        TR.parked.push(other);
-        for (let i = 0; i < 400 && SIM.state !== 'crash'; i++) {
-          step(DT);
-          if (seen.at(-1) !== SIM.state) seen.push(SIM.state);
-          if (i % 6 === 0) render();
-        }
-        render();
-        const dents = ACC.now.bodies.map((b) => b.dents.length);
-        return { seen, dents, dark: !$('accidentDark').hidden, text: $('crashFacts').innerText };
-      }, type);
-    const car = await hit('car');
+    const car = await hit(g.page, 'car');
     assert.deepEqual(car.seen, ['drive', 'accident', 'crash']);
     assert.deepEqual(car.dents, [1, 1]);
     assert.equal(car.dark, false);
     assert.match(car.text, /\d\d km\/h.*%/);
     await g.page.keyboard.press('Enter');
     assert.deepEqual(await g.page.evaluate(() => (render(), [SIM.state, ACC.now, !!P.wreck])), ['drive', null, false]);
-    const rider = await hit('bike');
-    assert.deepEqual([rider.seen.at(-1), rider.dark, rider.dents], ['crash', true, []]);
-    await g.page.keyboard.press('Enter');
-    assert.equal(await g.page.locator('#accidentDark').isHidden(), true);
     assert.deepEqual(g.errors, []);
   },
 );
+
+test('a collision with a cyclist is dark and shows no accident, and driving on ends the dark', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  const rider = await hit(g.page, 'bike');
+  assert.deepEqual([rider.seen.at(-1), rider.dark, rider.dents], ['crash', true, []]);
+  await g.page.keyboard.press('Enter');
+  assert.equal(await g.page.locator('#accidentDark').isHidden(), true);
+  assert.deepEqual(g.errors, []);
+});
 
 test('a key the learner has assigned does its new job, not the built-in one', ONE_TEST, async () => {
   const g = await game();
@@ -211,7 +218,7 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   assert.deepEqual(g.errors, []);
 });
 
-test('the pause screen fits into a low window and a wide one shows the menus larger', ONE_TEST, async () => {
+test('the pause screen fits into a low window', ONE_TEST, async () => {
   const g = await game();
   await g.page.click('#consentNo');
   await g.page.evaluate(() => {
@@ -235,7 +242,12 @@ test('the pause screen fits into a low window and a wide one shows the menus lar
       assert.ok(fit[0] <= height && fit[1] <= height, `${width}x${height}, ${look}: ${fit}`);
     });
   }
-  await g.page.evaluate(() => toMenu());
+  assert.deepEqual(g.errors, []);
+});
+
+test('a wide window shows the menus larger, and a click on the larger map hits the same street', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
   const share = async (width, height) => {
     await g.page.setViewportSize({ width, height });
     await g.page.click('#bRoam');
