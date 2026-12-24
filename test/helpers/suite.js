@@ -1,11 +1,11 @@
 import test from 'node:test';
 import { serve, browser, openGame } from './browser.js';
 
-export function gameSuite(made = undefined) {
+export function gameSuite(made = undefined, { picture = true } = {}) {
   const ctx = { srv: null, br: null, pages: [] };
   test.before(async () => {
     ctx.srv = await serve(undefined, undefined, made);
-    ctx.br = await browser();
+    ctx.br = await browser({ picture });
   });
   test.afterEach(async () => {
     for (const g of ctx.pages.splice(0))

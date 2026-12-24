@@ -7,6 +7,7 @@ import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
 const game = gameSuite();
+const gameWithoutStreet = gameSuite(undefined, { picture: false });
 const SETTLE_MS = 10000;
 const WINDOWS = [
   [1366, 650],
@@ -316,7 +317,7 @@ test('after a topic that followed a free drive, "choose another exercise" offers
 });
 
 async function namedMap() {
-  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+  const g = await gameWithoutStreet('?nointro&mute&town=offenbach-city&route=exam');
   await g.page.emulateMedia({ reducedMotion: 'reduce' });
   await g.page.click('#consentNo');
   await g.page.evaluate(recordStartMap);
