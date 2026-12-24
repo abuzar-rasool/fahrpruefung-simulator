@@ -189,6 +189,7 @@ export function exInit(mode, P) {
     lastEnterT: undefined,
     rowStill: undefined,
     lnPrev: undefined,
+    lnCross: null,
     lnAt: undefined,
     tlAt: undefined,
     tlPrev: undefined,
@@ -235,10 +236,10 @@ function laneSignalFault(side, what, whatE) {
       3,
     );
 }
-function laneChangeChecks(side, de, en) {
-  if (!indHeld(side, 1)) laneSignalFault(side, 'Fahrstreifenwechsel', 'Lane change');
-  const from = latStart(side);
-  if (!mirrorOk(side, from))
+function laneChangeChecks(side, de, en, { from = latStart(side), signalled = false } = {}) {
+  if (!signalled && !indHeld(side, 1)) laneSignalFault(side, 'Fahrstreifenwechsel', 'Lane change');
+  const starts = [from, latStart(side)];
+  if (!starts.some((t) => mirrorOk(side, t)))
     exFault(
       'lcMir',
       1,
@@ -248,9 +249,9 @@ function laneChangeChecks(side, de, en) {
       3,
     );
   {
-    const r = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
-    if (r) {
-      const tx = shText(r);
+    const looks = starts.map((t) => shJudge(side, t, EX.t + LOOK_WIN.shAfter));
+    if (looks.every(Boolean)) {
+      const tx = shText(looks[0]);
       exFault(
         'lcSh',
         1,
@@ -1969,6 +1970,12 @@ export function kerbChecks(dt = 1 / 60) {
   }
 }
 const PULL_OUT_S = 5;
+function lineCrossing(P, e, last) {
+  const here = last?.e === e && last.dir === P.dir;
+  if (here && last.ln === P.ln) return last;
+  const side = here && P.ln < last.ln ? 1 : -1;
+  return { e, dir: P.dir, ln: P.ln, from: latStart(side), signalled: indHeld(side, 1) };
+}
 export function roadChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -1989,13 +1996,14 @@ export function roadChecks(dt) {
   if (bay) EX.kerbGap = null;
   else kerbChecks(dt);
   const ownLanes = e.lanes && e.lanes[P.dir];
+  EX.lnCross = lineCrossing(P, e, EX.lnCross);
   if (!ownLanes || ownLanes.length < 2 || P.inTL || (EX.task && EX.task.corner)) EX.lnPrev = null;
   else if (P.fwd >= 0.97) {
     const now = { e, dir: P.dir, v: P.ln };
     const was = EX.lnPrev;
     if (was && was.e === e && was.dir === P.dir && was.v !== now.v && P.v > 0.5) {
       const side = now.v > was.v ? -1 : 1;
-      laneChangeChecks(side, sideDe(side), sideEn(side));
+      laneChangeChecks(side, sideDe(side), sideEn(side), EX.lnCross);
     }
     EX.lnPrev = now;
   }
