@@ -30,6 +30,7 @@ import { makeSkyline } from './skyline.js';
 import { makeBirds } from './birds.js';
 import { streetLook } from './tone.js';
 import { frameLead, leadPose, shownLook } from './motion.js';
+import { headTurn, ownLean } from './car-lean.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { findKerbObstacles, sceneryBake, sceneryUpdate } from './scenery.js';
@@ -458,7 +459,8 @@ export async function cityReady(limit = 90000, near = false) {
   return false;
 }
 function placePlayer() {
-  const { x, z, h } = leadPose(P, frameLead());
+  const lead = frameLead();
+  const { x, z, h } = leadPose(P, lead);
   const c = Math.cos(h);
   const s = Math.sin(h);
   const ox = x - c * CAR.cRear;
@@ -477,8 +479,9 @@ function placePlayer() {
       if (y) pitch = Math.atan2(ground(ox + c * 2.6, oz + s * 2.6) - y, 2.6);
     }
   }
-  carGroup.position.set(ox, y, oz);
-  carGroup.rotation.set(0, -h, pitch);
+  const lean = ownLean(P.ride.body, lead, calmView());
+  carGroup.position.set(ox, y + lean.heave - lean.pitch * CAR.cRear, oz);
+  carGroup.rotation.set(-lean.roll, -h, pitch + lean.pitch, 'YZX');
 }
 function cameraAt() {
   placePlayer();
@@ -599,6 +602,7 @@ function attractMode(now) {
 const turnGaze = { yaw: 0, fov: 0, last: 0 };
 const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const reducedMotion = () => !!reducedMotionQuery?.matches;
+const calmView = () => SIM.opt.carMotion === false || reducedMotion();
 
 const BACK_VIEW = { eye: new THREE.Vector3(0.4, 1.36, 0), fov: 62 };
 function driverCamera(now) {
@@ -654,9 +658,9 @@ function driverCamera(now) {
   const mirLean = lean && Math.abs(HT.leanX) > 0.02 ? Math.sign(HT.leanX) * (Math.abs(HT.leanX) - 0.02) * 0.3 : 0;
   for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + mirLean;
   camera.rotation.y = -Math.PI / 2 + lookYaw + gaze.yaw;
-  camera.rotation.x =
-    lookPitch + (P.pitch || 0) * Math.cos(lookYaw) - 0.07 * Math.max(0, 1 - Math.abs(lookYaw)) - 0.1 * sR - 0.05 * sL;
-  camera.rotation.z = (P.roll || 0) * Math.cos(lookYaw);
+  const steady = headTurn(ownLean(P.ride.body, frameLead(), calmView()), lookYaw + gaze.yaw, calmView());
+  camera.rotation.x = lookPitch + steady.x - 0.07 * Math.max(0, 1 - Math.abs(lookYaw)) - 0.1 * sR - 0.05 * sL;
+  camera.rotation.z = steady.z;
   cockpit.spin.rotation.z = -P.wheel;
 }
 function centreOn(fx, fz) {

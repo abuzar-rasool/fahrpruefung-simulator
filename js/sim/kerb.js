@@ -1,4 +1,5 @@
 import { CORNER_FIT, KERB, cornerKerbs, driveDepth, kerbFlare, mouthExt, onYard } from '../core/kerbs.js';
+import { MAP } from '../core/map.js';
 import { wrapPi } from '../core/util.js';
 import { CAR } from './player.js';
 
@@ -140,8 +141,13 @@ function contactAt(P, node, x, z, h) {
   return { wheels, worst };
 }
 
+const LAST = { place: [], contact: null };
 export function kerbContact(P, node) {
-  return contactAt(P, node, P.x, P.z, P.h);
+  if (!P.isPlayer) return contactAt(P, node, P.x, P.z, P.h);
+  const place = [P.x, P.z, P.h, P.e, P.jx, P.loc?.e, P.loc?.s, node ?? null, MAP.edges];
+  if (!LAST.contact || place.some((v, i) => v !== LAST.place[i]))
+    Object.assign(LAST, { place, contact: contactAt(P, node, P.x, P.z, P.h) });
+  return LAST.contact;
 }
 
 const MET = new WeakMap();

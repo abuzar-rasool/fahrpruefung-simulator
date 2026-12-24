@@ -1,5 +1,6 @@
 import { buildPlaces } from './places.js';
 import { trafficPose } from './motion.js';
+import { ownLean, trafficLean } from './car-lean.js';
 import { noteInstanceBounds } from './mirror-batches.js';
 import { fleetLevel } from './fleet.js';
 import { crowdStart, drawAdult, drawRider, crowdEnd } from './crowd.js';
@@ -2475,6 +2476,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   const profiles = roadProfiles(MAP);
   let baseY = 0;
   let pitch = 0;
+  let lean = null;
   let shown;
   const d = VR.d;
   const col = VR.col;
@@ -2492,21 +2494,24 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   const FP = flash.attributes.glareAt || flash.attributes.position;
   const FC = flash.attributes.glareColor || flash.attributes.color;
   const dim = SIM.env && (SIM.env.dark || SIM.env.rain || SIM.env.fog);
-  const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
+  const set = (ox, oy, oz, sx, sy, sz, ry, rz, tilt, roll, up) => {
     const c = Math.cos(shown.h);
     const s = Math.sin(shown.h);
-    const lx = ox * Math.cos(pitch) - oy * Math.sin(pitch);
-    const ly = ox * Math.sin(pitch) + oy * Math.cos(pitch);
-    d.position.set(shown.x + c * lx - s * oz, ly + baseY, shown.z + s * lx + c * oz);
-    d.rotation.set(0, -shown.h + (ry || 0), (rz || 0) + Math.cos(ry || 0) * pitch);
+    const oy2 = roll ? oy * Math.cos(roll) + oz * Math.sin(roll) : oy;
+    const oz2 = roll ? oz * Math.cos(roll) - oy * Math.sin(roll) : oz;
+    const lx = ox * Math.cos(tilt) - oy2 * Math.sin(tilt);
+    const ly = ox * Math.sin(tilt) + oy2 * Math.cos(tilt);
+    const turned = Math.cos(ry || 0);
+    d.position.set(shown.x + c * lx - s * oz2, ly + up, shown.z + s * lx + c * oz2);
+    d.rotation.set(-roll * turned, -shown.h + (ry || 0), (rz || 0) + turned * tilt, 'YZX');
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
     return d.matrix;
   };
-  const put = (k, v, ox, oy, oz, sx, sy, sz, hex, ry, rz) => {
-    const parts = VR.parts[k];
-    if (!parts) return;
-    const mx = place(v, ox, oy, oz, sx, sy, sz, ry, rz);
+  const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) =>
+    set(ox, oy, oz, sx, sy, sz, ry, rz, pitch + lean.pitch, lean.roll, baseY + lean.heave);
+  const onRoad = (v, ox, oy, oz, sx, sy, sz, ry, rz) => set(ox, oy, oz, sx, sy, sz, ry, rz, pitch, 0, baseY);
+  const fill = (parts, mx, hex) => {
     for (const p of parts) {
       const m = p.m;
       const i = m.userData.n;
@@ -2515,6 +2520,14 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       if (p.paint) m.setColorAt(i, col.setHex(hex == null ? 0xffffff : hex));
       m.userData.n++;
     }
+  };
+  const put = (k, v, ox, oy, oz, sx, sy, sz, hex, ry, rz) => {
+    const parts = VR.parts[k];
+    if (parts) fill(parts, place(v, ox, oy, oz, sx, sy, sz, ry, rz), hex);
+  };
+  const putOnRoad = (k, v, ox, oy, oz, sx, sy, sz, hex, ry, rz) => {
+    const parts = VR.parts[k];
+    if (parts) fill(parts, onRoad(v, ox, oy, oz, sx, sy, sz, ry, rz), hex);
   };
   const vehBlink = (v) => {
     const active = v.ind || v.haz ? (v.haz ? 2 : v.ind) : 0;
@@ -2590,7 +2603,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     ws = ws || 1;
     for (const w of list) {
       const fl = w[2] < 0;
-      put(k, v, w[0] * s, w[1] * s, w[2] * s, ws, ws, ws, null, fl ? Math.PI : 0, fl ? v._wr : -v._wr);
+      putOnRoad(k, v, w[0] * s, w[1] * s, w[2] * s, ws, ws, ws, null, fl ? Math.PI : 0, fl ? v._wr : -v._wr);
     }
   };
 
@@ -2602,11 +2615,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     baseY = vehicleHeight(v, profiles, shown.x, shown.z) + lift;
     pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY, shown);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
+    lean = v === hero ? ownLean(P.ride.body, lead, false) : trafficLean(v, clock, lead, dist2);
     if (v.type === 'bus' && v.lo0 > v.lane) baseY += 0.14 * ((v.lo - v.lane) / (v.lo0 - v.lane));
     const far = dist2 > VEH_LOD2;
     if (VR.parts.contact && dist2 < 90 * 90) {
-      if (v.type === 'car') put('contact', v, 0, 0.031, 0, 6.6, 1, 3.2);
-      else if (v.type === 'ped') put('contact', v, 0, 0.02, 0, 1.34, 1, 0.82);
+      if (v.type === 'car') putOnRoad('contact', v, 0, 0.031, 0, 6.6, 1, 3.2);
+      else if (v.type === 'ped') putOnRoad('contact', v, 0, 0.02, 0, 1.34, 1, 0.82);
     }
     if (v.type === 'car' || v.type === 'truck' || v.type === 'bus')
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);
@@ -2626,7 +2640,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         if (v === hero) {
           put('fsign', v, -0.22, 1.605, 0, 1, 1, 1);
           put('schoolPlate', v, -2.135, 0.79, 0, 1, 1, 1);
-          for (const [x, , z] of axles) put('contact', v, x, 0.033, z, 1.3, 1, 0.73);
+          for (const [x, , z] of axles) putOnRoad('contact', v, x, 0.033, z, 1.3, 1, 0.73);
         }
         v._fleetLevel = fleetLevel(v._fleetLevel, dist2);
         const { paint, head, tail, wheel } = bodies[v._fleetLevel];
@@ -2643,7 +2657,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         }
         if (wheel)
           for (const [x, y, z] of axles) {
-            put(wheel, v, x, y, z, 1, 1, 1, null, z > 0 ? Math.PI : 0, z > 0 ? a : -a);
+            putOnRoad(wheel, v, x, y, z, 1, 1, 1, null, z > 0 ? Math.PI : 0, z > 0 ? a : -a);
           }
         if (v.ind || v.haz) {
           lamps(v, signals);
@@ -2694,7 +2708,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         put('busDisplay', v, 0, 0, 0, 1, 1, 1);
         const open = v.st === 'stop' && v.haz ? clamp(Math.max(v.doorT || 0, Math.min(v.hazT, 13 - v.hazT)), 0, 1) : 0;
         for (const sign of [-1, 1]) put('busDoor', v, 4.8 + sign * (0.275 + open * 0.51), 1.48, 1.36, 1, 1, 1);
-        if (VR.parts.contact) put('contact', v, 0, 0.03, 0, 15, 1, 4.1);
+        if (VR.parts.contact) putOnRoad('contact', v, 0, 0.03, 0, 15, 1, 4.1);
       }
       wheels(v, M.bus.wheels, 'wheelT');
       lamps(v, M.bus.lamps);

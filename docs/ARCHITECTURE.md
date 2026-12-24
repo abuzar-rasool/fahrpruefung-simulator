@@ -67,6 +67,7 @@ app/main.js  frame(now)                        requestAnimationFrame
   │    │    ├─ input/look.js    lookStep       → looks for the examiner
   │    │    ├─ sim/traffic.js   trafficStep
   │    │    └─ sim/examiner.js  exStep         → faults, instructions
+  │    │    └─ sim/road-feel.js  rideStep     → body and tyres, after the car has moved
   │    ├─ crash screen (app)
   │    └─ busEmit('step')                      → dev/livelog.js (only with ?live)
   ├─ ui/hud.js  hudUpdate()
@@ -105,6 +106,31 @@ brake, or the brake alone after the emergency stop command, gives full braking.
 Strong keyboard help can follow a signalled turn after the driver steers in the matching direction
 at the entrance. Countersteering cancels the turn. The suggested corner speed is advisory. Practice and exam modes project both front tyre paths from the current steering and available grip, assuming a steady turn. The tracks dim at cruising speed and brighten as steering increases. G toggles the paths independently for each mode and also controls corner speed cues in practice. Navigation stays in the HUD. M shows live rear and door mirrors without panning the view. Recorded examiner directions
 use a stereo source on the passenger side when Web Audio is available.
+
+### The body on its springs
+
+`playerStep` and `apStep` move the car; the body only follows. `rideStep` (`js/sim/road-feel.js`) runs after the move and
+nothing from it goes back into position, speed, steering or the examiner, so the stored drives stay the same.
+
+- **`js/sim/suspension.js`** is the model, without map and page: heave, pitch and roll of the body and the height of four
+  wheels, each with spring, damper and tyre, four sub-steps per simulation step. `COMPACT` and `HEAVY` hold the values of
+  a small car and of a bus or truck. Inputs are the forward and sideways acceleration and the road height at each wheel.
+- **`js/sim/road-feel.js`** gives that height. `SURFACES` holds the roughness per surface in the unit of ISO 8608; the
+  unevenness is a fixed function of the place, so the same spot always feels the same. `surfaceOf(e)` reads `e.surface`,
+  and without it the kind of street, the traffic-calmed area and the mapped "uneven road" sign. Kerbs come from
+  `kerbContact`, tram rails from `graph.tram`, the level crossing from `e.rail` and bridge joints from `e.levels`.
+- **`js/sim/bumps.js`** holds the speed bumps from `e.bumps`, a list of `{ kind, s }` with `s` in metres along the street.
+  `BUMPS` has the height, length, ramp and passing speed of a `bump`, `hump`, `table` and `cushion`, with German sizes: a
+  plastic bump of 5 cm and 25 to 30 cm, a round hump of 10 cm and 3.60 m (EAE), a raised table of 8 to 10 cm with ramps of
+  1:10 to 1:7 (RASt) and a cushion of 6.5 cm and 3 m. Two things are estimates, not
+  published figures: the 5 cm that a small car climbs on a cushion, because its wheels roll over the sloping sides, and
+  the passing speeds. Traffic slows down before a bump (`speedBeforeBump`). Without the field nothing changes.
+- **`P.tyres`** is the signal for the sound: four objects (front right, front left, rear right, rear left) with `surface`,
+  `hit` (0 to 1), `on` (`kerb`, `rail`, `joint`, `bump`) and `time` (`TR.time` of the last hit, -1 for none).
+- **`js/render/car-lean.js`** is for the picture: the car around the driver moves fully, the head follows 40 % of it, and
+  not at all in the calm view (`SIM.opt.carMotion` off, or reduced motion in the system). Moving cars, trucks and buses
+  within 45 m use the same model without road and wheels are drawn on the road, so they move in their arches. Everything
+  farther away has no springs.
 
 ## How the layers talk upwards
 
