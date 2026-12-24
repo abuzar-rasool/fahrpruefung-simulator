@@ -359,22 +359,28 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         return { ...m, s: (flip ? 1 - m.at : m.at) * e.len, dir: flip ? -m.dir : m.dir, src: m };
       });
     const realOw = new Set();
+    const bothWays = new Set();
     for (const e of M.edgeList)
       for (const m of realOn(e)) {
         if (!m.draw || !/^ow_/.test(m.code)) continue;
         const n = m.node && M.nodes[m.node];
         const o = n && n.armOf && n.armOf[m.arm];
-        const ok =
+        const into =
           o &&
           o.canIn &&
-          n.arms.some((a) => {
+          n.arms.find((a) => {
             if (a === o || !a.e.oneway || !a.canOut) return false;
             const cr = -o.d.x * a.d.z + o.d.z * a.d.x;
             return Math.abs(cr) >= 0.5 && cr > 0 === (m.code === 'ow_r');
           });
-        m.src.draw = !!ok;
-        if (ok) realOw.add(n.id + '|' + o.e.id);
+        m.src.draw = !!into;
+        if (into) realOw.add(n.id + '|' + o.e.id);
+        if (into?.e.cf) bothWays.add(m.src);
       }
+    const bikePlate = (e, m) => {
+      if (bothWays.has(m.src)) return ['zz:@bike2'];
+      return m.code === 'noentry' && m.dir < 0 && e.oneway && e.cf ? ['zz:@bike'] : [];
+    };
     for (const n of M.nodeList) {
       if (n.type === 'rampend') continue;
       for (const a of n.arms) {
@@ -441,7 +447,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
                 if (!q) continue;
                 const hh = Math.atan2(f.z, f.x);
                 addSign(cr > 0 ? 'ow_r' : 'ow_l', q.x, q.z, hh, 0.95, 2.45, false, q.y);
-                if (e.cf) addSign('zz:@bike2', q.x, q.z, hh, 0.7, 2.14, true, q.y);
+                if (e.cf) addSign('zz:@bike2', q.x, q.z, hh, 0.7, 2.02, true, q.y);
               }
           if (e.kind === 'zone' && !e.vb && !e.dead && e.core.len > 60) {
             const r = NR();
@@ -515,7 +521,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           idx,
           idx === 0 ? m.s - e.trimA : e.trimA + e.core.len - m.s,
           false,
-          [m.code],
+          [m.code, ...bikePlate(e, m)],
           0,
           0,
           0,

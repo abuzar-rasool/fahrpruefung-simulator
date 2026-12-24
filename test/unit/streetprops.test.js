@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
+import { wrapPi } from '../../js/core/util.js';
+import { CITIES } from '../../js/data/cities.js';
 import { SIGN_IMG } from '../../js/data/signs.js';
 import { clearances, roadIndex } from '../../js/render/carriageways.js';
 import { PIC_ONLY, streetProps } from '../../js/render/streetprops.js';
 import { lampShows } from '../../js/render/world.js';
 import { useCity } from '../helpers/fingerprint.js';
 import { town } from '../helpers/game.js';
+import { useRoute } from '../helpers/mock-test.js';
 
 const MARGIN = 0.5;
 const drawn = (t) => !PIC_ONLY.test(t) || t in SIGN_IMG;
@@ -155,3 +158,44 @@ test('every street into a mapped roundabout shows the roundabout sign, and the r
   }
   assert.ok(entries >= 8, `${entries} entries`);
 });
+
+const PLATES = [
+  { plate: 'zz:@bike', under: /^noentry$/, end: 1, turned: Math.PI, least: 1 },
+  { plate: 'zz:@bike2', under: /^ow_[lr]$/, end: 0, turned: Math.PI / 2, least: 0.5 },
+];
+
+function isAbout(e, { x, z, h }, { end, turned }) {
+  const at = e.poly.at(end * e.len);
+  const facing = Math.abs(wrapPi(Math.atan2(at.dz, at.dx) - h));
+  return Math.hypot(at.x - x, at.z - z) < 40 && Math.abs(facing - turned) < 1.2;
+}
+function someOneWayStreets() {
+  const all = MAP.edgeList.filter(({ oneway, kind, na, nb }) => {
+    return oneway && kind === 'zone' && [na, nb].every((n) => ['rvl', 'prio'].includes(n.type));
+  });
+  return all.filter((_, i) => i % Math.ceil(all.length / 8) === 0);
+}
+
+for (const city of CITIES.filter(({ mockTest }) => mockTest))
+  test(`${city.id}: signs at both ends of a one-way street tell that cyclists may ride against it, and only there`, () => {
+    useRoute(city, 1);
+    const before = MAP.edgeList.map((e) => [e, e.cf]);
+    const open = someOneWayStreets();
+    for (const e of MAP.edgeList) e.cf = open.includes(e);
+    const { signs } = streetProps(MAP, { has: drawn });
+    for (const [e, cf] of before) e.cf = cf;
+    for (const kind of PLATES) {
+      const plates = signs.filter(({ type }) => type === kind.plate);
+      for (const { x, z } of plates) {
+        const sign = signs.find((q) => kind.under.test(q.type) && Math.hypot(q.x - x, q.z - z) < 0.01);
+        const where = `${kind.plate} at ${x.toFixed(0)}, ${z.toFixed(0)}`;
+        assert.ok(sign, `${where} hangs under a sign`);
+        assert.ok(
+          open.some((e) => isAbout(e, sign, kind)),
+          `${where} belongs to an open street`,
+        );
+      }
+      const told = open.filter((e) => plates.some((q) => isAbout(e, q, kind)));
+      assert.ok(told.length >= kind.least * open.length, `${kind.plate}: ${told.length} of ${open.length} streets`);
+    }
+  });

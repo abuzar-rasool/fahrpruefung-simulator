@@ -111,6 +111,19 @@ test('a street with a traffic count has a level, a street without one has none',
   assert.equal(trafficOf(facts, 'q7'), null);
 });
 
+test('a one-way street that cyclists may use both ways is open to them, and a pack without that table still works', () => {
+  const open = (change) => {
+    const facts = readFacts(pack(change));
+    assert.equal(facts.problem, null);
+    const streets = ['q0', 'q1'].map((id) => ({ id, oneway: true }));
+    applyStreetFacts(streets, facts);
+    return streets.map(({ cf }) => !!cf);
+  };
+  assert.deepEqual(open({ bothWays: { fields: ['edge'], rows: [[0]] } }), [true, false]);
+  assert.deepEqual(open(), [false, false]);
+  assert.deepEqual(open({ bothWays: { fields: ['edge'], rows: [['0']] } }), [false, false]);
+});
+
 test('a missing, broken or foreign pack leaves a city without facts instead of an error', async () => {
   const graph = { id: 'toy', nodes: [0, 0], edges: [0] };
   assert.equal(readFacts(pack(), graph).problem, null);
@@ -148,10 +161,10 @@ test('the facts of a city lie next to its map', () => {
 });
 
 const LEAST = {
-  offenbach: { accidents: 200, stops: 250, crossings: 400, places: 200, traffic: 100 },
-  frankfurt: { accidents: 90, stops: 25, crossings: 250, places: 40, traffic: 100 },
-  'frankfurt-kalbach': { accidents: 8, stops: 30, crossings: 50, places: 12, traffic: 20 },
-  'frankfurt-rebstock': { accidents: 20, stops: 20, crossings: 35, places: 20, traffic: 35 },
+  offenbach: { accidents: 200, stops: 250, crossings: 400, places: 200, traffic: 100, bothWays: 150 },
+  frankfurt: { accidents: 90, stops: 25, crossings: 250, places: 40, traffic: 100, bothWays: 90 },
+  'frankfurt-kalbach': { accidents: 8, stops: 30, crossings: 50, places: 12, traffic: 20, bothWays: 10 },
+  'frankfurt-rebstock': { accidents: 20, stops: 20, crossings: 35, places: 20, traffic: 35, bothWays: 10 },
 };
 
 for (const { id } of CITIES)
@@ -206,6 +219,7 @@ for (const { id } of CITIES)
         assert.ok(d * stop.side * (flipped ? -1 : 1) > -4.5, `${stop.name} on the wrong side of ${stop.edge}`);
       }
       for (const edge of facts.traffic.keys()) assert.ok(MAP.edges[edge]);
+      for (const edge of facts.bothWays) assert.ok(MAP.edges[edge].oneway, `${edge} is no one-way street`);
     } finally {
       Object.assign(MAP, before);
     }
@@ -247,6 +261,7 @@ test('large street facts are split by area without losing any, and small ones st
   assert.deepEqual(byPlace(joined.hazards), byPlace(whole.hazards));
   assert.deepEqual(byPlace(joined.stops), byPlace(whole.stops));
   assert.deepEqual(new Map([...joined.traffic].sort()), new Map([...whole.traffic].sort()));
+  assert.deepEqual(joined.bothWays, whole.bothWays);
   assert.equal(joined.hazards.filter((h) => h.scene).length, JUNCTIONS.offenbach.length);
   writeFacts(dir, raw, graph);
   assert.deepEqual(fs.readdirSync(dir), ['facts.json']);
@@ -289,7 +304,7 @@ test('a drive loads the street facts around the car, and tries a lost area again
     for (const { x, z } of facts.areas.left.map(({ i, j }) => ({ x: i * 2048, z: j * 2048 })))
       await followFacts({ x, z }, load);
     assert.equal(facts.areas.left.length, 0);
-    const told = (e) => [e.id, e.perDay, e.riders, e.bus?.name];
+    const told = (e) => [e.id, e.perDay, e.riders, e.bus?.name, e.cf];
     const loaded = MAP.edgeList.map(told);
     applyStreetFacts(MAP.edgeList, readFacts(read('offenbach', 'facts.json'), graph));
     assert.deepEqual(loaded, MAP.edgeList.map(told));

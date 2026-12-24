@@ -114,7 +114,7 @@ game and counts it for each junction, street or stop (edited).
   *Verwaltungsgebiete 1:250 000 (VG250)*: © [BKG](https://www.bkg.bund.de) (2026) dl-de/by-2-0
   (https://www.govdata.de/dl-de/by-2-0), [Datenquellen](https://sg.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf).
   Nothing of them is in the packs.
-- The game uses the tables for the traffic on each street, the cyclists, and the names, lines and buses of the stops.
+- The game uses the tables for the traffic on each street, the cyclists, the plates under one-way signs, and the names, lines and buses of the stops.
 - The zebras and stops that the game draws stand at the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0).
   Points on streets that cannot carry them are left out.
 - The menu shows the notes under *Help › Sources* (*Quellen*), next to the map credits.
@@ -122,7 +122,7 @@ game and counts it for each junction, street or stop (edited).
 | Content | Source | Licence |
 |---|---|---|
 | `accidents`, `scenes`: accident hotspots 2021–2025 (accidents with injured people that involve a car), with their usual partner, time of day, light and road surface at the practice junctions | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
-| `crossings`, `places`: position of the crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
+| `crossings`, `places`, `bothWays`: position of the crossings, schools, kindergartens and playgrounds, and the one-way streets that cyclists may use both ways | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
 | `stops`: position, name, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 | `traffic`: vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
 | `traffic`: vehicles per working day (DTVw) on Berlin's streets | [Verkehrsmengen 2023](https://gdi.berlin.de/services/wfs/verkehrsmengen_2023?SERVICE=WFS&REQUEST=GetCapabilities), Geoportal Berlin, bearbeitet | dl-de/zero-2.0 (https://www.govdata.de/dl-de/zero-2-0) |

@@ -40,6 +40,7 @@ const SCENE_TABLE = [
   'dark',
   'wet',
 ];
+const BOTH_WAYS_TABLE = ['edge'];
 const LISTS = ['nodes', 'lines'];
 const PATTERNS = [null, 'driving', 'turning', 'crossing', 'pedestrian', 'parked', 'following', 'other'];
 const TRAFFIC_STEPS = [2500, 7500, 15000, 30000];
@@ -51,6 +52,7 @@ const empty = (problem) => ({
   hazards: [],
   stops: [],
   traffic: new Map(),
+  bothWays: new Set(),
   hazardGrid: makeGrid(),
   stopGrid: makeGrid(),
 });
@@ -140,12 +142,14 @@ export function readFacts(raw, graph = null) {
   const { accidents, hazards, stops, traffic } = partOf(raw);
   if (!tableProblem('scenes', raw.scenes, SCENE_TABLE))
     for (const { spot, ...scene } of records(raw.scenes)) if (accidents[spot]) accidents[spot].scene = scene;
+  const bothWays = tableProblem('bothWays', raw.bothWays, BOTH_WAYS_TABLE) ? [] : records(raw.bothWays);
   return {
     problem: null,
     sources: raw.sources,
     hazards,
     stops,
     traffic: new Map(traffic),
+    bothWays: new Set(bothWays.map(({ edge }) => edgeId(edge))),
     hazardGrid: gridOf(hazards),
     stopGrid: gridOf(stops),
     areas: areasOf(raw),
