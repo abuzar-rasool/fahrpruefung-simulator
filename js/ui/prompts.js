@@ -13,9 +13,9 @@ function controlPrompt(s) {
     return key('hand', ['hand'], 'tt-park', 'Handbremse lösen', 'Release handbrake');
   if (s.gearDenied > 0 && s.manual) return key('clutch', ['clutch'], 'gear', 'Erst kuppeln', 'Clutch first');
   if (s.gearDenied > 0) return key('gearstop', [], 'gear', 'Nur im Stand', 'Only when stopped');
+  if (s.gearStep) return s.gearStep;
   if (s.manual && s.mg === 0 && s.v < 0.3 && s.t > 2)
     return key('first', ['clutch', 'gearUp'], 'gear', '1. Gang', '1st gear');
-  if (s.gearStep) return s.gearStep;
   if (s.lookBackDue) return key('lookback', ['shR'], 'eye', 'Nach hinten schauen', 'Look behind you');
   if (s.neutralGas) return key('neutral', [], 'gear', 'Gang N gewählt', 'Neutral selected');
   return null;
