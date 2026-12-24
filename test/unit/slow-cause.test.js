@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { slowCause } from '../../js/ui/slow-cause.js';
 
 const slow = {
@@ -45,4 +46,14 @@ test('every cause has one sentence and one step in German and in English', () =>
       for (const line of [de, en]) assert.match(line, /^[A-Z][^.!?]+\.$/);
     }
   }
+});
+
+test('the step for weak graphics uses the names that stand in the settings', () => {
+  const page = fs.readFileSync(new URL('../../drive.html', import.meta.url), 'utf8');
+  const row = page.split('\n').find((line) => line.includes('for="oGfx"'));
+  const [, titleDe, titleEn] = row.match(/<strong><span class="de">(.*?)<\/span><span class="en">(.*?)<\/span>/);
+  const [, lowDe, lowEn] = row.match(/value="low" data-de="(.*?)" data-en="(.*?)"/);
+  const [de, en] = slowCause(slow).step;
+  assert.ok(de.includes(`„${titleDe}“ auf „${lowDe}“`), de);
+  assert.ok(en.includes(`“${titleEn}” to “${lowEn}”`), en);
 });
