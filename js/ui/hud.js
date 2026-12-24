@@ -18,6 +18,7 @@ import { toastShow, toastsClear } from './toasts.js';
 import { dirIcon, icon } from './icons.js';
 import { capsBind, capsHtml, capsKey, inputKind, onTouch } from './keycaps.js';
 import { LESSON_RUN, lessonAction, lessonCard } from './lesson-run.js';
+import { gearNeed } from './gearneed.js';
 import { lookNeed, turnSide } from './lookneed.js';
 import { promptDone, promptFor } from './prompts.js';
 import { hotspotHint } from './hotspots.js';
@@ -391,7 +392,8 @@ function promptSnap() {
   s.lookTurn = need?.shoulder ? (need.side < 0 ? 'left' : 'right') : null;
   s.slowTo = helping ? slowTarget() : 0;
   const task = taskState();
-  s.gearStep = gearStep(task);
+  const gear = gearNeed(helping);
+  s.gearStep = gearStep(task) || gear;
   s.lookBackDue = lookBackDue();
   s.lookingBack = task.lookingBack = lookingBack();
   s.task = helping ? taskNow(task, need) : null;

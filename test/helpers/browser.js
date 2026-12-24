@@ -41,6 +41,8 @@ export function serve(root = ROOT, cache = 'no-store') {
   );
 }
 
+export const publicAddress = (url) => url.replace('127.0.0.1', 'glowlane.localhost');
+
 const CHROME = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome',
@@ -74,7 +76,7 @@ function withoutPictures(br) {
 
 const ANGLE = { darwin: 'metal', win32: 'd3d11-warp' };
 
-export async function browser({ ignoreDefaultArgs = [] } = {}) {
+export async function browser({ ignoreDefaultArgs = [], picture = true } = {}) {
   const br = await chromium.launch({
     headless: true,
     ignoreDefaultArgs,
@@ -87,7 +89,7 @@ export async function browser({ ignoreDefaultArgs = [] } = {}) {
     ],
   });
   const plain = process.env.NO_PICTURE && !LOOK_AT_THE_PICTURE.includes(path.basename(process.argv[1] || ''));
-  return plain ? withoutPictures(br) : br;
+  return plain || !picture ? withoutPictures(br) : br;
 }
 
 export async function waitFor(page, fn, ms = 30000) {

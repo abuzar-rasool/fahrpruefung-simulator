@@ -280,6 +280,7 @@ function boot() {
   }
   const citySpec = CITY_BY_ID[MAP.town];
   const isDistrictCity = Boolean(MAP.district || citySpec?.profile === 'district');
+  let failure = 'download';
   const city = MAP.city
     ? Promise.all([
         fetch(cityGraphUrl(MAP.town)).then((r) => {
@@ -295,6 +296,7 @@ function boot() {
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ]).then(async ([graph, fits, facts]) => {
+        failure = 'game';
         useFitTable(fits);
         setCityGraph(graph, await loadFacts('', graph, async () => facts));
         if (isDistrictCity && (graph.id !== MAP.town || !buildPieceMap(MAP.seed))) throw new Error('Unusable district');
@@ -306,7 +308,6 @@ function boot() {
       })
     : Promise.resolve();
   if (MAP.city) cityProgress(0);
-  let failure = 'download';
   city
     .then(() => {
       failure = 'game';

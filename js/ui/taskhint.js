@@ -21,6 +21,7 @@ export const TASK_STEPS = {
   straighten: step('straighten', ['left', 'right'], 'dir-straight', 'Gerade ausrichten', 'Straighten up'),
   forward: step('forward', ['gear'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
   forwardManual: step('forwardManual', ['clutch', 'gearUp'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
+  forwardNeutral: step('forwardNeutral', ['gearUp'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
   driveOut: step('driveOut', ['gas'], 'dir-straight', 'Vorwärts herausfahren', 'Drive out forwards'),
 };
 
@@ -37,7 +38,7 @@ function beforeReverse(s) {
   return selectReverse(s) || (s.around ? S.around : null);
 }
 
-function selectReverse(s) {
+export function selectReverse(s) {
   if (s.gear === 'R') return null;
   if (s.manual) return S.reverseManual;
   return s.gear === 'N' ? S.reverseAgain : S.reverse;
