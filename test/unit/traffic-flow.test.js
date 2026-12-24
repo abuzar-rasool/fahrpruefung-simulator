@@ -124,6 +124,41 @@ for (const id of REAL_TOWNS)
     assert.deepEqual([...new Set(trapped)], []);
   });
 
+const against = (a, b) => a.dx * b.dx + a.dz * b.dz < -0.9;
+const comesBack = (from, to) => against(from.at(from.len), to.at(0)) && against(from.at(from.len - 15), to.at(15));
+const SHORT_PIECE = 15;
+function waysRound(e, idx) {
+  const steps = [];
+  for (const c of usable(e, idx)) {
+    if (c.out.lane[c.outIdx].len < SHORT_PIECE) steps.push({ e: c.out, idx: c.outIdx, lastConn: c });
+  }
+  return [{ e, idx }, ...steps];
+}
+for (const { id } of CITIES)
+  test(`${id}: no car turns round the end of a traffic island and drives back beside its own road`, () => {
+    emptyStreets(id);
+    const back = [];
+    let places = 0;
+    for (const e of MAP.edgeList)
+      for (const idx of [0, 1]) {
+        if (!e.lane[idx] || e.noAI) continue;
+        const returns = (c) => comesBack(e.lane[idx], c.out.lane[c.outIdx]);
+        const onward = (c) => !returns(c) && !liesOnOtherRoad(MAP, c.out, c.outIdx) && goesFar(c.out, c.outIdx);
+        for (const at of waysRound(e, idx)) {
+          const ways = usable(at.e, at.idx).filter((c) => c.out !== e && c.out !== at.e);
+          if (!ways.some(onward) || !ways.some(returns)) continue;
+          places++;
+          for (let k = 0; k < 8; k++) {
+            const v = Object.assign(mkVeh('car'), at);
+            chooseNext(v);
+            if (v.next && returns(v.next)) back.push(`${e.id} ${v.next.id}`);
+          }
+        }
+      }
+    assert.ok(places > 0, 'no such place in this city');
+    assert.deepEqual([...new Set(back)], []);
+  });
+
 test('cars keep out of a street end that lies on the stop lane of the road next to it', () => {
   emptyStreets('frankfurt');
   const ways = new Set();
@@ -572,6 +607,45 @@ test('a car that waited in the junction to turn left clears it until the yellow 
     assert.equal(mustWait(v, n, c, 1, 0), 0, `${past.toFixed(1)} s into yellow`);
   }
 });
+
+const BEFORE_LINE = 6;
+const reaches = (c, room) => {
+  for (let s = 0; s <= c.poly.len; s += 0.5) {
+    const { x, z } = c.poly.at(s);
+    if (boxGap(P, x, z, room) < 1.3) return true;
+  }
+  return false;
+};
+function* waysPastTheLearner() {
+  for (const n of MAP.nodeList) {
+    if (!['prio', 'rvl'].includes(n.type)) continue;
+    for (const { e, canIn, inIdx } of n.arms) {
+      if (!canIn || e.noAI || e.lane[inIdx].len < 2 * BEFORE_LINE) continue;
+      const along = e.lane[inIdx].len - BEFORE_LINE - P.len / 2;
+      learnerAt(e, inIdx === 0 ? along + e.trimA : e.len - e.trimB - along, inIdx);
+      const ways = n.conns.filter((c) => !c.bike && c.in !== e && !c.in.noAI && !n.stop.includes(c.in.id));
+      for (const c of ways) if (P.apNode === n && P.apConn && reaches(c, P.apDist) && !reaches(c, 0)) yield c;
+    }
+  }
+}
+for (const { id } of CITIES)
+  test(`${id}: a car does not wait for good for a learner who stands a few metres before the line`, () => {
+    emptyStreets(id);
+    const stuck = [];
+    let places = 0;
+    for (const c of waysPastTheLearner()) {
+      places++;
+      Object.assign(TR, { veh: [], time: 0 });
+      P.movedAt = 0;
+      const waits = (front, v) => mustWait(Object.assign(car(c.in, c.inIdx, 5, c), { v }), c.node, c, front, DT, false);
+      if (waits(2, 0) !== 1) stuck.push(`${c.id}: does not wait for a learner who rolls up`);
+      if (waits(-1, 0) === 1) stuck.push(`${c.id}: stops behind its line`);
+      TR.time = 5;
+      if (waits(2, 0) === 1) stuck.push(`${c.id}: waits for good`);
+    }
+    assert.ok(places > 0, 'no such place in this city');
+    assert.deepEqual(stuck, []);
+  });
 
 test('a cyclist at the line moves into the lane in front of a car that stands behind', () => {
   emptyStreets('frankfurt-rebstock');
