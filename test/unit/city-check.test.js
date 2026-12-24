@@ -172,8 +172,8 @@ test('a city whose list of districts was dropped says so and names the test that
   const graph = JSON.parse(fs.readFileSync(path.join(packDir(SMALL), 'graph.json'), 'utf8'));
   const before = { ...MAP };
   const exam = examAreas(graph, [
-    ['Nord', 0, -500],
-    ['Süd', 0, 500],
+    ['Nord', 0, -5000],
+    ['Süd', 0, 5000],
   ]);
   Object.assign(MAP, before, { built: false });
   assert.deepEqual(exam, { dropped: 2, seed: 1 });
