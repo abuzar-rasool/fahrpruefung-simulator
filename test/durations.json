@@ -88,6 +88,7 @@
   "unit/calm-start.test.js": 62,
   "unit/exam-tasks.test.js": 39,
   "integration/bay-parking.test.js": 60,
+  "integration/keep-driving.test.js": 60,
   "unit/joined-city.test.js": 20,
   "unit/tramways.test.js": 24,
   "integration/trams.test.js": 38,

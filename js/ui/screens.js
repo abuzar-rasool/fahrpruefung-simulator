@@ -12,7 +12,7 @@ import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js'
 import { obOpen } from './onboard.js';
 import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
 import { keepSeedOnce, routeMeta } from './seedui.js';
-import { driveName } from './modes.js';
+import { KEPT_NAME, driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { mountIcons } from './icons.js';
 import { bindPractice, closePractice, openPractice } from './practice-list.js';
@@ -302,7 +302,7 @@ export function otherDrive({ mode, lesson, freeSpot } = SIM) {
 
 function pauseFill() {
   const practice = SIM.mode === 'train' || SIM.mode === 'free';
-  const name = driveName(SIM);
+  const name = EX.test ? KEPT_NAME : driveName(SIM);
   const street = placeText(whereabouts(P.e, P.es));
   const place = (street[0] ? street : routeMeta().place).map(escHtml);
   const time = clockText(EX.t) + NB;
@@ -313,7 +313,7 @@ function pauseFill() {
   const faults = pauseFaults(practice);
   $('pFaults').innerHTML = bi(faults[0], faults[1]);
   $('pFaults').hidden = SIM.mode === 'demo';
-  $('bPauseRestart').hidden = !practice;
+  $('bPauseRestart').hidden = !practice || !!EX.test;
   const other = otherDrive();
   $('bPauseSpot').hidden = !other;
   if (other) $('pauseSpotT').innerHTML = biPair(other === 'practice' ? OTHER_EXERCISE : OTHER_START);

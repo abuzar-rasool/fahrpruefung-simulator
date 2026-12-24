@@ -230,6 +230,7 @@ export function nextAfterDrive({
   hasExamRoute = true,
   places = 0,
   round = null,
+  canGoOn = false,
 }) {
   const lesson = (id) => 'lesson:' + id;
   const exam = hasExamRoute ? 'exam' : 'choose';
@@ -254,6 +255,7 @@ export function nextAfterDrive({
     return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };
   }
   if (kind === 'exam') {
+    if (canGoOn) return { main: 'driveOn', second: places ? 'again:0' : 'exam' };
     if (!incomplete && verdict !== 'pass' && places) return { main: 'again:0', second: 'exam' };
     if (!incomplete && verdict !== 'pass' && faultLesson) return { main: lesson(faultLesson), second: 'exam' };
     return { main: 'exam', second: places ? 'again:0' : 'same' };
