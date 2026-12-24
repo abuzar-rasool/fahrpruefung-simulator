@@ -19,6 +19,9 @@ const LOADED = new Map();
 
 export const placesIn = (cityId) => PLACES.filter((place) => place.city === cityId && mapOf(place));
 export const centresIn = (cityId) => placesIn(cityId).filter(({ testCentre }) => testCentre);
+const practiceMap = (place) => place.pack || mapOf(place);
+export const practicePlaces = (cityId) =>
+  placesIn(cityId).filter((place, i, all) => all.findIndex((one) => practiceMap(one) === practiceMap(place)) === i);
 export const startIn = (cityId) => placesIn(cityId).find(({ start }) => start) || placesIn(cityId)[0];
 export const CITY_LIST = PLACE_CITIES.map((city) => ({
   ...city,

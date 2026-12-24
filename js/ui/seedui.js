@@ -60,10 +60,11 @@ export function wantedWorld() {
   const place = currentPlace();
   return place ? worldOf(place) : '';
 }
+const practisesOnSmallMap = () => !!currentPlace()?.pack;
 let picked = false;
 export const pickedPlace = () => (picked ? currentPlace()?.id : null) || null;
 const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: open = '' } = {}) => {
-  const world = open || wantedWorld();
+  const world = open || (go === 'practice' && practisesOnSmallMap() ? '' : wantedWorld());
   const place = from || (world && !open ? currentPlace().id : '');
   const c = townChoice();
   const city = cityPickOf(c);
@@ -201,15 +202,20 @@ export function rememberPlace(key, start = null) {
 
 const newSeed = () => 1 + Math.floor(Math.random() * 99998);
 
+function practiceElsewhere() {
+  if (!wantedWorld()) return townPending();
+  if (practisesOnSmallMap()) return !!MAP.world || !MAP.city || MAP.town !== currentPlace().pack;
+  return townPending() || (picked && currentPlace().id !== MAP.world.graph.from);
+}
+
 export function startsElsewhere(go) {
-  if (!MAP.world || !picked) return false;
-  const { from, city } = MAP.world.graph;
-  if (go === 'practice') return currentPlace()?.id !== from;
-  return !go && currentPlace()?.city !== city;
+  if (go === 'practice') return practiceElsewhere();
+  const otherCity = !go && !!MAP.world && picked && currentPlace()?.city !== MAP.world.graph.city;
+  return townPending() || otherCity;
 }
 
 export function goToPlace(go, more = {}) {
-  if (navigator.webdriver || !(townPending() || startsElsewhere(go))) return false;
+  if (navigator.webdriver || !startsElsewhere(go)) return false;
   openTown(newSeed(), go, more);
   return true;
 }

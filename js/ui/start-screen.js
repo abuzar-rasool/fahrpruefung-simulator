@@ -3,6 +3,8 @@ import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
 import { busEmit } from '../core/events.js';
 import { loadProgress } from '../core/learning.js';
+import { CITY_BY_ID } from '../data/cities.js';
+import { JUNCTIONS } from '../data/hotspots.js';
 import { PLACE_BY_ID } from '../data/places.js';
 import { STATES } from '../data/town-names.js';
 import { EX } from '../sim/examiner.js';
@@ -19,6 +21,7 @@ import {
   examArea,
   placesIn,
   pointOn,
+  practicePlaces,
   startIn,
   startNear,
   streetInCity,
@@ -72,12 +75,19 @@ const PURPOSES = {
     ask: ['Wo fährst du die Prüfung?', 'Where do you take the test?'],
     go: ['Probeprüfung starten', 'Start mock test'],
     inCity: ({ shortDe: de, shortEn: en }) => [`Probeprüfung in ${de} starten`, `Start mock test in ${en}`],
+    choose: ({ shortDe: de, shortEn: en }) => [`Prüfstelle in ${de} wählen`, `Choose a test centre in ${en}`],
+    askPlace: () => ['Wo beginnt deine Prüfung?', 'Where does your test start?'],
     meanwhile: ({ shortDe: de, shortEn: en }) => [`Solange Probeprüfung in ${de}`, `Mock test in ${en} for now`],
   },
   practice: {
     ask: ['Wo möchtest du üben?', 'Where do you want to practise?'],
     go: ['Hier üben', 'Practise here'],
     inCity: ({ shortDe: de, shortEn: en }) => [`In ${de} üben`, `Practise in ${en}`],
+    choose: ({ shortDe: de, shortEn: en }) => [`Ort in ${de} wählen`, `Choose a place in ${en}`],
+    askPlace: ({ shortDe: de, shortEn: en }) => [
+      `Wo in ${de} möchtest du üben?`,
+      `Where in ${en} do you want to practise?`,
+    ],
     meanwhile: ({ shortDe: de, shortEn: en }) => [`Solange in ${de} üben`, `Practise in ${en} for now`],
   },
   city: {
@@ -88,8 +98,6 @@ const PURPOSES = {
   },
 };
 const CENTRES = {
-  ask: ['Wo beginnt deine Prüfung?', 'Where does your test start?'],
-  go: ({ shortDe: de, shortEn: en }) => [`Prüfstelle in ${de} wählen`, `Choose a test centre in ${en}`],
   tip: ['Im hellen Gebiet fährst du die Prüfung.', 'You take the test in the light area.'],
 };
 const STREETS = {
@@ -154,6 +162,10 @@ export function firstCentre(cityId, last) {
   return centres.find(({ id }) => id === last) || centres[0];
 }
 
+export const choicesIn = (cityId, purpose) =>
+  purpose === 'exam' ? centresIn(cityId) : purpose === 'practice' ? practicePlaces(cityId) : [];
+const severalIn = (cityId, purpose) => choicesIn(cityId, purpose).length > 1;
+
 const rowHtml = (key, name, line, kind = '') =>
   `<button class="pickRow" type="button" role="radio" aria-checked="false" data-start="${escHtml(key)}">` +
   (kind && `<i class="cityLamp ${kind}" aria-hidden="true"></i>`) +
@@ -183,9 +195,20 @@ export function hitListHtml(hits) {
   return hits.map(({ city, town, more }) => (city ? cityRow(city) : more ? moreRow(more) : townRow(town))).join('');
 }
 
-const centreListHtml = (cityId) =>
-  centresIn(cityId)
-    .map((place) => rowHtml('centre:' + place.id, [place.de, place.en], [place.lineDe, place.lineEn]))
+const partName = (pack) => placeName(CITY_BY_ID[pack].pick).map((name) => name.split(' · ').at(-1));
+
+function junctionLine(pack) {
+  const count = JUNCTIONS[pack].length;
+  return [`${count} echte Kreuzungen und viele Übungen`, `${count} real junctions and many exercises`];
+}
+
+export const choiceListHtml = (cityId, purpose) =>
+  choicesIn(cityId, purpose)
+    .map((place) =>
+      purpose === 'exam'
+        ? rowHtml('centre:' + place.id, [place.de, place.en], [place.lineDe, place.lineEn])
+        : rowHtml('centre:' + place.id, partName(place.pack || ''), junctionLine(place.pack || '')),
+    )
     .join('');
 
 function showPicture(key) {
@@ -308,7 +331,7 @@ function streetNote({ de, en, oneway, turnable, edgeId }) {
 }
 
 function footText() {
-  if (PICK.step === 'centre') return CENTRES.tip;
+  if (PICK.step === 'centre') return PICK.purpose === 'exam' ? CENTRES.tip : null;
   if (PICK.step === 'street') return PICK.street ? streetNote(PICK.street) : STREETS.tip;
   return null;
 }
@@ -324,10 +347,10 @@ function showFoot() {
 
 function pinsNow() {
   if (PICK.step === 'centre')
-    return centresIn(PICK.city).map((place) => ({
+    return choicesIn(PICK.city, PICK.purpose).map((place) => ({
       ...pointOn(PICK.city, place.at),
       id: place.id,
-      name: [place.de, place.en],
+      name: PICK.purpose === 'exam' ? [place.de, place.en] : partName(place.pack || ''),
       chosen: place.id === PICK.centre,
     }));
   if (PICK.step !== 'street') return [];
@@ -345,7 +368,7 @@ const chosenName = () => {
 };
 
 function titleNow() {
-  if (PICK.step === 'centre') return CENTRES.ask;
+  if (PICK.step === 'centre') return PURPOSES[PICK.purpose].askPlace(cityOf(PICK.city));
   if (PICK.step === 'asked') return TEXT.thanks(townLabel(PICK.town));
   if (PICK.step === 'street') return STREETS.ask(PICK.more ? townNamed(PICK.more) : cityOf(PICK.city));
   return PURPOSES[PICK.purpose].ask;
@@ -356,12 +379,12 @@ export function startsWhereStopped({ purpose, fromPause, city }) {
 }
 
 export function goText({ step, purpose, city, more, town } = PICK) {
-  const { go, inCity, meanwhile } = PURPOSES[purpose];
+  const { go, inCity, meanwhile, choose } = PURPOSES[purpose];
   if (town) return takesRequest() ? TEXT.ask(townLabel(town)) : meanwhile(nearestTo(town));
   const from = step === 'street' && chosenName();
   if (from) return (PICK.name?.kind === 'street' ? STREETS.near : STREETS.from)(from.name);
   if (step !== 'city' || more) return go;
-  return purpose === 'exam' && centresIn(city).length > 1 ? CENTRES.go(cityOf(city)) : inCity(cityOf(city));
+  return severalIn(city, purpose) ? choose(cityOf(city)) : inCity(cityOf(city));
 }
 
 function noteText() {
@@ -425,7 +448,7 @@ function paint() {
       pins: pinsNow(),
       spot: spotShown(),
       fast: true,
-      area: centre ? examArea(centre) : null,
+      area: centre && PICK.purpose === 'exam' ? examArea(centre) : null,
       names: step === 'street' ? PICK.names : [],
     });
   }
@@ -433,7 +456,7 @@ function paint() {
 
 function fillList() {
   const list = $('startList');
-  if (PICK.step === 'centre') list.innerHTML = centreListHtml(PICK.city);
+  if (PICK.step === 'centre') list.innerHTML = choiceListHtml(PICK.city, PICK.purpose);
   else if (PICK.step === 'street') list.innerHTML = nameListHtml();
   else if (isBlank(PICK.query)) list.innerHTML = cityListHtml(cities(), lastCity(), !!PICK.more);
   else list.innerHTML = hitListHtml(hitsFor(PICK.query));
@@ -492,7 +515,12 @@ function choose(key) {
 }
 
 function lookAtCentre(calm) {
-  const corners = examArea(PLACE_BY_ID[PICK.centre]);
+  const place = PLACE_BY_ID[PICK.centre];
+  if (PICK.purpose === 'practice') {
+    map.around({ ...pointOn(PICK.city, place.at), span: CITY_M, calm });
+    return;
+  }
+  const corners = examArea(place);
   const [xs, zs] = [corners.map(({ x }) => x), corners.map(({ z }) => z)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   map.around({ x: (left + right) / 2, z: (top + bottom) / 2, span: Math.max(right - left, bottom - top) * 1.15, calm });
@@ -565,6 +593,12 @@ function lastStreet() {
   return known && spotStillThere(MAP, freeSpot) ? { ...freeSpot, pack: packHere() } : null;
 }
 
+function firstChoice() {
+  if (PICK.purpose === 'exam') return firstCentre(PICK.city, SIM.opt.place);
+  const places = practicePlaces(PICK.city);
+  return places.find(({ pack }) => pack === currentPlace()?.pack) || places[0];
+}
+
 function toStep(step) {
   if (PICK.step === 'asked') clearSearch();
   else writeQuery('');
@@ -575,7 +609,7 @@ function toStep(step) {
     findFirst();
   }
   fillList();
-  if (step === 'centre') PICK.centre = firstCentre(PICK.city, SIM.opt.place).id;
+  if (step === 'centre') PICK.centre = firstChoice().id;
   paint();
   if (step === 'centre') lookAtCentre(false);
   if (step === 'street') {
@@ -690,7 +724,9 @@ function startRoam() {
 
 function rememberCity({ more, city }) {
   const here = currentPlace();
-  rememberPlace(more || (here?.city === city ? here : startIn(city)).id);
+  const chosen = PICK.step === 'centre' ? PLACE_BY_ID[PICK.centre] : null;
+  const stays = chosen ? here?.pack === chosen.pack : here?.city === city;
+  rememberPlace(more || (stays ? here : chosen || startIn(city)).id);
 }
 
 function startPractice() {
@@ -721,10 +757,10 @@ function launch() {
   uiSfx('confirm');
   if (PICK.town) Object.assign(PICK, { city: targetCity(), town: null });
   const { purpose, step, more, city } = PICK;
-  if (purpose === 'practice') startPractice();
+  if (step === 'city' && !more && severalIn(city, purpose)) toStep('centre');
+  else if (purpose === 'practice') startPractice();
   else if (purpose === 'city') takeCity();
   else if (purpose === 'roam') startRoam();
-  else if (step === 'city' && !more && centresIn(city).length > 1) toStep('centre');
   else {
     rememberPlace(more || (step === 'centre' ? PICK.centre : centresIn(city)[0].id));
     startExam();
