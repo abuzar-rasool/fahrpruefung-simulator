@@ -75,7 +75,8 @@ In a drive, the name and the plates are those of the city at the start.
 ## Move the window
 
 Call `streamDrive(manifest, readCell, changed, from)`, then `jump(position, test, driveSeed)`. Omit the test for free roam.
-Call `work(more)` with a time budget each frame. Check `ready(player)` before each simulation step.
+Call `work(more)` with a time budget (`workTime`): a tenth of the last picture while you drive, 40 ms while nobody can drive.
+The game draws no picture until a prepared start is ready, so a slow graphics card cannot delay it. Check `ready(player)` before each simulation step.
 A jump keeps the previous map live until the new one is ready.
 
 Every 96 metres the simulator publishes the prepared view and requests the next one.

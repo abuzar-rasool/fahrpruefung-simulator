@@ -50,3 +50,17 @@ test('a start without a test opens free roam from a link that asks for one', { t
   assert.deepEqual(await page.evaluate(() => [SIM.mode, MAP.route.length, MAP.info.testAvailable]), ['free', 0, false]);
   assert.deepEqual(errors, []);
 });
+
+test('a start on a map in cells waits for no picture', { timeout: 180000 }, async () => {
+  const { page, errors } = await game('?nointro&mute&world=two-centres&place=east&seed=' + seed);
+  await page.click('#consentNo');
+  await page.evaluate(() => {
+    globalThis.requestAnimationFrame = () => 0;
+  });
+  for (const mode of ['exam', 'free']) {
+    await page.evaluate((mode) => startDrive(mode), mode);
+    await page.waitForFunction((mode) => SIM.state === 'drive' && SIM.mode === mode, mode, POLL);
+    await page.evaluate(() => toMenu());
+  }
+  assert.deepEqual(errors, []);
+});
