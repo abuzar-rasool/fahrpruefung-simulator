@@ -12,7 +12,7 @@ import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriagew
 import { realAutobahn } from './autobahn.js';
 import { closeMappedTurns, closeTraps } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
-import { placeBoxes } from './bays.js';
+import { placeBoxes, straightestPlace } from './bays.js';
 import { completeTasks } from './exam-tasks.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
@@ -2391,23 +2391,9 @@ export function examRoads(M, startAt, withAutobahn) {
     return autobahnEnds.some((n) => from(n) < CITY.region) ? 1 : 0;
   });
 }
-const BAY_ROOM = { straight: 14, step: 2, toEnd: 36, bend: 0.05 };
-function straightNearMiddle(e) {
-  const middle = e.len / 2;
-  const bendAt = (s) => {
-    let most = 0;
-    for (let d = -BAY_ROOM.straight; d <= BAY_ROOM.straight; d += 2)
-      most = Math.max(most, Math.abs(e.poly.turn(s - BAY_ROOM.straight, s + d)));
-    return most;
-  };
-  let best = { s: middle, bend: bendAt(middle) };
-  for (let off = BAY_ROOM.step; best.bend > BAY_ROOM.bend && off <= middle - BAY_ROOM.toEnd; off += BAY_ROOM.step)
-    for (const s of [middle - off, middle + off]) if (bendAt(s) < best.bend) best = { s, bend: bendAt(s) };
-  return best.s;
-}
 export function moveParkingBay(M, { edge, side }) {
   if (!M.info.worldBake && M.edges[M.role.park]) M.edges[M.role.park].bay = undefined;
-  edge.bay = parkingBay(straightNearMiddle(edge) - 10, side);
+  edge.bay = parkingBay(straightestPlace(edge).s - 10, side);
   M.role.park = edge.id;
 }
 export function planCityTest(M, town, seed) {
