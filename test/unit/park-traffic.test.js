@@ -9,6 +9,7 @@ import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { useCity } from '../helpers/fingerprint.js';
+import { useTown } from '../helpers/district.js';
 import { town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -114,6 +115,42 @@ test('on a wide street the demonstration driver stops further ahead and still en
     assert.equal(EX.crash, null);
     const { inGap, front, rear } = parkPose();
     assert.ok(inGap && front > 0.4 && rear > 0.4, `${front.toFixed(2)} m in front, ${rear.toFixed(2)} m behind`);
+  } finally {
+    closeCity();
+  }
+});
+
+test('a stop of five seconds while the car turns into the space does no harm', () => {
+  const { e, oncoming } = atParkingStreet();
+  for (let i = 0; i < 60 * 60 && AP.pk?.ph !== 'r3'; i++) driveStep(DT, {}, null);
+  const { x, z } = P;
+  for (let s = 0; s < 5; s++) {
+    TR.veh.length = 0;
+    send(e, oncoming, 10, 4);
+    for (let i = 0; i < 60; i++) driveStep(DT, {}, null);
+  }
+  assert.ok(Math.hypot(P.x - x, P.z - z) < 1.5 && AP.pk.held > 2, 'it does not stop');
+  TR.veh.length = 0;
+  for (let i = 0; i < 60 * 20 && EX.task && !EX.crash; i++) driveStep(DT, {}, null);
+  const { inGap, kerbGap } = parkPose();
+  assert.equal(EX.crash, null);
+  assert.equal(EX.task, null, 'the task does not end');
+  assert.ok(inGap && kerbGap > 0 && kerbGap < 0.5, `${kerbGap.toFixed(2)} m to the kerb`);
+  assert.deepEqual(
+    EX.faults.filter((f) => /^park/.test(f.code) && f.sev > 0).map((f) => f.code),
+    [],
+  );
+});
+
+test('a test puts the parking space on a straight part of a street with a bend in the middle', () => {
+  try {
+    useTown('offenbach', 9);
+    const e = MAP.edges[MAP.role.park];
+    const bend = (s) => Math.abs(e.poly.turn(s - 20, s + 20));
+    assert.equal(MAP.route.at(-1).task, 'last');
+    assert.ok(bend(e.len / 2) > 0.1, 'the middle of this street has no bend');
+    assert.ok(bend(e.bay.s0 + 10) < 0.02, `${e.street} bends by ${bend(e.bay.s0 + 10).toFixed(2)} at the space`);
+    assert.ok(e.bay.s0 > 30 && e.bay.s1 < e.len - 30);
   } finally {
     closeCity();
   }

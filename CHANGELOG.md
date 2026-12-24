@@ -97,6 +97,7 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Turning left into the same street.** An oncoming car no longer brakes when you wait in the junction for it, and you get no wrong mistake.
 - **Demo drive at red.** It waits for the next green when it still stands before the junction. Before, it could start on red to turn left.
 - **Amber at the stop line.** When the front of your car is over the line on green, you get no mistake if the light turns amber then and you wait there.
+- **Reverse parking.** The parking space is always on a straight part of the street. In a bend it was too short, and the demo drive hit a parked car.
 
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
