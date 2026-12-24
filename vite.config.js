@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const LIVE_LOG = ' http://localhost:8766';
@@ -52,9 +53,26 @@ function mainChunkFiles() {
   };
 }
 
+const KEPT_FILES_LIMIT = 40_000_000;
+
+function filesToKeep() {
+  return {
+    name: 'files-to-keep',
+    apply: 'build',
+    writeBundle({ dir }, bundle) {
+      const names = Object.keys(bundle).filter((name) => name.startsWith('assets/'));
+      const bytes = names.reduce((sum, name) => sum + fs.statSync(path.join(dir, name)).size, 0);
+      if (bytes > KEPT_FILES_LIMIT) throw new Error(`${bytes} bytes are too much to keep in the browser of a player`);
+      const file = path.join(dir, 'sw.js');
+      const list = names.map((name) => path.basename(name)).join(',');
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('__FILES__', list));
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [contentSecurityPolicy(), mainChunkFiles()],
+  plugins: [contentSecurityPolicy(), mainChunkFiles(), filesToKeep()],
   server: { port: 8765, strictPort: true },
   preview: { port: 8765, strictPort: true },
   worker: { format: 'es', rollupOptions: { output: { postBanner: licenceNote } } },

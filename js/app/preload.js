@@ -8,6 +8,7 @@ import { voicePrefetch } from '../audio/sound.js';
 import { OPENING_LINES } from '../ui/modes.js';
 import { busOn } from '../core/events.js';
 import { STREET_LABEL } from '../ui/street-wait.js';
+import { keepFiles } from './keep-files.js';
 import { resumes } from './lost-picture.js';
 import { LOAD_WEIGHTS, loadMeasure } from './progress.js';
 
@@ -60,6 +61,7 @@ const drivesAtOnce = () =>
 
 async function street(report) {
   const complete = completeStreet();
+  complete.then(keepFiles);
   if (!drivesAtOnce()) return;
   busOn('streetPart', report);
   await complete;

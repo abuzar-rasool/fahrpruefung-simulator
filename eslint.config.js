@@ -103,6 +103,11 @@ export default [
     rules: strict,
   },
   {
+    files: ['public/sw.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.serviceworker } },
+    rules: strict,
+  },
+  {
     files: ['tools/testbot.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
     rules: { 'no-undef': 'off', 'no-unused-vars': 'off', 'prefer-const': 'off' },
