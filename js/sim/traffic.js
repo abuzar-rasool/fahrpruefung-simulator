@@ -239,13 +239,19 @@ export function navInfo(v) {
   }
 }
 
+const FULL_BRAKE = 9;
+const PULLS = 1.8;
+const BRAKES = 2.2;
+const TIME_GAP = 1.3;
+const EASE = 2 * Math.sqrt(PULLS * BRAKES);
+const calmBefore = (gap) => (EASE / 2) * (Math.sqrt(TIME_GAP * TIME_GAP + (4 * Math.max(0, gap)) / EASE) - TIME_GAP);
+const FIRM_BRAKE = 3.5;
+const enoughBrake = (v, gap) => Math.max(FIRM_BRAKE, (1.25 * v * v) / (2 * Math.max(gap, 0.01)));
 export function idm(v, v0, gap, lv, s0, T) {
-  const a = 1.8;
-  const b = 2.2;
   if (v0 < 0.05) return v > 0 ? -2.5 : 0;
-  const ss = s0 + Math.max(0, v * (T || 1.3) + (v * (v - lv)) / (2 * Math.sqrt(a * b)));
+  const ss = s0 + Math.max(0, v * (T || TIME_GAP) + (v * (v - lv)) / EASE);
   const g = Math.max(gap, 0.05);
-  return Math.max(-9, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
+  return Math.max(-FULL_BRAKE, PULLS * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
 }
 
 const LS = {
@@ -1005,6 +1011,7 @@ function crossBlocked(v, front, c) {
   return W.conn ? W.conn !== c && W.conn.out !== c.out : W.e !== c.out;
 }
 const JUNCTION_LOOK = 120;
+const WAITS_BEFORE = 1.8;
 const bendSpeeds = new WeakMap();
 export function bendSpeed(c) {
   if (c.node.type !== 'pass' || c.bike) return Infinity;
@@ -1029,6 +1036,8 @@ function junctionAfterNext(v) {
   if (isFinite(vmax)) cap = Math.sqrt(vmax * vmax + 3 * Math.max(0, d));
   const yields = n2.type === 'rvl' || n2.type === 'roundabout' || (n2.type === 'prio' && !n2.prio.includes(e2.id));
   if (yields) cap = Math.min(cap, Math.sqrt(30 + 3 * Math.max(0, d)));
+  if (!v.isGhost && n2.type === 'light' && sigState(n2, e2.id, TR.time, c2.sigTurn || c2.turn) !== 'g')
+    cap = Math.min(cap, calmBefore(d - v.v / 2 - clamp(lane.len - v.len, 0, WAITS_BEFORE + (c2.back || 0))));
   return cap;
 }
 function besideFree(v, shift) {
@@ -1157,7 +1166,9 @@ export function stepVeh(v, dt) {
           if (why) {
             stopGap =
               front -
-              (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 + (c.back || 0) : 0.4);
+              (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike')
+                ? WAITS_BEFORE + (c.back || 0)
+                : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
             if (v.waitsForLearner) learnerGap = stopGap;
@@ -1230,13 +1241,14 @@ export function stepVeh(v, dt) {
     const stopping = idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5);
     if (stopGap === learnerGap && stopping < Math.min(acc, HARD_BRAKE) && v.v > 3 && !v.siren && !v.pull)
       TR.events.push({ type: 'forcedBrake', veh: v, acc: stopping, crossing: true });
-    acc = Math.min(acc, stopping);
+    const calm = MAP.info.city && !v.isGhost && stopGap !== learnerGap;
+    acc = Math.min(acc, calm ? Math.max(stopping, -enoughBrake(v.v, stopGap)) : stopping);
   }
   if (v.sb > 0) acc = Math.min(acc, -4.6);
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
-  v.v = Math.max(0, v.v + acc * dt);
-  if (MAP.info.city && v.waiting && !v.conn && stopGap <= 0) v.v = 0;
+  const pastStop = MAP.info.city && v.waiting && !v.conn && stopGap <= 0;
+  v.v = pastStop && (v.isGhost || v.v <= FULL_BRAKE * dt) ? 0 : Math.max(0, v.v + acc * dt);
   if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
   v.stuckT = (v.conn || (inNarrow(v, e) && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
@@ -1905,7 +1917,7 @@ function busStep(dt) {
     for (const W of TR.veh) if (W.conn && W.conn.in === e && W.conn.inIdx === b.idx) ahead(ln.len + W.s, W.len);
     if (P && P.e === e && !P.jx && P.dir === b.idx) ahead(laneS(e, b.idx, P.es), P.len);
     if (P && P.jx && P.jx.inEdge === e) ahead(ln.len + 1, P.len);
-    b.v = Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7));
+    b.v = Math.max(b.v - FULL_BRAKE * dt, Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7)));
     b.s += b.v * dt;
     b.lo = Math.max(b.lane, b.lo - b.v * dt * 0.2);
     if (b.lo - b.lane < 0.05) b.ind = 0;

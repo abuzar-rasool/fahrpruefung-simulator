@@ -31,6 +31,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
 - **Other cars.** They let you go first where no rule decides.
 - **Short middle between two lights.** Cars that turn left no longer block each other there.
+- **Other cars and buses.** They brake to a stop and no longer stand still at once. They brake hard only if they must.
+- **Red lights in a row.** Other cars see the second red light in time.
 
 ## 2.2.1 (2026-12-24)
 
