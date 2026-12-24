@@ -835,6 +835,8 @@ function realLayout(T, seed, h) {
   }
   for (const [name, on] of Object.entries(T.surfaces || {}))
     for (const i of on) for (const e of partsOf(i)) e.surface = name;
+  for (const lit of ['yes', 'no'])
+    for (const i of T.lit?.[lit] || []) for (const e of partsOf(i)) e.lit = lit === 'yes';
   for (const [i, kind, x, z] of T.bumps || []) for (const e of partsOf(i)) (e.bumps ??= []).push({ kind, x, z });
   let into = null;
   if (!city) {
