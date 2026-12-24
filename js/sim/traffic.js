@@ -273,6 +273,10 @@ function connLevel(c, s) {
   const atB = leaving ? c.inIdx === 0 : c.outIdx !== 0;
   return levelAt(e, atB ? e.len - e.trimB : e.trimA);
 }
+function secondTurn(v, e, idx) {
+  const c = v.isGhost ? v.yc : v.after?.c;
+  return MAP.info.city && c?.in === e && c.inIdx === idx ? c : null;
+}
 function pathAhead(v, least = 0) {
   let n = 0;
   let d = 0;
@@ -306,6 +310,16 @@ function pathAhead(v, least = 0) {
         le = v.next.out;
         li = v.next.outIdx;
         stage = 2;
+      } else if (stage === 2) {
+        across = secondTurn(v, le, li);
+        np = across && across.poly;
+        stage = 3;
+      } else if (stage === 3) {
+        le = across.out;
+        li = across.outIdx;
+        across = null;
+        np = laneOf(v, le, li);
+        stage = 4;
       }
       if (!np) break;
       poly = np;

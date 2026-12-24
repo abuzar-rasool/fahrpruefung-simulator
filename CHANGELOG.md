@@ -34,6 +34,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Other cars and buses.** They brake to a stop and no longer stand still at once. They brake hard only if they must.
 - **Red lights in a row.** Other cars see the second red light in time.
 - **Buses that leave a stop.** They wait until their whole way is free, stay in their lane and no longer touch other cars.
+- **Cars behind you.** They see you in time, also behind a short street, and no longer drive into your car.
 
 ## 2.2.1 (2026-12-24)
 
