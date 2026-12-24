@@ -36,6 +36,14 @@ test('every registered city has its own places for parking in a bay, square and 
   }
 });
 
+test('every drive in every city leaves a place for each kind of parking in a bay, wherever its route goes', () => {
+  for (const { id } of CITIES)
+    for (const seed of [1, 2, 6, 11, 15]) {
+      useTown(id, seed);
+      assert.deepEqual(new Set(boxStreets().map(degrees)), new Set(BOX_ANGLES), `${id}, drive ${seed}`);
+    }
+});
+
 test('a city whose files have no list of places finds some by the shape of its streets', () => {
   for (const { id } of CITIES) {
     useTown(id);
