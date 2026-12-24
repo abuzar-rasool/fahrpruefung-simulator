@@ -1,12 +1,12 @@
 name: Bug
-description: Something does not work or looks wrong
+description: Something is broken or looks wrong
 labels: [bug]
 body:
   - type: textarea
     id: what
     attributes:
       label: What happened?
-      description: What did you do, what did you expect, what happened instead?
+      description: What did you do? What happened? What should happen?
     validations:
       required: true
   - type: dropdown
@@ -25,13 +25,13 @@ body:
   - type: input
     id: mode
     attributes:
-      label: Mode, lesson or practice spot
-      description: For example exam, free practice at the roundabout, or the lesson "Pull out".
+      label: Mode or lesson
+      description: For example mock test, or practice at the roundabout.
   - type: input
     id: seed
     attributes:
       label: Route number or address
-      description: The route number from the report, or the address of the page (for example ?town=offenbach&seed=7).
+      description: From the report, or the address of the page.
   - type: input
     id: browser
     attributes:

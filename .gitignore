@@ -19,7 +19,8 @@ tools/elevenlabs.js
 
 # Editor, OS and tool settings
 .DS_Store
-.claude/
+.claude/*
+!.claude/skills
 .vscode/
 .idea/
 *.swp

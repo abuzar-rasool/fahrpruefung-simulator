@@ -1,26 +1,27 @@
 # Credits and licences
 
-Most vehicles, the cockpit, fallback pedestrians, trees and props come from the project’s Blender scripts.
-The following additional assets are bundled locally.
+This page names everything in Glowlane that others made, with its source and licence. The project's own Blender scripts make most vehicles, the
+cockpit, the simple pedestrians, trees and props. The assets below ship with the game. Only the head
+tracking (MediaPipe) comes from outside servers, and only when the camera is switched on.
 
 ## Offenbach street detail
 
 - Six adult characters and their walk and idle animations from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), copyright 2020 Microsoft, MIT.
-  The licence ships in `public/licenses/Microsoft-Rocketbox.txt`. Retargeted, converted and compressed by `tools/build_rocketbox.py`.
+  The licence is in `public/licenses/Microsoft-Rocketbox.txt`. `tools/build_rocketbox.py` fits the animations to the characters, converts and compresses them.
 
 - [Maya](https://www.innerscene.com/tools/library/3d-parts/relaxed-walk-maya-3d-person-animated-2c6669a2) and
   [Sam](https://www.innerscene.com/tools/library/3d-parts/relaxed-walk-sam-3d-person-animated-732f1206)
-  by Innerscene, based on MakeHuman, CC0. Meshes and embedded maps simplified with
-  `tools/build_people.py`. The renderer synthesizes walk and standing poses on their skeletons.
+  by Innerscene, based on MakeHuman, CC0. `tools/build_people.py` simplifies the shapes and textures.
+  The game makes the walking and standing poses itself.
 - [Tevy](https://tevy.dev/models.json), CC0 1.0. The 18 models in `assets/street` include four pedestrians,
-  seven vehicles, four tree species, a bicycle, a scooter and a chalkboard. The source paths, levels of
-  detail and checksums are in [the asset manifest](../tools/street-assets.json). Textures were recompressed,
-  trouser seams adjusted on the walking rigs and nearby parked vehicles batched by material.
+  seven vehicles, four tree species, a bicycle, a scooter and a chalkboard. Source paths, levels of
+  detail and checksums are in [the asset manifest](../tools/street-assets.json). Changed: textures compressed again,
+  trouser seams of the walking people adjusted, nearby parked vehicles drawn together by material.
 - [Potted Plant 01](https://polyhaven.com/a/potted_plant_01) by Rico Cilliers, Poly Haven, CC0.
-  `tools/build_planter.py` reduces the geometry and bakes diffuse colour and occlusion into vertices.
+  `tools/build_planter.py` simplifies the shape and stores colour and shading in its points.
 - Shop locations, names and categories in the Offenbach tile index are derived from
   [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0.
-  Facade assignment is estimated. Interiors, colours, signage and decoration are illustrative.
+  Which front belongs to which shop is an estimate. Interiors, colours, signs and decoration are invented.
 - Shop interiors, apartment windows, road surfaces, walls, fabrics and leaf textures were generated with ImageGen.
 
 ## Code (loaded by the page)
@@ -32,31 +33,32 @@ The following additional assets are bundled locally.
 
 ## Real town maps (`js/data/towns.js`)
 
-The street layouts of Offenbach am Main and Hanau come from OpenStreetMap: map data © OpenStreetMap contributors,
+The streets of Offenbach am Main and Hanau come from OpenStreetMap: map data © OpenStreetMap contributors,
 available under the Open Database Licence (ODbL 1.0, https://www.openstreetmap.org/copyright). `tools/build_towns.js`
-fetches them once from the Overpass API and simplifies them (merges dual carriageways, rounds bends, drops dead ends);
-the derived data stays under the ODbL. The home screen names OpenStreetMap when a real town is chosen; Help shows the full attribution
-under "Sources and licences".
+gets them once from the Overpass API and simplifies them: it joins dual carriageways, rounds bends and drops dead ends.
+The result stays under the ODbL. The home screen names OpenStreetMap when a real town is chosen. Help shows the full
+credit under "Sources and licences".
 
 ## Real buildings (`js/data/buildings_offenbach.js`, `js/data/buildings_hanau.js`)
 
 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet. The measured building shapes (walls, flat, gable
-and hip roofs) of the whole game area of each real town come from the LoD2 building models of the Hessische
-Verwaltung für Bodenmanagement und Geoinformation, published under the Data licence Germany – Zero – 2.0
-(https://www.govdata.de/dl-de/zero-2-0), which asks for no conditions. `tools/build_buildings.js` fetches them from
-the INSPIRE WFS of Hessen, moves them into game coordinates and drops buildings that would stand on a game road
-(edited). The test-centre buildings and yards are drawn by the game from these shapes and from the Hessen DOP20
-aerial photographs (also dl-de/zero-2.0); the outdated 2020 hall at the Hanau site is replaced by the hall seen on the
-2023 photograph. The ground under the buildings (car parks, yards, service roads, parks, woods, water, single trees,
-tree rows, fences, walls and hedges) comes from OpenStreetMap (© OpenStreetMap contributors, ODbL) and stays under the
-ODbL.
+and hip roofs) in the game area of each real town come from the LoD2 building models of the Hessische
+Verwaltung für Bodenmanagement und Geoinformation. Their licence, Data licence Germany – Zero – 2.0
+(https://www.govdata.de/dl-de/zero-2-0), asks for no conditions.
+
+- **Edited:** `tools/build_buildings.js` gets them from the INSPIRE WFS of Hessen, moves them into game coordinates and drops
+  buildings that would stand on a game road.
+- **Test centres:** the game draws their buildings and yards from these shapes and from the Hessen DOP20 aerial photographs (also
+  dl-de/zero-2.0). At the Hanau site, the hall seen on the 2023 photograph replaces the outdated hall of 2020.
+- **Ground under the buildings:** car parks, yards, service roads, parks, woods, water, single trees, tree rows, fences, walls and
+  hedges come from OpenStreetMap (© OpenStreetMap contributors, ODbL) and stay under the ODbL.
 
 ## Lawns, paved ground and street trees of the cities (`public/towns/*/v1/cover.bin`)
 
 Digitale Orthophotos DOP20 (colour infrared): HVBG Hessen, dl-de/zero-2.0, bearbeitet.
 `tools/build_ground_cover.js` reads the aerial photographs from the map service of the Hessische Verwaltung für
-Bodenmanagement und Geoinformation, compares the near-infrared and red channels to tell living plants from paving, and
-keeps one green or paved cell per 2.5 m near the streets. No aerial photograph is in the repository or in the game.
+Bodenmanagement und Geoinformation. It compares the near-infrared and red channels to tell living plants from paving, and
+keeps one green or paved cell for each 2.5 m near the streets. No aerial photograph is in the repository or in the game.
 
 Species, height and crown width of Frankfurt's street trees come from the
 [Baumkataster Stadt Frankfurt am Main](https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html),
@@ -65,16 +67,18 @@ into the tree shapes of the game.
 
 ## Street facts of the cities (`public/towns/*/v1/facts.json`)
 
-`tools/build_street_facts.js` cuts the areas of the cities out of the sources below, snaps them to the streets of the
-game and counts them per junction, street or stop (edited). Each pack repeats the source notes in its key `sources`.
-The file is a collection of separate tables. **Each table keeps the licence of its own source** and names it in its key
-`licences`. The columns `edge`, `s`, `side` and `nodes` only point to a street of the map (`graph.json`, ODbL 1.0).
-Only `stops` joins two sources: place and name come from the stop pole in OpenStreetMap where one is near, otherwise from
-the timetable; lines and departures always come from the timetable. So both licences hold for this table.
-The game uses the tables for the traffic on each street, the cyclists, and the names, lines and buses of the stops. The
-zebras and stops that the game draws stand at the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0);
-points on streets that cannot carry them are left out.
-The menu shows the notes under *Help › Sources* (*Quellen*), next to the map credits.
+`tools/build_street_facts.js` takes the area of each city from the sources below, moves the data to the streets of the
+game and counts it for each junction, street or stop (edited).
+
+- **Each table keeps the licence of its own source** and names it in the key `licences`. The file is a collection of separate
+  tables. Its key `sources` repeats the source notes.
+- The columns `edge`, `s`, `side` and `nodes` only point to a street of the map (`graph.json`, ODbL 1.0).
+- Only `stops` joins two sources, so both licences hold for it. Place and name come from the stop pole in OpenStreetMap where one
+  is near, otherwise from the timetable. Lines and departures always come from the timetable.
+- The game uses the tables for the traffic on each street, the cyclists, and the names, lines and buses of the stops.
+- The zebras and stops that the game draws stand at the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0).
+  Points on streets that cannot carry them are left out.
+- The menu shows the notes under *Help › Sources* (*Quellen*), next to the map credits.
 
 | Content | Source | Licence |
 |---|---|---|
@@ -88,20 +92,23 @@ The menu shows the notes under *Help › Sources* (*Quellen*), next to the map c
 
 `tools/build_skyline.js` takes the position, size and height of every building part of at least 70 m from the LoD2 tiles
 of the shipped cities (HVBG Hessen, dl-de/zero-2.0, bearbeitet). The Europaturm and the European Central Bank stand
-outside those tiles; their position and height are entered by hand as plain facts.
+outside those tiles. Their position and height are entered by hand as plain facts.
 
 ## Real traffic signs of Offenbach (`public/towns/offenbach/v1/graph.json`, key `msigns`)
 
-Verkehrszeichen: [Mapillary](https://www.mapillary.com), bearbeitet. The places, types and facing directions of the real
-traffic signs in the whole-city mode come from the Mapillary map features: data that Mapillary extracts from street-level
-photos. Section 11 of the [Mapillary Terms of Use](https://www.mapillary.com/terms) (effective 15 February 2024, read on
-23 December 2026) says that an application with such data must visibly show the Mapillary logo and link to the Mapillary
-homepage; Help shows both under "Sources and licences". Section 3 names CC BY-SA for content of other users, such as the
-photos. The terms name no Creative Commons licence for the extracted data, so none is claimed here; this question is open.
-`tools/mapillary_signs.js` fetches them once from the Mapillary API v4 into a local cache outside the repository, and
-`tools/city_signs.js` (run by `tools/build_city.js`) keeps the signs that matter for driving, snaps each one to the
-nearest street and its direction of travel, and drops duplicates (edited). The signs are drawn with the sign images listed
-in [SIGNS.md](SIGNS.md). The credit text inside the published `graph.json` still has the older wording until the next build.
+Verkehrszeichen: [Mapillary](https://www.mapillary.com), bearbeitet. The places, types and directions of the real
+traffic signs in the whole city come from the Mapillary map features: data that Mapillary takes from street photos.
+
+- **What the terms ask for:** section 11 of the [Mapillary Terms of Use](https://www.mapillary.com/terms) (effective 15 February
+  2024, read on 23 December 2026) says that an application with such data must visibly show the Mapillary logo and link to
+  the Mapillary homepage. Help shows both under "Sources and licences".
+- **Open question:** section 3 names CC BY-SA for content of other users, such as the photos. The terms name no Creative Commons
+  licence for the extracted data, so none is claimed here.
+- **Edited:** `tools/mapillary_signs.js` gets the signs once from the Mapillary API v4 into a local cache outside the repository.
+  `tools/city_signs.js` (run by `tools/build_city.js`) keeps the signs that matter for driving, moves each one to the nearest
+  street and its direction of travel, and drops duplicates.
+- The signs are drawn with the pictures listed in [SIGNS.md](SIGNS.md).
+- The credit text inside the published `graph.json` still has the older wording until the next build.
 
 `public/brand/mapillary-logo.png` is the official Mapillary logo for dark backgrounds, unmodified, from the
 [Mapillary press kit](https://www.mapillary.com/press-kit) (`logos.zip`, v0.0.4). It is a trademark of Mapillary and appears
@@ -110,19 +117,20 @@ typeface or proportions.
 
 ## Town sounds
 
-When the recordings below cannot load, the simulator synthesizes the church bells, tram, bus and birds locally with Web
-Audio. Those waveforms in `js/audio/city-clips.js` are original project code and share its licensing status. There are
+When the recordings below cannot load, the game makes the church bells, tram, bus and birds itself with Web
+Audio. These sounds in `js/audio/city-clips.js` are original project code and have the same licence as the project. There are
 no voices outside shops or at the school.
 
 ## Audio generated with ElevenLabs (`public/audio/ui.bin`)
 
-The menu music bed and the menu sounds were generated with ElevenLabs on a paid (Creator) plan in December 2026,
-then trimmed, looped, faded, peak-normalised to -1.5 dBFS, encoded as AAC-LC 44.1 kHz (afconvert), and packed into a
-single non-standalone game asset bundle (`public/audio/ui.bin`, built by `tools/pack_ui_audio.js`) incorporated into
-Glowlane. The game sets each clip's playback gain in `js/audio/uisfx.js` so it sits at the K-weighted level of the
-procedural sound it replaces (measured by rendering both in Chrome). Every kind keeps its procedural sound as
-fallback. Under Glowlane's [LICENSE](../LICENSE), this bundled game audio may not be extracted, copied, or
-redistributed outside Glowlane.
+The menu music and the menu sounds were generated with ElevenLabs on a paid (Creator) plan in December 2026.
+
+- **Edited:** trimmed, looped, faded, peak-normalised to -1.5 dBFS and encoded as AAC-LC 44.1 kHz (afconvert).
+  `tools/pack_ui_audio.js` packs them into a single non-standalone game asset bundle (`public/audio/ui.bin`), which is part of Glowlane.
+- **Loudness:** `js/audio/uisfx.js` sets each clip to the K-weighted level of the synthetic sound that it replaces (measured by
+  rendering both in Chrome). Every kind keeps its synthetic sound as a replacement.
+- **Not for other uses:** under Glowlane's [LICENSE](../LICENSE), this bundled game audio may not be extracted, copied, or
+  redistributed outside Glowlane.
 
 Licence facts as checked on 6 December 2026 (terms "Last updated: 09 October 2026"):
 
@@ -155,10 +163,10 @@ Licence facts as checked on 6 December 2026 (terms "Last updated: 09 October 202
 ## Driving and town sounds generated with ElevenLabs (`public/audio/drive.bin`)
 
 Generated in December 2026 with the ElevenLabs model `eleven_text_to_sound_v3` (mp3_44100_128), under the same terms as
-the menu sounds above. `tools/build_drive_audio.js` cuts each recording, joins loops with an equal-power crossfade
-(0.8 s, horn 0.15 s), adds 0.25 s of wrap-around padding on both ends of a loop, brings loops to -20 dBFS RMS and single
+the menu sounds above. `tools/build_drive_audio.js` cuts each recording and joins loops with an equal-power crossfade
+(0.8 s, horn 0.15 s). It adds 0.25 s of wrap-around padding on both ends of a loop. It brings loops to -20 dBFS RMS and single
 sounds to a peak of -1.5 dBFS, encodes mono AAC-LC at 56 kbps (afconvert) and packs them. The playback levels are in
-`js/audio/sound.js` and `js/audio/city.js`. Every kind except rain and town ambience has a synthetic fallback. Under
+`js/audio/sound.js` and `js/audio/city.js`. Every kind except rain and town ambience has a synthetic replacement. Under
 Glowlane's [LICENSE](../LICENSE), this bundled game audio may not be extracted, copied, or redistributed outside Glowlane.
 
 | Clip | Length used | Influence | Prompt |
@@ -176,9 +184,8 @@ Glowlane's [LICENSE](../LICENSE), this bundled game audio may not be extracted, 
 
 ## Examiner voice (`public/audio/*.m4a`)
 
-One male examiner voice per language, rendered with Piper TTS (MIT, https://github.com/rhasspy/piper). Every sentence
-is recorded; there is no system-voice fallback, so a sentence without a recording is shown but not spoken (a unit test
-checks that none is missing).
+One male voice for each language, made with Piper TTS (MIT, https://github.com/rhasspy/piper). Every sentence
+is recorded. A sentence without a recording is shown but not spoken; a unit test checks that none is missing.
 
 - German: `de_DE-thorsten-high` (Thorsten-Voice dataset, CC0).
 - English: `en_GB-alan-medium` (Alan Pope's voice from the Mycroft mimic3 voices, fine-tuned from `en_US-lessac`;
@@ -186,7 +193,6 @@ checks that none is missing).
 
 New sentences: add them to `tools/phrases.js` if they are built in code, then run
 `python tools/make_voices.py <folder with the two .onnx voices>`.
-
 
 ## Traffic signs (`js/data/signs.js`)
 
@@ -196,10 +202,11 @@ domain in Germany (§ 5 Abs. 1 UrhG). Every file and its source page: [SIGNS.md]
 ## Textures and sky images
 
 All files below are CC0 1.0 (public domain), from Poly Haven (https://polyhaven.com/license).
-Textures were downloaded at 1K and levelled, desaturated, resized and re-compressed for the simulator
-(assets/textures/*.jpg). HDRIs were downloaded at 1K (.hdr), box-filtered to 512 x 256, the sun clamped,
-and stored as raw RGBE (assets/hdri/*.rgbe). `js/data/models_tex.js` holds the same data
-embedded in the page.
+Changed for the game:
+
+- **Textures** (`assets/textures/*.jpg`): downloaded at 1K, then levelled, desaturated, resized and compressed again.
+- **Sky images** (`assets/hdri/*.rgbe`): downloaded at 1K (.hdr), box-filtered to 512 x 256, the sun clamped, stored as raw RGBE.
+- `js/data/models_tex.js` holds the same data inside the page.
 
 | Asset | Author | Source | Licence | Used for |
 |---|---|---|---|---|
@@ -216,7 +223,7 @@ embedded in the page.
 | Dresden Square (HDRI) | Greg Zaal | https://polyhaven.com/a/dresden_square | CC0 | reflections, shop glazing and overcast weather |
 | Stuttgart Suburbs (HDRI) | Andreas Mischok | https://polyhaven.com/a/stuttgart_suburbs | CC0 | reflections, evening |
 
-Additional Poly Haven sources used in the compressed WebP textures are all CC0.
+More Poly Haven sources, used in the compressed WebP textures. All are CC0.
 
 - [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, cropped to the upper hemisphere for the moving sky.
 - [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel for terrain.
@@ -235,12 +242,12 @@ Additional Poly Haven sources used in the compressed WebP textures are all CC0.
 
 ## Marktplatz storefront study
 
-Street-level visual references by [robffm](https://www.mapillary.com/app/user/robffm), Mapillary,
+Street photos used as a visual reference: by [robffm](https://www.mapillary.com/app/user/robffm), Mapillary,
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 [Street approach](https://www.mapillary.com/app/?pKey=1611986459543254),
 [bus stops](https://www.mapillary.com/app/?pKey=366040722901606),
 [intersection](https://www.mapillary.com/app/?pKey=1205416723674875).
-The February and March 2024 photos informed estimates of facade colours, window layouts and storefronts.
-The simulation draws its own geometry and lettering. No street photo pixels are embedded.
+The photos from February and March 2024 helped to estimate facade colours, window layouts and shop fronts.
+The game draws its own shapes and lettering. No part of a street photo is in the game.
 The Marktplatz frontage observations in `js/data/offenbach-frontages.js` are shared under CC BY-SA 4.0.
 Shop names and locations also use OpenStreetMap contributors' data under ODbL 1.0.
