@@ -9,6 +9,7 @@ import { streetInit } from '../../js/sim/street-events.js';
 import { SURPRISE, surpriseInit } from '../../js/sim/surprises.js';
 import { useTown } from './district.js';
 import { sameCity } from './fingerprint.js';
+import { watchStops } from './longest-stop.js';
 import { watchRoad } from './road-watch.js';
 
 const LONGEST = 45 * 60;
@@ -41,9 +42,11 @@ export function driveMockTest(city, seed, kind = 'exam') {
   START[kind]();
   const planned = RUN.plan.map(({ id }) => id);
   const { step, seen } = watchRoad();
+  const stops = watchStops();
   while (EX.phase === 'drive' && !EX.crash && AP.on && EX.t < LONGEST) {
     driveStep(DT, {}, null);
     step();
+    stops.step();
   }
   AP.on = false;
   return {
@@ -54,6 +57,7 @@ export function driveMockTest(city, seed, kind = 'exam') {
     ended: EX.phase === 'done',
     crash: EX.crash?.en ?? null,
     minutes: EX.t / 60,
+    longestStop: stops.longest,
     ...seen,
   };
 }
