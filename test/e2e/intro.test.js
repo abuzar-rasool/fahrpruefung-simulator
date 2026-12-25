@@ -53,7 +53,7 @@ const learner = (seconds) => {
       hudUpdate();
     }
     delete performance.now;
-    return I.done ? 'done' : I.task;
+    return { task, next: I.done ? 'done' : I.task };
   };
 };
 
@@ -81,7 +81,8 @@ test(
           faults: EX.faults.length,
         })),
       );
-      const next = await page.evaluate(() => driveUntilNextTask());
+      const { task, next } = await page.evaluate(() => driveUntilNextTask());
+      tasks.push(task);
       if (next === 'done') break;
       tasks.push(next);
       assert.notEqual(next, seen.at(-1).task, 'the prompts do not lead on: ' + (await onScreen(page)));
