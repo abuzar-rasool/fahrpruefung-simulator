@@ -106,6 +106,10 @@ async function visit(chrome, url, address, shot) {
   const menu = (await page.evaluate(() => globalThis.menuAt)) / 1000;
   await page.click('#consentNo', { timeout: 3000 }).catch(() => {});
   if (address.includes('go=')) await page.waitForFunction(() => globalThis.SIM.state === 'drive');
+  await page.evaluate(() => {
+    const { P, SIM } = globalThis;
+    if (SIM.env.dark || SIM.env.rain) P.lights = true;
+  });
   await page.waitForFunction(() => !globalThis.streamIdle || globalThis.streamIdle());
   await page.waitForTimeout(SETTLE);
   const result = { menu, errors, download: await packedSize(page), picture: await page.evaluate(pictureTime) };
