@@ -129,7 +129,8 @@ export async function prepareStart(mode, spot, boot = false) {
       if (drive.pending) await breathe();
       if (turn !== transfer) return null;
     }
-    const start = spot && !spot.edgeId && spot.at == null ? roamSpot(MAP, where.x, where.z, { heading: spot.h }) : spot;
+    const search = spot && !spot.edgeId && spot.at == null;
+    const start = search ? roamSpot(MAP, where.x, where.z, { heading: spot.h, keepStreet: true }) : spot;
     if (start?.edgeId && !exam) {
       const e = MAP.edges[start.edgeId];
       if (!e) throw new Error('Start street unavailable');
