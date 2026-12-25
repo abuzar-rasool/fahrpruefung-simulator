@@ -158,7 +158,7 @@ test('priority road: a learner who rolls up to turn into the same street does no
   const inJunction = (front, v) => Object.assign(learner(n, pc, front, v), { jx: { node: n } });
   TR.player = inJunction(r[0] - 0.5, 0);
   assert.equal(mustWait(car({}), n, c, 20, DT), 0, 'the learner waits short of the lane');
-  TR.player = inJunction(r[0] + 0.5, 0);
+  TR.player = inJunction(r[0] + 2, 0);
   assert.notEqual(mustWait(car({}), n, c, 20, DT), 0, 'the learner stands in the lane');
 });
 

@@ -831,11 +831,12 @@ function staysBeside(body, poly) {
   }
   return true;
 }
+const turnsLeftAtLight = ({ conn: c }) => c.turn === 'left' && c.node.type === 'light';
 function learnerStopsShortOfPath(P, c, r) {
   const room = r[0] - P.s - P.len / 2;
   const gives = yieldsTo(P.conn, c);
   if (!gives && P.v < ROLL.creeps) return P.v * 2 < room;
-  if (!gives && (P.conn.turn !== 'left' || P.conn.node.type !== 'light')) return false;
+  if (!gives && !turnsLeftAtLight(P)) return false;
   const metres = metresToStop(P);
   if (metres < room) return true;
   return gives && metres < room + P.len / 2 && staysBeside(learnerAfter(P, metres), c.poly);
@@ -849,7 +850,9 @@ export function waitsBeforeNarrow(P, e) {
 }
 function waitsToTurn(W, c) {
   const r = c.node.cr[c.id + '|' + W.conn.id];
-  return !!r && yieldsTo(W.conn, c) && (W.isPlayer ? learnerStopsShortOfPath(W, c, r) : !!W.inside);
+  if (!r || !yieldsTo(W.conn, c)) return false;
+  if (!W.isPlayer) return !!W.inside;
+  return (W.v < ROLL.creeps || turnsLeftAtLight(W)) && learnerStopsShortOfPath(W, c, r);
 }
 
 const ROOM_SLOW = 2.5;
