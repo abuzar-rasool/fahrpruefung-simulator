@@ -189,6 +189,7 @@ test('a change of one tool starts only the steps that use it', () => {
   assert.deepEqual(users('tools/build_ground_cover.js'), ['ground']);
   assert.deepEqual(users('tools/city_bays.js'), ['bays']);
   assert.deepEqual(users('tools/city_check.js'), []);
+  assert.deepEqual(users('tools/city_result.js'), []);
   assert.deepEqual(users('js/sim/examiner.js'), []);
   assert.deepEqual(users('js/core/kerbs.js').includes('kerbs'), true);
   const [check] = stepsNamed(['check'], cityRecord('bamberg'));
@@ -242,19 +243,22 @@ test('the short result says if the city is ready, what was made and what changed
     { name: 'map', why: null },
     { name: 'ground', why: 'its tool changed', seconds: 99 },
   ];
-  const good = resultText({ name: 'Bamberg' }, { problems: [], notes: ['few trees'] }, reports, ['2026-12-25'], []);
-  assert.deepEqual(good, [
-    'Bamberg: ready',
+  const found = { id: 'bamberg', ready: true, faults: [], has: { trees: 5 }, build: 'anywhere', notes: ['few trees'] };
+  assert.deepEqual(resultText(found, reports, ['2026-12-25'], []), [
+    'bamberg: ready',
+    'On the map: trees 5',
+    'Build: anywhere',
     '  note     few trees',
     'Made now: ground (its tool changed, 99 s)',
     'Not changed: map',
     'Raw data loaded: 2026-12-25',
     'No raw data changed since the build before.',
   ]);
-  const bad = resultText({ name: 'Bamberg' }, { problems: ['a trap'], notes: [] }, reports, [], ['a.pbf']);
+  const faults = [{ what: 'a trap', todo: 'open it', places: [] }];
+  const bad = resultText({ ...found, ready: false, faults }, reports, [], ['a.pbf']);
   assert.deepEqual(
-    [bad[0], bad[1], bad.at(-1)],
-    ['Bamberg: 1 problems', '  PROBLEM  a trap', 'Raw data that changed: a.pbf'],
+    [...bad.slice(0, 3), bad.at(-1)],
+    ['bamberg: not ready, 1 fault', '1. a trap', '   What to do: open it', 'Raw data that changed: a.pbf'],
   );
 });
 
