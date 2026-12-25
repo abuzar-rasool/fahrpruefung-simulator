@@ -137,9 +137,16 @@ const intoFarTurn = (c, next) =>
 const laneLeadsOn = (lane, c) =>
   c.node.type === 'pass' || permits(c.in, c.inIdx, Math.min(lane, laneCount(c.in, c.inIdx) - 1), c);
 
+function arrowsStillFit(before, c) {
+  const { in: e, inIdx, node } = before;
+  const spec = e.turns?.[inIdx];
+  return node.type === 'pass' && spec?.length === laneCount(e, inIdx) && arrowsAllow(spec, 0, c) === true;
+}
+
 function hurriedInto(c, task, earlier) {
   let runUp = c.in.core.len;
   for (let before = earlier(); before && runUp < RUN_UP; before = earlier()) {
+    if (runUp < task.line && arrowsStillFit(before, c)) return true;
     if (bends(before) || !laneLeadsOn(task.changes, before)) return hurried(task, c.in.limit, runUp);
     runUp += before.poly.len + before.in.core.len;
   }

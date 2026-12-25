@@ -178,6 +178,22 @@ test('a signal that comes less than a second before the lane change is late, onl
   assert.deepEqual(card(3, 1.5), missing, 'off again long before the lane change');
 });
 
+test('a signal that jumps to the wrong side for a moment still counts from its start', () => {
+  let changedAt = 0;
+  intoTheLeftLane((s) => {
+    if (!changedAt && P.ln > 0) changedAt = s;
+  });
+  const lateWhenRightFor = (seconds) => {
+    const back = changedAt - 6 * 0.5;
+    intoTheLeftLane((s) => {
+      P.ind = s < changedAt - 6 * 4 ? 0 : s > back - 6 * seconds && s <= back ? 1 : -1;
+    });
+    return EX.faults.some((f) => f.code === 'lcInd');
+  };
+  assert.equal(lateWhenRightFor(0.3), false);
+  assert.equal(lateWhenRightFor(1.5), true, 'the wrong side for a longer time');
+});
+
 test('a bend in a street with two lanes is no junction: the car keeps its lane and needs no lane change', () => {
   wholeCity();
   const bends = MAP.nodeList.filter((n) => n.type === 'pass' && n.arms.some((a) => a.e.lanes));

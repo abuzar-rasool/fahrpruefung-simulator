@@ -609,22 +609,26 @@ test('a car that waited in the junction to turn left clears it until the yellow 
 });
 
 const BEFORE_LINE = 6;
-const reaches = (c, room) => {
+const reaches = (c, learner) => {
   for (let s = 0; s <= c.poly.len; s += 0.5) {
     const { x, z } = c.poly.at(s);
-    if (boxGap(P, x, z, room) < 1.3) return true;
+    if (boxGap(learner, x, z) < 1.3) return true;
   }
   return false;
+};
+const learnerBeforeLine = (e, inIdx, room) => {
+  const along = e.lane[inIdx].len - room - P.len / 2;
+  return learnerAt(e, inIdx === 0 ? along + e.trimA : e.len - e.trimB - along, inIdx);
 };
 function* waysPastTheLearner() {
   for (const n of MAP.nodeList) {
     if (!['prio', 'rvl'].includes(n.type)) continue;
     for (const { e, canIn, inIdx } of n.arms) {
       if (!canIn || e.noAI || e.lane[inIdx].len < 2 * BEFORE_LINE) continue;
-      const along = e.lane[inIdx].len - BEFORE_LINE - P.len / 2;
-      learnerAt(e, inIdx === 0 ? along + e.trimA : e.len - e.trimB - along, inIdx);
+      const atLine = { ...learnerBeforeLine(e, inIdx, 0) };
+      learnerBeforeLine(e, inIdx, BEFORE_LINE);
       const ways = n.conns.filter((c) => !c.bike && c.in !== e && !c.in.noAI && !n.stop.includes(c.in.id));
-      for (const c of ways) if (P.apNode === n && P.apConn && reaches(c, P.apDist) && !reaches(c, 0)) yield c;
+      for (const c of ways) if (P.apNode === n && P.apConn && reaches(c, atLine) && !reaches(c, P)) yield c;
     }
   }
 }

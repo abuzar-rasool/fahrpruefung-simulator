@@ -1,5 +1,5 @@
 export const AREAS = [
-  { id: 'rhein-main', connected: false },
+  { id: 'rhein-main', connected: true },
   { id: 'muenchen', connected: false },
   { id: 'paderborn', connected: false },
   { id: 'bamberg', connected: false },

@@ -1,6 +1,6 @@
 import { pointAt } from '../core/geo.js';
 import { MAP, START, realTown } from '../core/map.js';
-import { mapOf } from '../core/place-maps.js';
+import { isOnMap } from '../core/place-maps.js';
 import { SIM } from '../core/state.js';
 import { hyp } from '../core/util.js';
 import { worldKey } from '../core/world-format.js';
@@ -17,7 +17,7 @@ const KNOWN = { edges: null, starts: [] };
 
 export const packHere = () => (MAP.city && realTown()?.geo ? MAP.town : null);
 
-const isHere = (place) => packHere() === mapOf(place);
+const isHere = (place) => isOnMap(place, packHere());
 
 export function spotNear(x, z, h = null) {
   const loaded = !MAP.world || MAP.world.cells.has(worldKey(x, z));

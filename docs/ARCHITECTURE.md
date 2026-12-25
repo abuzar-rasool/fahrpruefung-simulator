@@ -174,6 +174,9 @@ There is one car (`js/sim/player.js`). Only the way from the input to the angle 
 - **Keys need help to drive straight.** A real driver corrects all the time; a key cannot. So a released wheel comes to rest parallel to the lane
   (`laneHeadingForKeySteering`), with at most 0.6 m/s². It uses only the heading, never the position in the lane. It is off below 14 km/h, at more
   than 0.1 rad from the lane, in junctions, bays and basic tasks, on slip roads, beside the road and for all other devices.
+- **The wheel stays while the driver looks aside,** only with keys and only in a turn (`js/sim/steady-wheel.js`). While the road is out of view, and
+  0.35 s after it, a released wheel does not run back. A held or new key steers as always. It ends after 1.5 s. It is off below 4 km/h, in reverse,
+  in basic tasks, and where the lane help steers.
 - **Gas and brake keys** build up over time. Shift gives full power or full braking. In an emergency stop the brake key alone brakes fully.
 - **Tyre paths** show where both front tyres go with the present steering and grip. A key (at first `G`) switches them for each mode.
 
@@ -237,6 +240,16 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
 - The planner avoids hurried lane changes (`UNHURRIED`, `RUSHED_S`, `countRushed`).
 - A call that came too late is never judged (`IND_TIME`, `unfairOut`).
 
+### Shoulder check
+
+- **While driving forwards** faster than 7 km/h, the view turns 105° and comes back by itself after `SHORT_LOOK.seconds` (`js/input/headtrack.js`), also
+  when the head or the key stays. 105° shows the whole blind spot; further round, the head-rest hides a part of it.
+- **For a new look** the key must be pressed again, or the head must come back to less than 10°. Until the head is in the middle, or turns out again,
+  the view stays ahead (`HT.dAhead`).
+- **Standing and in reverse** the view stays as long as the head or the key.
+- The examiner watches the head, not the view: a look lasts as long as the head or the key stays (`HT.dStays`, `P.lookHeld`), at most 8 s. So the
+  same looks count as with a view that stays. The demo driver has its own looks (`P.apLook`).
+
 ### Looks at junctions
 
 `js/sim/junction-look.js` knows where a driver must look before driving on. `lookSides(conn)` returns the sides from which somebody comes who
@@ -272,10 +285,17 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **Numbers for city traffic** are in `js/sim/local-traffic.js`: `carsPerKm` (counted cars, else the class of street), `roadPull`, `throughput`, `RIDERS`
   (cyclists) and `serveStops`. A city has one bus at a time; it moves to the next stop ahead.
 - **Room beyond a junction.** Every car waits before a junction until there is room for it (`exitFull` in `js/sim/traffic.js`).
+- **A car with priority drives on** while the learner can still stop before its way, at every junction and before parked cars. `metresToStop`
+  (`js/sim/traffic.js`) works out where the learner will stand: with the braking of this moment, or below 9 km/h with calm braking. The car
+  drives on when the learner stands at least 1.2 m from the middle of its way there (`ROLL.beside`), which is 0.3 m beside a car. Else it
+  brakes. Roundabouts have their own rule. `node tools/priority_meetings.js [town]` counts how often the others brake, and whether they still
+  brake when the learner takes their way.
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
-- **A car that turns into the street which the learner leaves** follows both ways with the outline of both cars (`metresToLearner` in
-  `js/sim/traffic.js`). Where both fit, it drives on. If not, it waits where the learner can pass, or before the junction (`learnerComesOut`).
+- **A car in a junction that meets the learner** follows both ways with the outline of both cars (`metresToLearner` in `js/sim/traffic.js`).
+  Where both fit, it drives on. If not, it waits where the learner can pass. A car that turns into the street of the learner waits before the
+  junction (`learnerComesOut`). `learnerStopsIn` says whether the learner stops first. A car that goes straight on and can no longer stop in
+  time brakes only when the learner is close in front of it (`learnerInFront`): otherwise it would stand in the way of the learner.
 - **Cyclists on the road.** A car overtakes them only when the whole way is clear (`js/sim/overtaking.js`). `rehearse` works out how long the pass
   takes and how far it goes. `mayPass` then checks the room, the lines, the view and everybody who comes. The demo drive uses the same rules.
 - **Cyclists on a dashed cycle lane** (advisory lane, `js/sim/cyclist-room.js`) need the same distance as on the road. Cars move aside in their own
@@ -536,6 +556,7 @@ A scene in `test/helpers/examiner-scenes.js` names the expected fault, the start
 - `scene-driver.js` drives with the pedals and the wheel. `CAREFUL` lists the habits that a scene can change.
 - `scene-tasks.js` parks, reverses and turns round.
 - `scene-traffic.js` places the other road users.
+- `meetings.js` lets the learner meet a car with priority at many arrival times and compares it with a drive without the learner.
 - `also` names faults that come with the mistake.
 
 `js/dev/debug.js` makes the modules available in the browser console with `?debug`. The generated towns and the small towns are hidden and have no

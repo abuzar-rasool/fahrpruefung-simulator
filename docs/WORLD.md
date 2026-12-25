@@ -57,16 +57,26 @@ A test pins its streets, junctions, tasks and motorway chains, including missed 
 Give each joined map a record in `WORLDS` (`js/data/cities.js`): name and number plates. Its id is also the id of an area in
 `js/data/places.js`, and its start ids are the ids of the places there.
 
-**The start screen opens it when its area says `connected: true`.** All are `false`, because no joined map is published. To try them, run `npm run build`,
-then `node tools/world_server.js [--port N] [--dist DIR] WORLD PACK [WORLD PACK …]`, and open the address it prints (`drive.html?worlds`). Then the city list also shows cities that have only a joined map, such as Munich. The mock test lists only
-cities with a test centre. A drive in another city of the same map needs no new page (`startAt` in `js/sim/world-drive.js`).
+**The start screen opens it when its area says `connected: true`.** Today this is `rhein-main` (Frankfurt and Offenbach). Its files are
+the cells in `public/worlds/rhein-main/` and the house tiles in `public/towns/rhein-main/v1/`.
+
+`?world=ID` opens one map that is not published. `?worlds` opens all of them, and the city list also shows cities that have only a joined map,
+such as Munich. To try this, run `npm run build`, then `node tools/world_server.js [--port N] [--dist DIR] WORLD PACK [WORLD PACK …]`, and
+open the address it prints. The mock test lists only cities with a test centre.
+
+**Practice opens the small maps** (`practicePlaces` in `js/ui/area-map.js`), because a joined map offers only what is loaded near the start.
+A city with several small maps asks which one. An exercise chosen in the pause of a drive uses the open map.
+
+An old link such as `?town=offenbach&city=1&seed=7` still opens the small map of that place, until the player chooses a place.
+A drive in another city of the same map needs no new page (`startAt` in `js/sim/world-drive.js`).
 
 In a drive, the name and the plates are those of the city at the start.
 
 ## Move the window
 
 Call `streamDrive(manifest, readCell, changed, from)`, then `jump(position, test, driveSeed)`. Omit the test for free roam.
-Call `work(more)` with a time budget each frame. Check `ready(player)` before each simulation step.
+Call `work(more)` with a time budget (`workTime`): a tenth of the last picture while you drive, 40 ms while nobody can drive.
+The game draws no picture until a prepared start is ready, so a slow graphics card cannot delay it. Check `ready(player)` before each simulation step.
 A jump keeps the previous map live until the new one is ready.
 
 Every 96 metres the simulator publishes the prepared view and requests the next one.

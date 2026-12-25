@@ -39,6 +39,23 @@ function drivesFree(spot, seed = 1) {
   startSimDrive('free', true, spot);
 }
 
+test('a drive that is asked for on a street begins on another part of it, not on the street beside it', () => {
+  useTown('offenbach');
+  const startsNear = (e) => (o) =>
+    o.street === e.street && startDirections(MAP, o).length && o.poly.project(middleOf(e).x, middleOf(e).z).dist < 200;
+  const crossedAt = ({ x, z }, e) =>
+    MAP.edgeList.some((o) => o.street !== e.street && o.poly.project(x, z).dist < Math.max(8, o.hw));
+  const asked = MAP.edgeList.filter((e) => e.street && !startDirections(MAP, e).length && !crossedAt(middleOf(e), e));
+  const beside = asked.filter((e) => MAP.edgeList.some(startsNear(e)) && spotOn(e).de.split(', ')[0] !== e.street);
+  assert.ok(beside.length > 5, `${beside.length} streets`);
+  for (const e of beside) {
+    const { edgeId } = spotOn(e, { keepStreet: true });
+    assert.equal(MAP.edges[edgeId].street, e.street, e.id);
+  }
+  const alone = asked.find((e) => !MAP.edgeList.some((o) => o.street === e.street && startDirections(MAP, o).length));
+  assert.deepEqual(spotOn(alone, { keepStreet: true }), spotOn(alone), 'nobody can start on it: next to it');
+});
+
 for (const where of ['offenbach', ...DISTRICTS, 7])
   test(`a click anywhere in ${where} starts the car in the right-hand lane of a street that leads on`, () => {
     if (typeof where === 'number') useBoxTown(where);

@@ -303,7 +303,9 @@ window.BOT = {
     return room;
   },
   stillTurning(c, x, z) {
-    return this.plan?.c === c && this.plan.line.project(x, z).s < this.plan.line.len - 5;
+    if (this.plan?.c !== c) return false;
+    const { s, dist } = this.plan.line.project(x, z);
+    return dist < 4 && s < this.plan.line.len - 5;
   },
   turnWheel(c, x, z) {
     const was = this.plan;

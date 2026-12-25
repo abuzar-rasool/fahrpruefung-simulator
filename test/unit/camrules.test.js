@@ -115,6 +115,8 @@ test('a face turned sideways for a shoulder check does not pause the drive withi
   assert.equal(faceSeen(ht, 1000 + FACE_LOST_MS + 500), 'turned');
   assert.equal(faceSeen(ht, 1000 + FACE_TURNED_MS - 1), 'turned');
   assert.equal(faceSeen(ht, 1000 + FACE_TURNED_MS + 1), 'lost');
+  const lookIsOver = { on: true, face: false, seen: 1000, dAhead: true };
+  assert.equal(faceSeen(lookIsOver, 1000 + FACE_LOST_MS + 500), 'turned', 'the view is ahead again, the head not yet');
 });
 
 test('the face guard watches only a running drive with the camera on, never the demo or a finished test', () => {

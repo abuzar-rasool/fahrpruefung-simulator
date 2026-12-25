@@ -242,6 +242,21 @@ test('time for a lane change starts only after a junction that must be crossed i
   turns[dir] = arrows;
 });
 
+test('a test avoids a right lane that leads off only on its last metres, after arrows that go straight on', () => {
+  useTown('frankfurt-kalbach');
+  const route = [
+    { node: 'Q248', out: 'q323' },
+    { node: 'Q229', out: 'q361' },
+  ];
+  assert.equal(countRushed(MAP, MAP.edges.q331, route), 1);
+  const { turns } = MAP.edges.q331;
+  const dir = wayTo('q331', 'Q248', 'q323').inIdx;
+  const arrows = turns[dir];
+  turns[dir] = ['R', 'S', 'S', 'L'];
+  assert.equal(countRushed(MAP, MAP.edges.q331, route), 0);
+  turns[dir] = arrows;
+});
+
 test('nobody is asked for a lane that begins and ends inside the same crossing', () => {
   useTown('frankfurt');
   assert.ok(MAP.edges.q391.core.len < 9 && MAP.edges.q208.core.len < 9);

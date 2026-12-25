@@ -68,8 +68,8 @@ function placeOn(own, way) {
 function moveLearner(own, way, v, left) {
   const [q, rear, front] = [way, way - AXLE, way + AXLE].map((metres) => placeOn(own, metres));
   const h = Math.atan2(front.z - rear.z, front.x - rear.x);
-  const yawRate = wrapPi(h - P.h) / DT;
-  Object.assign(P, { x: q.x + Math.sin(h) * left, z: q.z - Math.cos(h) * left, h, v, sv: v, yawRate });
+  const [yawRate, acc] = [wrapPi(h - P.h) / DT, (v - P.v) / DT];
+  Object.assign(P, { x: q.x + Math.sin(h) * left, z: q.z - Math.cos(h) * left, h, v, sv: v, acc, yawRate });
   updatePlayerNav(P);
 }
 
@@ -79,7 +79,7 @@ function meet({ car, own }, { left = 0, later = 0, stops = false }) {
   P.ind = signalSide(own);
   const w = carComing(car, start + later);
   Object.assign(TR, { density: 0, veh: [w] });
-  const seen = { emergency: 0, firm: 0, stood: 0, touched: null, through: false };
+  const seen = { waited: 0, emergency: 0, firm: 0, stood: 0, touched: null, through: false };
   let way = -start;
   let v = PACE.street;
   const wanted = () => {
@@ -94,6 +94,7 @@ function meet({ car, own }, { left = 0, later = 0, stops = false }) {
     navInfo(w);
     stepVeh(w, DT);
     if (contactTime(P, w) < Infinity) seen.touched ??= w.v;
+    if (w.next && w.v < 0.5) seen.waited += DT;
     if (w.conn && w.v > 0.3) {
       if (w.acc < -EMERGENCY.brake) seen.emergency += DT;
       if (w.acc < -FIRM.brake) seen.firm += DT;
@@ -132,6 +133,7 @@ const found = {
   emergency: [],
   blocked: [],
   waited: 0,
+  hesitated: [],
   crossed: 0,
   hit: [],
   inTheWay: 0,
@@ -154,6 +156,12 @@ function passInTheMouth(id, places) {
         if (emergency > EMERGENCY.seconds) found.emergency.push(name);
         if (!through) found.blocked.push(name);
       }
+}
+
+function stopAtTheLine(id, places) {
+  for (const place of places)
+    for (const later of LATER)
+      if (meet(place, { later, stops: true }).waited > 0.5) found.hesitated.push(at(id, place, `${later} m later`));
 }
 
 function crossTheWay(id, places) {
@@ -186,7 +194,9 @@ test.before(() => {
     const all = meetings();
     const crosses = ({ car, own }) => yieldsTo(own, car);
     const beside = all.filter(({ car, own }) => !car.node.cr[car.id + '|' + own.id] && besideEachOther(car, own));
-    passInTheMouth(id, [...evenly(beside, PLACES), ...narrowest(beside)]);
+    const narrow = narrowest(beside.filter(({ car }) => car.node.type !== 'stop'));
+    passInTheMouth(id, [...evenly(beside, PLACES), ...narrow]);
+    stopAtTheLine(id, narrow);
     crossTheWay(id, evenly(all.filter(crosses), PLACES / 2));
     followSomebody(id);
   }
@@ -205,6 +215,10 @@ test('no car that turns in touches a learner who leaves the street in the own la
 test('where two cars do not fit beside each other, the one that turns in waits and then drives on', () => {
   assert.ok(found.waited > 5, `only ${found.waited} cars waited`);
   assert.deepEqual(found.blocked, []);
+});
+
+test('a car does not wait for a learner who brakes for the line', () => {
+  assert.deepEqual(found.hesitated, []);
 });
 
 test('a car stops for a learner who pulls out in front of it, and seldom stands in the way of the learner', () => {

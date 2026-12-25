@@ -7,7 +7,7 @@
 <p><a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play now, free in your browser" src="https://img.shields.io/badge/Play_now-free_in_your_browser-2f855a?style=for-the-badge"></a></p>
 
 <p>
-  <img alt="Version 2.5.0" src="https://img.shields.io/badge/version-v2.5.0-2b6cb0">
+  <img alt="Version 2.6.0" src="https://img.shields.io/badge/version-v2.6.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -61,6 +61,8 @@ You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV
 | Camera: set the middle again | Look straight ahead and press `K` |
 
 With the camera on, turn your head instead of pressing `M`, `Z` or `X`.
+
+While you drive, a short look over your shoulder is enough: the view comes back by itself.
 
 </details>
 

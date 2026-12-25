@@ -86,6 +86,7 @@ import {
   spawnSiren,
   turnsAcross,
   unseen,
+  waitsBeforeNarrow,
   zebraHidden,
 } from './traffic.js';
 import { brakesHardFor, hadToBrake, noteForced, whoAndWhere } from './right-of-way.js';
@@ -635,9 +636,10 @@ function findPath(e0, idx0, goal, streets) {
     };
     if (n.type === 'portal' && MAP.info.city) continue;
     if (n.type === 'portal' || n.type === 'deadend') push(s.e, 1 - s.idx, { node: n.id, out: s.e.id, uturn: true });
-    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp))
-      push(MAP.edges[abStepOf().out], 0, abStepOf());
-    else
+    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp)) {
+      const exitRamp = MAP.edges[abStepOf().out];
+      if (exitRamp) push(exitRamp, 0, abStepOf());
+    } else
       for (const c of n.connMap[s.e.id] || [])
         if (!c.closed && !(streets && fastRoad(c.out))) push(c.out, c.outIdx, { node: n.id, out: c.out.id });
   }
@@ -2323,7 +2325,10 @@ function specialChecks(dt) {
     const b = nw.s1 + 8;
     const inside = P.es > a && P.es < b;
     const pulled =
-      inside && P.dir === bi && (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
+      inside &&
+      P.dir === bi &&
+      !waitsBeforeNarrow(P, e) &&
+      (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
     if (pulled && !EX.nwIn && P.v > 0.5) {
       EX.seen.narrow = true;
       EX.narrowId++;
@@ -4441,12 +4446,13 @@ export function exStep(dt, frame) {
   manoeuvreTrack(P);
   if (P.ind !== EX.lastInd) {
     const blip = P.ind && P.ind === EX.prevSide && EX.t - EX.indLast[P.ind < 0 ? 0 : 1] < 0.7;
+    const since = blip ? EX.prevSince : EX.t;
     if (EX.lastInd) {
       EX.prevSide = EX.lastInd;
       EX.prevSince = EX.indSince;
     }
     EX.lastInd = P.ind;
-    EX.indSince = blip ? EX.prevSince : EX.t;
+    EX.indSince = since;
     if (P.ind) (EX.indOnAt || (EX.indOnAt = [null, null]))[P.ind < 0 ? 0 : 1] = EX.indSince;
   }
   if (P.ind) EX.indLast[P.ind < 0 ? 0 : 1] = EX.t;
@@ -4524,7 +4530,9 @@ export function exStep(dt, frame) {
         );
     } else tm('dawdle', false, dt);
     const lamp = n.type === 'light' ? sigState(n, P.e.id, TR.time, myTurn) : null;
-    EX.approach.wentAt = overrun ? EX.approach.wentAt || lamp : null;
+    const { lamp: atBumper, could } = EX.line || {};
+    const rightlyOver = lamp === 'y' && (atBumper === 'g' || (atBumper === 'y' && !could));
+    EX.approach.wentAt = overrun ? EX.approach.wentAt || (rightlyOver ? 'g' : lamp) : null;
     const wrongly = isRed(lamp) && EX.approach.wentAt !== 'g';
     if (EX.stopTicks >= 2 && overrun && P.apDist > -3 && wrongly && firstOverLine())
       exFault(
@@ -4542,7 +4550,7 @@ export function exStep(dt, frame) {
         EX.yellow.could = false;
     } else EX.yellow = null;
     if (n.type === 'light' && P.apDist <= 0)
-      EX.line ??= { node: n, edge: P.e, time: TR.time, left: myTurn === 'left', could: !!EX.yellow?.could };
+      EX.line ??= { node: n, edge: P.e, time: TR.time, lamp, left: myTurn === 'left', could: !!EX.yellow?.could };
     else EX.line = null;
     if (EX.line && EX.stopTicks >= 2) EX.line.stopped = true;
   } else {

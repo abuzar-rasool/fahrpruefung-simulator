@@ -37,7 +37,7 @@ export const VEHICLE_FIELDS = blank(
     'tookPrio wentFirst inside sb color apNode apConn apDist jn dead lo loH lead leadGap stuckT roomT lockT besideT passing',
     'passUntil trail cycleLo isGhost T after ahead aheadFor aheadLead beyond yc lv carLane rider held waitedAt stillAt',
     'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT unsureT own way mine',
-    'theirs late fresh locked apart yields brakesFor forced passed cutOff waitsForLearner haz wreck over overT pairT pairIdle lineT',
+    'theirs late fresh locked apart yields brakesFor forced hardFrom passed cutOff waitsForLearner haz wreck over overT pairT pairIdle lineT',
     'aside rollUp looksPast givesRoom',
   ].join(' '),
 );
@@ -50,6 +50,6 @@ export const PLAYER_FIELDS = blank(
     'lookYaw lookPitch lookT lookKey lookKeyT lookBack clutch clEng mg stalled stallN restartT abs brakeDec pitch',
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook demo gearDenied movedAt lv apDist inTL dir lat ln es',
     'fwd s wantOut lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
-    'lookEvLast haz wreck pairT pairIdle',
+    'lookEvLast lookHeld lookShown lookShort steadyT steadyLeft haz wreck pairT pairIdle',
   ].join(' '),
 );

@@ -382,7 +382,10 @@ test('priority: a car that stood until just now and has to brake for the learner
     const { P, W } = rowScene();
     Object.assign(W, { s: -8, v: 3.2, acc: -5, brakesFor: P, waitedAt, stillAt, ...now });
     P.v = 1;
-    exStep(DT);
+    for (let t = 0; t < 0.2; t += DT) {
+      TR.time += DT;
+      exStep(DT);
+    }
     return rowFaults().map((f) => f.code);
   };
   const [longAgo, justNow] = [TR.time - 60, TR.time - 2];
