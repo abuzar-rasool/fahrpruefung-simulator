@@ -1,3 +1,4 @@
+import { BEND, secondsOver } from './bends.js';
 import { knowsTown, planRound } from './exam-round.js';
 import { countRushed, laneTask, rushed } from './lane-choice.js';
 import { OpenList } from './open-list.js';
@@ -10,11 +11,11 @@ import { hyp, ms, mulberry32 } from './util.js';
 export const EXAM = {
   max: 30 * 60,
   shortest: 19 * 60,
-  country: { target: [20.5 * 60, 26 * 60], fastBy: 20 * 60, latest: 26.5 * 60, sights: 6, town: 1950, detours: 0.6 },
+  country: { target: [20.5 * 60, 25 * 60], fastBy: 20 * 60, latest: 26 * 60, sights: 6, town: 1950, detours: 0.6 },
   autobahn: {
-    target: [23.5 * 60, 25.5 * 60],
-    fastBy: 20 * 60,
-    latest: 26.2 * 60,
+    target: [24.5 * 60, 27 * 60],
+    fastBy: 22 * 60,
+    latest: 26.5 * 60,
     sights: 2,
     town: 900,
     straightThere: true,
@@ -40,7 +41,7 @@ const RUSHED_S = 600;
 const RUSHED_WORTH = 2000;
 const WAIT_S = {
   pass: { ahead: 1.5, turn: 1.5 },
-  light: { ahead: 17, turn: 26 },
+  light: { ahead: 12, turn: 24 },
   roundabout: { ahead: 8, turn: 8 },
   rvl: { ahead: 4, turn: 5 },
   stop: { ahead: 23, turn: 23 },
@@ -58,7 +59,8 @@ function junctionWait(n, inE, turn) {
   else if (n.prio && !n.prio.includes(inE.id)) kind = 'yield';
   return WAIT_S[kind][turn === 'straight' ? 'ahead' : 'turn'];
 }
-export const roadSeconds = (e, metres = e.len) => metres / (ms(Math.min(e.limit, TOP_KMH)) * PACE);
+export const roadSeconds = (e, metres = e.len) =>
+  (metres / e.len) * secondsOver(e.poly, ms(Math.min(e.limit, TOP_KMH)) * PACE, BEND.careful);
 
 const facing = (c) => c.ai.d.x * c.ao.d.x + c.ai.d.z * c.ao.d.z;
 const behindAnotherTurn = (c, ways) =>

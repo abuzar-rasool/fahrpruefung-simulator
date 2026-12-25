@@ -104,7 +104,11 @@ test('waiting for passing cars in the middle of parking does not end the task', 
 
 test('on a wide street the demonstration driver stops further ahead and still ends inside the space', () => {
   try {
-    const { e } = atParkingStreet(() => useCity(12, 'exam'));
+    const wide = Array.from({ length: 20 }, (_, k) => k + 1).find((seed) => {
+      useCity(seed, 'exam');
+      return MAP.role.park && MAP.edges[MAP.role.park].hw > 4;
+    });
+    const { e } = atParkingStreet(() => useCity(wide, 'exam'));
     assert.ok(e.hw > 4, `${e.street} is ${e.hw * 2} m wide`);
     while (AP.pk?.ph !== 'done' && !EX.crash) driveStep(DT, {}, null);
     assert.equal(EX.crash, null);

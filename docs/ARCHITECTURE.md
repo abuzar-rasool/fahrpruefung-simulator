@@ -198,8 +198,9 @@ stored drives stay the same.
 
 ### Exam route and time budget
 
-`EXAM` in `js/core/exam-route.js` is the one time budget: at most 30 minutes. Planner and examiner both use `planSeconds`: driving time, a waiting
-time for each kind of junction, and a usual time for each task. A new kind of junction or task needs its time there.
+`EXAM` in `js/core/exam-route.js` is the one time budget: at most 30 minutes, planned with 27.5 at most. Planner and examiner
+both use `planSeconds`: driving time, a waiting time for each kind of junction, and a usual time for each task. A new kind of junction or task needs its time there.
+The driving time counts the slow part before and in a bend. `js/core/bends.js` has these speeds for the planner, the demo drive, cars and buses.
 
 - `planExam` draws the kind of route from the seed. In Offenbach four in ten tests take the A 3 (`EXAM.autobahnShare`). All others visit a part of
   town and, if the time allows, a country road. It takes the first draft that fits the time and has enough 30 zone and 50 km/h streets.

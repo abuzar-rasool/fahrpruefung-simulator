@@ -1,3 +1,4 @@
+import { BEND, secondsOver } from '../core/bends.js';
 import { closuresOf } from '../core/closures.js';
 import { MAP, START } from '../core/map.js';
 import { ms, mulberry32 } from '../core/util.js';
@@ -97,7 +98,7 @@ function secondsBefore(list, i, metres) {
   let seconds = 0;
   for (let k = i; metres > 0; k--) {
     const { c, lane } = list[k];
-    seconds += Math.min(metres, lane.len) / Math.min(ms(c.in.limit) * LEARNER.pace, c.in.vcap || Infinity);
+    seconds += secondsOver(lane, ms(c.in.limit) * LEARNER.pace, BEND.careful, Math.max(0, lane.len - metres));
     metres -= lane.len;
     if (metres <= 0) break;
     seconds += lostAt(list[k - 1].c);

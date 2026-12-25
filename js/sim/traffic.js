@@ -16,6 +16,7 @@ import {
   splitFlows,
   yieldsTo,
 } from '../core/map.js';
+import { BEND, paceBeforeBends } from '../core/bends.js';
 import { CW, laneEnding } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { laneLevel, levelAt } from '../core/levels.js';
@@ -1400,7 +1401,9 @@ function paceBeyondNext(v) {
   for (let k = 0; c; k++) {
     const { out: e, outIdx: idx } = c;
     const n = endNode(e, idx);
-    metres += laneOf(v, e, idx).len;
+    const lane = laneOf(v, e, idx);
+    pace = Math.min(pace, paceBeforeBends(lane, 0, v.isGhost ? BEND.careful : BEND.car, metres));
+    metres += lane.len;
     if (metres > look) break;
     pace = Math.min(pace, giveWayPace(n, e, metres));
     const next = (v.isGhost ? v.beyond?.[k] : k === 0 && v.after?.c) || onlyWay(n, e);
@@ -1508,7 +1511,7 @@ export function stepVeh(v, dt) {
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
   const calm = MAP.info.city && v.isGhost;
-  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, calm ? calmPace(v.poly, v.s) : curveAhead(v.poly, v.s, 2.4));
+  if (!v.conn) v0 = Math.min(v0, calm ? calmPace(v.poly, v.s) : paceBeforeBends(v.poly, v.s, BEND.car));
   if (calm) v0 = Math.min(v0, paceBeyond(v));
   if (!v.conn && e.bumps && v.type !== 'bike') v0 = Math.min(v0, speedBeforeBump(e, edgeS(v), v.idx === 0));
   if (MAP.info.city && v.type !== 'bike') v0 = Math.min(v0, paceBeyondNext(v), redAfterNext(v));
@@ -1744,9 +1747,9 @@ let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
 }
-const CALM = { bend: 1.8, swerve: 2.4, sharp: 0.3, look: 24, brake: 1.5 };
+const CALM = { swerve: 2.4, sharp: 0.3, look: 24, brake: 1.5 };
 function calmPace(poly, s, before = 0) {
-  let cap = curveAhead(poly, s, CALM.bend, before);
+  let cap = paceBeforeBends(poly, s, BEND.careful, before);
   for (let d = 0; d <= CALM.look && s + d < poly.len; d += 2) {
     const turn = Math.abs(poly.turn(s + d - 2, s + d + 2));
     if (turn > CALM.sharp) cap = Math.min(cap, Math.sqrt((CALM.swerve * 4) / turn + 2 * CALM.brake * (d + before)));
@@ -1758,16 +1761,6 @@ function paceBeyond(v) {
   if (!c) return Infinity;
   const toExit = v.poly.len - v.s + (v.conn ? 0 : c.poly.len);
   return calmPace((v.aheadFor === c && v.ahead) || laneOf(v, c.out, c.outIdx), 0, toExit);
-}
-function curveAhead(poly, s, lat, before = 0) {
-  let cap = Infinity;
-  for (let d = 0; d <= 48 && s + d < poly.len; d += 4) {
-    const turn = Math.abs(poly.turn(s + d - 5, s + d + 5));
-    if (turn < 0.05) continue;
-    const vc = Math.sqrt((lat * 10) / turn);
-    cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * (d + before)));
-  }
-  return cap;
 }
 function onNeighbour(e, x, z) {
   for (const n of [e.na, e.nb])
@@ -2341,7 +2334,8 @@ function busStep(dt) {
     if (P && P.e === e && !P.jx && P.dir === b.idx) ahead(laneS(e, b.idx, P.es), P.len);
     if (P && P.jx && P.jx.inEdge === e) ahead(ln.len + 1, P.len);
     const bend = speedBeforeBend(b, P ? [...TR.veh, P] : TR.veh);
-    driveBus(b, dt, Math.max(b.v - FULL_BRAKE * dt, Math.min(8.5, bend, Math.max(0, (gap - 3) * 0.7))));
+    const pace = Math.min(8.5, bend, paceBeforeBends(ln, b.s, BEND.car), Math.max(0, (gap - 3) * 0.7));
+    driveBus(b, dt, Math.max(b.v - FULL_BRAKE * dt, pace));
     if (b.s > ln.len - 5) {
       b.st = 'away';
       b.v = 0;

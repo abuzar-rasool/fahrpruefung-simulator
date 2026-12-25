@@ -1,8 +1,9 @@
+import { BEND, paceAt } from '../core/bends.js';
 import { guessConn, limitNow, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { EX, forcedByLearner } from './examiner.js';
-import { BIKE, CAR, SLOWEST, carPace, crossingPeds, givesWay, range, usualPace } from './situations.js';
+import { BIKE, CAR, SLOWEST, carPace, crossingPeds, freePace, givesWay, range, usualPace } from './situations.js';
 import { stoppingRoom } from './street-events.js';
 import { RIDER, TR, crossingPedStep, endNode, laneOf, mkVeh, placeOnLane } from './traffic.js';
 import { makeRoomOnTracks } from './trams.js';
@@ -124,13 +125,15 @@ export function toLine(S) {
   return q?.e === S.conn.in ? q.metres : FAR;
 }
 
-const paceOn = (e) => (EX.P.demo ? carPace(e) : ms(limitNow(e, SIM.env)) * LEARNER.cruise);
+const learnerPace = (e) => ms(limitNow(e, SIM.env)) * LEARNER.cruise;
+const paceOn = (e) => (EX.P.demo ? carPace(e, e.poly, 0, BEND.careful) : learnerPace(e));
+const paceHere = ({ demo, e, es }) => (demo ? paceAt(e.poly, es, freePace(e), BEND.careful) : learnerPace(e));
 
 export function notePace(S, dt) {
   const P = EX.P;
   if (!P.e || P.jx) return;
   S.steady = P.v > STEADY.v && Math.abs(P.acc || 0) < STEADY.acc ? (S.steady || 0) + dt : 0;
-  if (S.steady > STEADY.seconds) S.share = P.v / paceOn(P.e);
+  if (S.steady > STEADY.seconds) S.share = P.v / paceHere(P);
 }
 
 function cruiseTo({ node, conn, share = 1 }) {
@@ -199,7 +202,7 @@ function travel(v, metres, pace) {
 const wayLeft = (v) => v.way.slice(Math.max(0, v.way.indexOf(v.conn || v.next)));
 function timeFor(v) {
   const metres = leftOver(v) + v.theirs;
-  const pace = usualPace(v.type, wayLeft(v));
+  const pace = usualPace(v.type, wayLeft(v), leftOver(v));
   return v.fresh ? metres / (pace * SLOWEST) : travel(v, metres, pace);
 }
 export const due = (v, eta) => eta + v.late <= timeFor(v);
@@ -209,7 +212,7 @@ export function driveOther(v, eta, goes = due(v, eta), mayStand = false) {
   const metres = leftOver(v) + v.theirs;
   const e = v.conn?.in || v.e;
   const limit = ms(limitNow(e, SIM.env));
-  const top = bike ? BIKE.fast : Math.min(limit, e.vcap || Infinity);
+  const top = bike ? BIKE.fast : limit;
   const set = (speed) => {
     if (bike) v.vb = speed;
     else v.v0f = speed / limit;

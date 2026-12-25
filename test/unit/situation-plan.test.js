@@ -76,11 +76,13 @@ for (const city of CITIES.filter(({ mockTest }) => mockTest))
   });
 
 test('a cyclist at a right turn comes in some mock tests only, with hints on every route that has a place for one', () => {
-  useRoute(
-    CITIES.find(({ mockTest }) => mockTest),
-    1,
-  );
-  startSimDrive('exam');
+  const city = CITIES.find(({ mockTest }) => mockTest);
+  const hasPlace = (seed) => {
+    useRoute(city, seed);
+    startSimDrive('exam');
+    return planRoute(MAP, EX.plan, 2).some(({ kind }) => kind === 'rider');
+  };
+  assert.ok([1, 2, 3, 4, 5, 6].some(hasPlace));
   const comes = (seed, share) => planRoute({ ...MAP, seed }, EX.plan, share).some(({ kind }) => kind === 'rider');
   const outOf20 = (share) => Array.from({ length: 20 }, (_, k) => comes(1000 * k, share)).filter(Boolean).length;
   assert.ok(outOf20(1) > 4 && outOf20(1) < 16, `${outOf20(1)} of 20`);
