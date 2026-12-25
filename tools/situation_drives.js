@@ -2,6 +2,7 @@ import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { CITIES } from '../js/data/cities.js';
 import { SITUATIONS } from '../js/sim/situations.js';
+import { stopText } from '../test/helpers/longest-stop.js';
 import { driveMockTest, useRoute } from '../test/helpers/mock-test.js';
 import { placesOnMap, tryPlace } from '../test/helpers/planned-place.js';
 import { PLACE_PARTS } from './ci_plan.js';
@@ -48,6 +49,7 @@ const drives = {
     const situations = drive.situations.map(({ id, state }) => (state === 'met' ? id : `${id} (${state})`));
     return [
       `${drive.minutes.toFixed(1)} min`,
+      stopText(drive.longestStop),
       `situations ${situations.join(' ') || '-'} of ${drive.planned.length} planned`,
       `surprise ${drive.surprises.join(' ') || '-'}`,
       `faults ${drive.faults.join(', ') || '-'}`,
@@ -59,7 +61,9 @@ const drives = {
     const faults = all.flatMap((d) => d.faults);
     const codes = faults.map((f) => f.split('@')[0]);
     const during = faults.filter((f) => f.includes(' situation')).length;
+    const longest = all.map((d) => d.longestStop).sort((a, b) => b.seconds - a.seconds)[0];
     return [
+      `  ${stopText(longest)}`,
       `  faults in 100 drives: ${((faults.length * 100) / length).toFixed(1)} (${table(count(codes), 100 / length)})`,
       `  during a situation: ${during} of ${faults.length}`,
       `  met in 10 drives: ${table(count(met), 10 / length)}`,
