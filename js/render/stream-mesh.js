@@ -578,7 +578,8 @@ export function meshTile(job) {
   }
   if (detail && extra.yardSign && extra.yardSign.n)
     meshes.push({ mat: 'yardSign', shadow: false, ...pack(extra.yardSign, ox, oz) });
-  if (shell) treeBlobs(shell, farTrees(ground, streetsNear(roads, keys)));
+  if (shell)
+    treeBlobs(shell, farTrees({ ground, streets: streetsNear(roads, keys), roads, species: job.species, square }));
   const surf = { asph: new Buf(), zone: new Buf(), ab: new Buf() };
   const walk = new Buf();
   const kerb = new Buf();

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { streetAsset } from './street-assets.js';
-
+import { NEAR_TREES } from './crown.js';
 import { bindFleetBody, fleetParts, lensMap, preloadFleet, tailCentre } from './fleet.js';
 import { MAP } from '../core/map.js';
 import { STREET } from './street-parts.js';
 import { platesOf } from '../data/cities.js';
 import { plateBatch, plateTexture } from './plates.js';
-const styles = ['plane-tree', 'european-beech', 'silver-birch', 'silver-birch', 'horse-chestnut', 'european-beech'];
+
 export async function trafficDetail(add, patch, fleet) {
   const paint = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
@@ -70,7 +70,7 @@ export function treeDetail(group, T, patch) {
     },
     put(t, d2) {
       if (!t.specimen || d2 > (92 * T.reach) ** 2) return false;
-      const item = entries.get(styles[t.v]);
+      const item = entries.get(NEAR_TREES[t.v]);
       if (!item) return false;
       const k = item.used++;
       if (item.rows[k] === t) return true;
@@ -98,7 +98,7 @@ export function treeDetail(group, T, patch) {
       }
     },
   };
-  for (const name of new Set(styles)) {
+  for (const name of new Set(NEAR_TREES)) {
     STREET.later(() =>
       streetAsset(name).then(({ scene }) => {
         const height = new THREE.Box3().setFromObject(scene).max.y;
