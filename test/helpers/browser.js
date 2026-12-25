@@ -67,6 +67,7 @@ const CHROME = [
 
 export const LOOK_AT_THE_PICTURE = [
   'graphics-loss.test.js',
+  'joined-map-picture.test.js',
   'lighting-clear.test.js',
   'lighting-weather.test.js',
   'sign-plates.test.js',

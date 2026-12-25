@@ -21,6 +21,7 @@
   "hud-signals.test.js": 157,
   "interruptions.test.js": 196,
   "intro.test.js": 332,
+  "joined-map-picture.test.js": 50,
   "junctions.test.js": 49,
   "keep-driving.test.js": 60,
   "landing.test.js": 19,
