@@ -319,6 +319,7 @@ function onWorker(k, data) {
 async function bridgeSupports(roads) {
   if (!roads.some((r) => r.sections || r.flat)) return;
   const groups = await inSteps(bridgeSteps(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE));
+  await rest();
   if (groups.size) {
     const boxes = [...groups.values()].flat();
     addFootings(boxes);
@@ -344,17 +345,18 @@ function addFootings(boxes) {
 }
 
 function supportMesh(boxes, material) {
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, boxes.length);
-  const transform = new THREE.Object3D();
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 0);
+  const matrices = new Float32Array(boxes.length * 16);
+  const colours = new Float32Array(boxes.length * 3);
   const colour = new THREE.Color();
   boxes.forEach(([x, y, z, angle, length, height, width, hex], i) => {
-    transform.position.set(x, y, z);
-    transform.rotation.y = angle;
-    transform.scale.set(length, height, width);
-    transform.updateMatrix();
-    mesh.setMatrixAt(i, transform.matrix);
-    mesh.setColorAt(i, colour.setHex(hex));
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    matrices.set([c * length, 0, -s * length, 0, 0, height, 0, 0, s * width, 0, c * width, 0, x, y, z, 1], i * 16);
+    colour.setHex(hex).toArray(colours, i * 3);
   });
+  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(colours, 3);
+  mesh.count = boxes.length;
   mesh.name = 'bridgeSupports';
   mesh.receiveShadow = true;
   mesh.castShadow = true;
@@ -432,7 +434,10 @@ export async function streamInit(scene, opts) {
   await rest();
   STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.poles)] : [];
   await bridgeSupports(roads);
-  STREAM.props = { geo: propsLoad(), mats: propMaterials() };
+  await rest();
+  const geo = propsLoad();
+  await rest();
+  STREAM.props = { geo, mats: propMaterials() };
   await rest();
   for (const m of new Set(Object.values(STREAM.props.mats))) if (opts.patch) opts.patch(m);
   let near = null;
@@ -1078,9 +1083,11 @@ function streamStep(camera, budgetMs, budgetBytes) {
     STREAM.stats.propRebuilds = (STREAM.stats.propRebuilds || 0) + 1;
     STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
   } else if (!didHeavy && STREAM.trees.next) {
+    const { next } = STREAM.trees;
     STREAM.trees.next = false;
     didHeavy = true;
-    rebuildTrees();
+    if (next === 'bake') bakeTrees();
+    else rebuildTrees();
     STREAM.stats.treeRebuilds = (STREAM.stats.treeRebuilds || 0) + 1;
   }
   showProps(STREAM.props, camera, p);
@@ -1256,14 +1263,15 @@ function rebuildTrees() {
   const tb = performance.now();
   if ((!T.list.length && !T.imp) || !treesBuild(STREAM.group, STREAM.props.geo, T)) return;
   STREAM.stats.treeBuildMs = Math.max(STREAM.stats.treeBuildMs || 0, performance.now() - tb);
-  if (!S.rt && STREAM.opts.renderer) {
-    const tk = performance.now();
-    treesBake(STREAM.opts.renderer, T, STREAM.props.geo);
-    STREAM.stats.bakeMs = performance.now() - tk;
-    S.rt = T.rt;
-  }
-
+  if (!S.rt && STREAM.opts.renderer) S.next = 'bake';
   STREAM.stats.treesMs = Math.max(STREAM.stats.treesMs || 0, performance.now() - t0);
+}
+
+function bakeTrees() {
+  const from = performance.now();
+  treesBake(STREAM.opts.renderer, STREAM.trees.T, STREAM.props.geo);
+  STREAM.stats.bakeMs = performance.now() - from;
+  STREAM.trees.rt = STREAM.trees.T.rt;
 }
 
 function followTerrain(p, busy) {
