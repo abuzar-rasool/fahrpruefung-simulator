@@ -260,14 +260,34 @@ function doorTarget(habits) {
   return gap > -2 ? stopping(gap) : Infinity;
 }
 
+function standTarget(D, { stands }) {
+  if (!stands || D.stood >= stands.seconds) return Infinity;
+  if (P.v < 0.03 && D.front > stands.at - 1) D.stood += DT;
+  return stopping(stands.at - D.front);
+}
+
+const LOOKS_FIRST = { shoulder: 1, go: 2 };
+const afterBrake = () => EX.pullOut?.from === 'brake';
+function setOffTarget(D) {
+  D.outT = afterBrake() ? D.outT + DT : 0;
+  return afterBrake() && D.outT < LOOKS_FIRST.go ? 0 : Infinity;
+}
+
 function speedTarget(D, habits) {
   const junctions = D.way.parts.filter(({ conn }) => conn).map((part) => junctionTarget(D, habits, part));
   const others = [zebraTarget, railTarget, busTarget, tramTarget].map((target) => target(D, habits));
   const near = [followTarget, peopleTarget, doorTarget].map((target) => target(habits));
-  return Math.min(limitTarget(D, habits), ...junctions, ...others, ...near);
+  const stands = [standTarget(D, habits), setOffTarget(D)];
+  return Math.min(limitTarget(D, habits), ...junctions, ...others, ...near, ...stands);
 }
 
 function signalling(D, habits) {
+  if (afterBrake()) {
+    P.ind = habits.signal ? -1 : 0;
+    if (habits.mirror) exLook('mirror');
+    if (habits.shoulder && D.outT > LOOKS_FIRST.shoulder) exLook('shL');
+    return;
+  }
   const lead = Math.max(habits.signalsAhead, P.v * 3.5);
   const next = D.manoeuvres.find((m) => D.front < (m.ring ? m.to - 2 : m.to + 2));
   const before = next?.ring ? 12 : lead;
@@ -341,7 +361,7 @@ export const verdict = () => ({
 });
 
 export function drive(scene, change = {}, seed = 1) {
-  const habits = { ...CAREFUL, ...scene.careful, ...change };
+  const habits = { ...CAREFUL, stands: scene.stands, ...scene.careful, ...change };
   const planned = { ...scene, to: change.to || scene.to, moves: change.moves || scene.moves };
   const { way, moves } = setOff(planned, habits, seed);
   const D = {
@@ -350,6 +370,8 @@ export function drive(scene, change = {}, seed = 1) {
     steer: { k: 0 },
     stoodAt: new Set(),
     lineIn: Infinity,
+    stood: 0,
+    outT: 0,
     t: 0,
     rear: 0,
     front: FRONT,

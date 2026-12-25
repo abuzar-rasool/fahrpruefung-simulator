@@ -133,3 +133,46 @@ for (const lang of ['de', 'en'])
     }
     await page.context().close();
   });
+
+test(
+  'with hints the learner is told what to do before setting off again after the emergency stop',
+  ONE_TEST,
+  async () => {
+    const page = await game('de');
+    const told = await page.evaluate(() => {
+      const clock = performance.now;
+      let now = clock.call(performance);
+      performance.now = () => now;
+      const hint = document.getElementById('hint');
+      const shown = () => {
+        now += 1000;
+        hudUpdate();
+        return hint.hidden ? null : hint.querySelector('.pt').innerText;
+      };
+      const hintsIn = (lang) => {
+        SIM.opt.lang = lang;
+        startDrive('train');
+        const lane = MAP.edges[START.edge].lane[0];
+        const q = lane.at(lane.len / 2);
+        playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 0);
+        Object.assign(P, { hand: false, gear: 'D' });
+        Object.assign(EX, { started: true, t: 60 });
+        EX.task = { type: 'gb', st: 2, t: EX.t, t0: EX.t, d0: EX.dist, react: 0.5, full: 0.2 };
+        step(DT);
+        return [() => exLook('mirror'), () => playerAction('indL'), () => exLook('shL'), () => {}].map((act) => {
+          const text = shown();
+          act();
+          hudUpdate();
+          return text;
+        });
+      };
+      const all = { de: hintsIn('de'), en: hintsIn('en') };
+      performance.now = clock;
+      return all;
+    });
+    await page.context().close();
+    assert.deepEqual(told.de.slice(0, 3), ['Spiegel prüfen', 'Links blinken', 'Schulterblick links']);
+    assert.deepEqual(told.en.slice(0, 3), ['Check mirror', 'Signal left', 'Look left']);
+    for (const texts of [told.de, told.en]) assert.equal(texts.indexOf(texts[3]), 3, 'asks again for ' + texts[3]);
+  },
+);

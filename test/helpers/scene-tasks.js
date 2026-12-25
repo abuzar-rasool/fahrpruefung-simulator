@@ -13,6 +13,7 @@ import { demoFrom } from './topic-drive.js';
 const LONGEST = 120;
 const DRIVE_ON = 3;
 const LONGER_THAN_A_LOOK = 6;
+const LONGER_THAN_A_MIRROR_COUNTS = 12;
 const LOOKS = ['mirror', 'shL', 'shR'];
 
 const cornerSite = () => ({
@@ -101,6 +102,17 @@ export const lastBack = (frames) => frames.findLastIndex(isBack);
 export const without = (what) => (frames) => frames.map((f) => ({ ...f, ...what }));
 export const withoutShoulderChecks = (frames) =>
   frames.map((f) => ({ ...f, looks: f.looks.filter((look) => look === 'mirror') }));
+
+export const withoutLookBack = (frames) => {
+  const at = lastBack(frames) + 1;
+  return [...withoutShoulderChecks(frames.slice(0, at)), ...frames.slice(at)];
+};
+
+export const settingOffWithout = (change) => (frames) => {
+  const at = lastBack(frames) + 1;
+  const stands = Array.from({ length: LONGER_THAN_A_MIRROR_COUNTS / DT }, () => ({ ...frames[at], looks: [] }));
+  return [...frames.slice(0, at), ...stands, ...frames.slice(at).map(change)];
+};
 
 export const leavingWithoutLook = (frames) => {
   const at = frames.findLastIndex((f) => f.gear === 'N');

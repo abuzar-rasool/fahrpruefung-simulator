@@ -56,6 +56,7 @@ export function apStart() {
   AP.lc = null;
   AP.lastPoly = null;
   AP.box = null;
+  AP.setsOffT = 0;
   AP.miss = new Set();
   AP.astray = false;
   Object.assign(GAZE, { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} });
@@ -111,6 +112,17 @@ export function apGaze(dt) {
   return GAZE.cur;
 }
 const SETS_OFF = 1.5;
+const BEFORE_PULL_OUT = { mirror: 0.4, shoulder: 1, go: 1.8 };
+function looksBeforePullOut(dt) {
+  if (!EX.pullOut) {
+    AP.setsOffT = 0;
+    return false;
+  }
+  AP.setsOffT += dt;
+  if (AP.setsOffT > BEFORE_PULL_OUT.mirror) exLook('mirror');
+  if (AP.setsOffT > BEFORE_PULL_OUT.shoulder) exLook(EX.pullOut.side < 0 ? 'shL' : 'shR');
+  return AP.setsOffT < BEFORE_PULL_OUT.go;
+}
 function stillStraight(poly, s) {
   return Math.abs(poly.turn(0, Math.min(poly.len, s + 6))) < 0.35;
 }
@@ -252,6 +264,11 @@ export function apStep(dt, P) {
     if (AP.t > 1.6) exLook('shL');
     if (AP.t < 2.4 || (AP.t < PARK_WAIT.longest && carFromBehind(g))) return;
     AP.mode = 'road';
+  }
+  if (looksBeforePullOut(dt)) {
+    Object.assign(P, { ind: EX.pullOut.side, v: 0, yawRate: 0 });
+    g.v = 0;
+    return;
   }
   if (!g.conn) {
     g.aheadLead = false;
@@ -424,7 +441,7 @@ export function apStep(dt, P) {
   P.yawRate = wrapPi(h - P.h) / dt;
   P.h = h;
   P.v = g.v;
-  P.ind = ind;
+  P.ind = EX.pullOut?.side ?? ind;
 }
 const DRIFT = { step: 2, look: 3.5, inside: 1.7, sh: 1.6 };
 const multiLane = (e, idx) => !!(e.lanes && e.lanes[idx] && e.lanes[idx].length > 1);

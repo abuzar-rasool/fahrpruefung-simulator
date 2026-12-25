@@ -4,6 +4,7 @@ import { onRing, signalSide } from '../core/roundabouts.js';
 import { AP } from '../sim/autopilot.js';
 import { EX, LOOK_WIN, connFor, mirrorOk, shJudge } from '../sim/examiner.js';
 import { boxNow } from '../sim/box-task.js';
+import { pullOutSide } from '../sim/pull-out.js';
 import { squareBay } from '../core/bays.js';
 import { P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
@@ -47,7 +48,8 @@ function atRedSignal(side) {
 
 export function lookNeed() {
   if (AP.on || EX.phase !== 'drive') return null;
-  if (!EX.started) return need(-1, mirrorMissing(-1), shoulderMissing(-1));
+  const out = pullOutSide();
+  if (out) return need(out, mirrorMissing(out), shoulderMissing(out));
   if (beforeReversing()) {
     const last = Math.max(EX.look.shL, EX.look.shR);
     return need(0, false, false, EX.t - last > LOOK_WIN.reverse);

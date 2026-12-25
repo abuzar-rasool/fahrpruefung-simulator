@@ -811,7 +811,10 @@ window.BOT = {
         if (B.wrong.speed && P.e && P.e.zone) vt = ms(48);
         if (B.wrong.vb && P.e && P.e.vb && !P.jx) vt = ms(24);
         if (B.wrong.rvl && n && n.type === 'rvl' && d < 40) vt = Math.max(vt, ms(36));
-        if (!EX.started && EX.t < 2.2 && !B.wrong.pull) vt = 0;
+        this.outT = EX.pullOut ? (this.outT || 0) + DT : 0;
+        const pullsOut = !EX.started || !!EX.pullOut;
+        const looking = EX.started ? this.outT : EX.t;
+        if (pullsOut && looking < 2.2 && !B.wrong.pull) vt = 0;
         key('KeyW', P.v < vt - 0.4);
         const urgent = L.gap < 3 + Math.max(0, P.v - L.v) * 1.5;
         key(
@@ -837,10 +840,11 @@ window.BOT = {
               const c = connFor(n, P.e, st.out);
               return signalSide(c) ? c : null;
             })();
-          if (!EX.started) {
+          if (pullsOut) {
+            const side = EX.pullOut?.side ?? -1;
             if (!B.wrong.pullMir) exLook('mirror');
-            if (!B.wrong.pullInd && P.ind !== -1) playerAction('indL');
-            if (EX.t > 1.2 && !B.wrong.pullSh) exLook('shL');
+            if (!B.wrong.pullInd && P.ind !== side) playerAction(side < 0 ? 'indL' : 'indR');
+            if (looking > 1.2 && !B.wrong.pullSh) exLook(side < 0 ? 'shL' : 'shR');
           } else if (turnAhead) {
             const w = signalSide(turnAhead);
             const sk = (B.wrong.shSide ? -w : w) < 0 ? 'shL' : 'shR';
@@ -889,7 +893,7 @@ window.BOT = {
           const cornerInd = T && T.corner && P.e === T.I.B && P.dir === T.I.iB && !this.ck;
           const narrowInd = P.e && P.e.narrow && P.dir === (P.e.narrow.side < 0 ? 1 : 0) && P.ind === -1;
           if (
-            EX.started &&
+            !pullsOut &&
             P.ind &&
             !B.wrong.indon &&
             !turnAhead &&
