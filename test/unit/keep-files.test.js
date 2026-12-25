@@ -128,5 +128,8 @@ test('one changed word in a release removes the worker and all kept files, and n
   await w.run('activate');
   assert.equal(stores.size, 0);
   assert.deepEqual(w.calls, ['skipWaiting', 'unregister']);
+  await w.run('message', { data: [at('main-a1.js')] });
+  assert.deepEqual(w.calls.slice(2), ['unregister'], 'a page that registered the worker again removes it again');
+  assert.equal(stores.size, 0);
   assert.equal(w.listeners.fetch, undefined);
 });

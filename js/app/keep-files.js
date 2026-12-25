@@ -7,9 +7,9 @@ export async function keepFiles() {
     serviceWorker.controller?.postMessage([...new Set(urls)].filter((url) => url.startsWith(folder)));
   };
   serviceWorker.addEventListener('controllerchange', tell);
-  tell();
   try {
     await serviceWorker.register(new URL('./sw.js', location.href));
+    tell();
   } catch (error) {
     console.warn('Files are not kept for the next visit', error);
   }

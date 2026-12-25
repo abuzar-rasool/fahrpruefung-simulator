@@ -44,7 +44,7 @@ if (KEEP) {
     if (pathname.includes('/assets/')) event.respondWith(answer(event));
   });
 } else {
-  self.addEventListener('activate', (event) =>
-    event.waitUntil(caches.delete(STORE).finally(() => self.registration.unregister())),
-  );
+  const leave = (event) => event.waitUntil(caches.delete(STORE).finally(() => self.registration.unregister()));
+  self.addEventListener('activate', leave);
+  self.addEventListener('message', leave);
 }
