@@ -354,9 +354,16 @@ test('no mistake: the learner moves back with room, and the cyclist slows down g
   }
 });
 
-for (const [to, expected, what] of [
+const MOVES_BACK_A_LITTLE = [{ at: 100, by: 0.6, over: 6, side: 0 }];
+for (const [to, expected, what, movesBack = []] of [
   ['yield.south', ['rowH'], 'one mistake: who turns right, right after passing a cyclist who goes straight on'],
   ['yield.east', [], 'no mistake: who only drives straight on, and the passed cyclist moves over by itself'],
+  [
+    'yield.east',
+    [],
+    'no mistake: who moves back beside the lane of a cyclist, who then swings out',
+    MOVES_BACK_A_LITTLE,
+  ],
 ])
   test(what, () => {
     let rider;
@@ -370,7 +377,7 @@ for (const [to, expected, what] of [
       {
         keepsBack: false,
         kmh: (D) => (D.front > 111 ? 7 : 28),
-        moves: [{ at: 5, by: -2.6, over: 20, side: 0 }],
+        moves: [{ at: 5, by: -2.6, over: 20, side: 0 }, ...movesBack],
       },
     );
     assert.ok(hardest < -4, 'the cyclist brakes hard');
