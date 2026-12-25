@@ -155,6 +155,8 @@ function readNodes(group, text, nodes, keep) {
   }
 }
 
+const isDeck = (t) => t.man_made === 'bridge';
+
 export const wantedNode = (t) =>
   t.natural === 'tree' ||
   STATION.test(t.railway || '') ||
@@ -165,6 +167,7 @@ export const wantedNode = (t) =>
 export const wantedWay = (t) =>
   WAY.some((k) => t[k]) ||
   /^(tram|platform)$/.test(t.railway || '') ||
+  isDeck(t) ||
   /^(river|riverbank)$/.test(t.waterway || '') ||
   !!landmarkKind(t);
 
@@ -172,6 +175,7 @@ export const wantedRelation = (t) =>
   t.type === 'restriction' ||
   (t.type === 'multipolygon' &&
     (t.railway === 'platform' ||
+      isDeck(t) ||
       [...AREA, ...OLD, 'building', 'shop', 'amenity'].some((k) => t[k]) ||
       !!landmarkKind(t)));
 

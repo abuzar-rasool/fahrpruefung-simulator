@@ -58,7 +58,8 @@ writes its time and the peak memory so far.
 
 2. Try it without publishing: `npm run city:add -- <id> --out=<folder>`. The folder must lie outside `public/`.
    With `--graph` it makes only the streets, facts, kerbs and bays of a finished build again, for example when a tool reads something new from
-   OpenStreetMap. Buildings and ground stay. It stops without a change if the streets themselves are different now.
+   OpenStreetMap. Buildings and ground stay, only water and the outlines of bridges are read
+   again. Kerbs and bays stay when only the look changes. It stops without a change if the streets themselves are different now.
 3. Build it: `npm run city:add -- <id>`. The command puts the map, the ground cover, the street facts, the fitted kerb corners
    (`fits.json`) and the parking bays (`bays.json`) into `.district-cache/build/<id>/`, runs the check, and only then replaces `public/towns/<id>/v1/` in one step. The old
    folder moves to `.district-cache/previous/`. A build that lacks a file the published city has is refused.
@@ -223,6 +224,8 @@ published. `npm test` checks every city in `js/data/cities.js`.
 - **road surface:** kilometres of asphalt, paving, cobbles and poor road, and the speed bumps and raised crossings, as a
   `note`. They come from `surface`, `smoothness` and `traffic_calming` in OpenStreetMap by the table in
   `tools/city_surfaces.js`. Asphalt and streets without these tags are not stored: the game takes asphalt;
+- **lamps:** `lit` in `graph.json` lists the streets with (`yes`) and without lamps (`no`), from `lit` in OpenStreetMap. In the game
+  it is `e.lit`. A street in neither list has no data;
 - **look:** signs, trees, shops and lamps for each km of town street, the share of green ground, and for how many houses the
   front, the wall colour and the number of floors are known. These lines are `note` only: they say how much of the place is
   real data, not if it resembles the real street. `npm run city:look` prints them alone, in seconds.
@@ -338,6 +341,10 @@ change anything else; neither weaken the check nor move to another test centre.
   the game loads those within 3 km of the start, and the others when the car comes near.
 - Towers of at least 70 m lie in `skyline` of the city's own `graph.json`. `js/data/skyline.js` holds only the towers
   that Offenbach and the Frankfurt districts share.
+- The official data show a tower with a sphere or a platform as one solid block. `tools/known_towers.js` holds the true shape
+  of such towers. Add a tower there when it looks wrong in the game.
+- The part of a bridge outline (`man_made=bridge`) that lies over water goes into the tile as `decks`.
+  The game closes the gaps between the roads and tracks there.
 - `plates` in `js/data/cities.js` lists the letters on the number plates, the city's own first. Three of five cars have them.
 
 ## Trams

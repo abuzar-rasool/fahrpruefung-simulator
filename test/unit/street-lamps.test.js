@@ -105,8 +105,24 @@ test('Offenbach: living streets have lamps, slip roads of the Autobahn and count
   }
 });
 
+test('Paderborn: a ring road outside town has lamps where the map says so, and no own lamps elsewhere', () => {
+  realTown('paderborn');
+  const ring = MAP.edgeList.filter((e) => e.street === 'Heinz-Nixdorf-Ring' && e.outside && e.len > 80);
+  const lit = ring.filter((e) => e.lit);
+  const dark = ring.filter((e) => e.lit === false);
+  assert.ok(lit.length > 5 && dark.length > 2, `${lit.length} lit and ${dark.length} dark parts`);
+  const lamps = lampsIn('paderborn', new Set(ring));
+  for (const e of lit) assert.ok(beside(e, lamps).length >= Math.floor(e.len / 90), `${e.id} is lit`);
+  for (const e of dark) {
+    const others = MAP.edgeList.filter((o) => o !== e && isLit(o));
+    const stray = beside(e, lamps).filter((l) => !others.some((o) => o.poly.project(l.x, l.z).dist < o.hw + 1.2));
+    assert.deepEqual(stray, [], `${e.id} stays dark`);
+  }
+});
+
 test('Paderborn: the field e.lit of a street wins over the simple rule', () => {
   realTown('paderborn');
+  for (const e of MAP.edgeList) e.lit = undefined;
   const living = longest(3, (e) => e.vb);
   const main = longest(3, (e) => e.kind === 'main' && !e.outside);
   const country = longest(3, (e) => e.outside && !e.levels);

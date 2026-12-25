@@ -127,6 +127,9 @@ reads new times from a finished run. If a test says that a job is too long, spli
 
 GitHub's computers are free for a public project. Speed and real pictures still need your computer and its graphics card.
 
+`npm run test:online` is for work without a pull request. With an open pull request its checks are enough: they are the same tests.
+For map, traffic, examiner or car physics always run `-- deep` too.
+
 Commit your work, then:
 
 ```bash

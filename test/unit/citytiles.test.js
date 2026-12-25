@@ -93,5 +93,7 @@ test('the ground in a city tile comes back with every area, line, tree, lamp, st
   };
   const back = decodeBuildingTile(encodeBuildingTile(1, 1, [], [], ground));
   assert.deepEqual(back.ground, ground);
+  const bridge = { ...ground, decks: [[520, 520, 540, 520, 540, 530.5]] };
+  assert.deepEqual(decodeBuildingTile(encodeBuildingTile(1, 1, [], [], bridge)).ground, bridge);
   assert.deepEqual(back.parts, []);
 });

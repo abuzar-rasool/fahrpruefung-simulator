@@ -5,13 +5,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { addAll } from '../js/core/util.js';
 import { browser } from '../test/helpers/browser.js';
-import { openAndStart, serve } from './cityload.js';
+import { openAndStart, serve, streetComplete } from './cityload.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const KEPT = path.join(os.homedir(), '.cache', 'glowlane', 'speed');
 const USAGE = `npm run test:speed -- [start|drive|mirrors …] [against=<tag, commit or dist folder>]
   Builds the game and compares it with the last release on this computer. Both take turns.
-  start    time until the menu is ready, and until the first picture of the drive
+  start    time until the menu is ready, until a drive can start, and until its first picture
   drive    time for one picture, with the car driving by itself: by day and in rain at night
   mirrors  a slow computer (low graphics, WebGL, processor four times slower): how often and how large mirrors are drawn
   Something that looks slower is measured again. Only what is slower twice counts, and the command then ends with 1.`;
@@ -132,18 +132,20 @@ async function inTurns(rounds, builds, measure) {
 }
 
 async function start(chrome, builds, { address, rounds }) {
-  const times = builds.map(() => ({ ready: [], first: [] }));
+  const times = builds.map(() => ({ ready: [], canStart: [], first: [] }));
   await inTurns(rounds + 1, builds, async (build, round) => {
     const game = await openPage(chrome, build.url, address);
     const marks = await openAndStart(game.page, game.address);
     if (round) {
       times[build.index].ready.push(marks.ready);
+      times[build.index].canStart.push(marks.canStart);
       times[build.index].first.push(marks.firstFrame - marks.startPressed);
     }
     await close(game);
   });
   return [
     { name: 'until the menu is ready', kind: 'ready', values: times.map((t) => t.ready) },
+    { name: 'until a drive can start', kind: 'ready', values: times.map((t) => t.canStart) },
     { name: 'from Start to the first picture', kind: 'firstPicture', values: times.map((t) => t.first) },
   ];
 }
@@ -173,6 +175,7 @@ async function ready(game) {
     timeout: 300000,
     polling: 100,
   });
+  await game.page.waitForFunction(streetComplete, null, { timeout: 300000, polling: 100 });
   await game.page.evaluate(
     async ([underWay, longest]) => {
       const { SIM, SPEED, P, DT, step, render, startDrive, apStart, streamIdle } = globalThis;

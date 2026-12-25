@@ -43,7 +43,7 @@ export function clipPolygon(pts, x0, z0, x1, z1) {
   return poly;
 }
 
-const pairs = (flat) => {
+export const pairs = (flat) => {
   const out = [];
   for (let k = 0; k + 1 < flat.length; k += 2) out.push([flat[k], flat[k + 1]]);
   return out;

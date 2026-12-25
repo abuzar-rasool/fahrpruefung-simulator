@@ -5,7 +5,8 @@ What changes for the player or developer, and why? Link the issue. What is still
 ## Checks
 
 - [ ] `npm run format`, `npm run lint` and `npm run typecheck` pass
-- [ ] `npm run test:online` is green ([how](../CONTRIBUTING.md#heavy-work-runs-on-github))
+- [ ] All tests are green on GitHub: the checks of this pull request, or `npm run test:online` before it
+      ([how](../CONTRIBUTING.md#heavy-work-runs-on-github))
 - [ ] Examiner or traffic changed: `npm run test:online -- deep` gives no new fault
 - [ ] Stored city drives changed only on purpose, with the reason in the commit message
 - [ ] A new rule or a repaired false fault has a test

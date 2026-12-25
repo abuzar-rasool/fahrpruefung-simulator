@@ -34,28 +34,41 @@ export function surfaceName(tags) {
   return name !== 'cobbles' && ROUGH.includes(tags.smoothness) ? 'poor' : name;
 }
 
+const LIT = { yes: ['yes', 'automatic', 'limited', 'interval', 'sunset-sunrise', '24/7'], no: ['no', 'disused'] };
+export const litName = (tags) => Object.keys(LIT).find((name) => LIT[name].includes(tags.lit));
+
 export const bumpKind = (tags) => BUMP_KINDS.find((kind) => tags?.traffic_calming === kind);
 
-export function edgeSurfaces(ways, edges) {
+function edgesByName(ways, edges, nameOf) {
   const lines = new Map(ways.map((way) => [way.id, way]));
   const polys = new Map();
   const polyOf = (id) => polys.get(id) || polys.set(id, new Poly(lines.get(id).nodes)).get(id);
   const out = {};
   edges.forEach((edge, i) => {
     const ids = (edge.ways || []).filter((id) => lines.has(id));
-    if (!ids.some((id) => surfaceName(lines.get(id).tags))) return;
+    if (!ids.some((id) => nameOf(lines.get(id).tags))) return;
     const line = new Poly(edge.pts);
     const count = Math.max(1, Math.ceil(line.len / STEP));
     const share = new Map();
     for (let k = 0; k < count; k++) {
       const p = line.at((line.len * (k + 0.5)) / count);
       const gaps = ids.map((id) => polyOf(id).project(p.x, p.z).dist);
-      const name = surfaceName(lines.get(ids[gaps.indexOf(Math.min(...gaps))]).tags);
+      const name = nameOf(lines.get(ids[gaps.indexOf(Math.min(...gaps))]).tags);
       share.set(name, (share.get(name) || 0) + 1);
     }
     const [name, most] = [...share].sort((a, b) => b[1] - a[1])[0];
     if (name && most > count / 2) (out[name] ??= []).push(i);
   });
+  return out;
+}
+
+export const edgeLights = (ways, edges) => {
+  const { yes = [], no = [] } = edgesByName(ways, edges, litName);
+  return { yes, no };
+};
+
+export function edgeSurfaces(ways, edges) {
+  const out = edgesByName(ways, edges, surfaceName);
   delete out.asphalt;
   return Object.fromEntries(Object.keys(SURFACES).flatMap((name) => (out[name] ? [[name, out[name]]] : [])));
 }
