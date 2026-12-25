@@ -7,7 +7,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { readOnline } from '../../tools/add_city.js';
 import { cached, emptySources } from '../../tools/build_street_facts.js';
-import { assemble, modulesOf, packSteps, runSteps, stepsNamed, whyAgain } from '../../tools/city_steps.js';
+import { assemble, modulesOf, packSteps, runSteps, runTool, stepsNamed, whyAgain } from '../../tools/city_steps.js';
 import {
   bringRaw,
   buildList,
@@ -413,4 +413,13 @@ test('a source that gives nothing is named, each year of the traffic counts on i
     'traffic counts 2025 (BASt)',
   ]);
   assert.deepEqual(emptySources({ ...sources, counts: { features: [] } }), ['traffic counts of the city']);
+});
+
+test('a tool that stops gives its own reason and not only the command', (t) => {
+  const dir = folder(t);
+  put(dir, 'good.mjs', '');
+  put(dir, 'bad.mjs', "import assert from 'node:assert';\nassert.equal(1, 2, '8,7 worker roads');");
+  t.mock.method(process.stderr, 'write', () => true);
+  runTool(path.join(dir, 'good.mjs'));
+  assert.throws(() => runTool(path.join(dir, 'bad.mjs')), /^Error: bad\.mjs: AssertionError.*: 8,7 worker roads$/);
 });
