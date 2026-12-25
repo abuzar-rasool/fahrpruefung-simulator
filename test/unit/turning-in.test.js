@@ -17,6 +17,7 @@ const PACE = { street: 5, turn: 4.2, slows: 3.5, gains: 1.5 };
 const EMERGENCY = { brake: 6, seconds: 0.1 };
 const FIRM = { brake: 4, seconds: 0.1 };
 const LATER = [-5, 0, 5];
+const FOLLOWS = { pace: 6, apart: [8, 10, 12], before: 2, seconds: 2, lane: 50 };
 
 const laneInto = (c) => c.appr || c.lead || c.in.lane[c.inIdx];
 const isOpen = (c) => !c.bike && !c.closed && !c.far && !c.in.noAI && !c.out.noAI && laneInto(c).len > 14;
@@ -103,6 +104,28 @@ function meet({ car, own }, { left = 0, later = 0, stops = false }) {
   return seen;
 }
 
+function followOut(own, apart) {
+  const pace = Math.min(FOLLOWS.pace, own.vmax);
+  let way = own.poly.len - FOLLOWS.before - apart;
+  putCar(own.in, own.inIdx, 2, pace);
+  P.ind = signalSide(own);
+  const w = Object.assign(mkVeh('car'), { aggr: false, v0f: 0.9 });
+  placeOnLane(w, own.in, own.inIdx, 1);
+  Object.assign(w, { conn: own, poly: own.poly, next: null, s: Math.max(0, way + apart), v: pace });
+  setPose(w);
+  Object.assign(TR, { density: 0, veh: [w] });
+  let firm = 0;
+  for (let t = 0; t < FOLLOWS.seconds; t += DT) {
+    way += pace * DT;
+    moveLearner(own, way, pace, 0);
+    TR.time += DT;
+    navInfo(w);
+    stepVeh(w, DT);
+    if (w.acc < -FIRM.brake) firm += DT;
+  }
+  return firm;
+}
+
 const found = {
   passed: 0,
   touched: [],
@@ -114,6 +137,8 @@ const found = {
   inTheWay: 0,
   stopped: 0,
   nervous: [],
+  followed: 0,
+  looksBack: [],
 };
 const at = (id, { car, own }, more) => `${id}: car ${car.id}, learner ${own.id}, ${more}`;
 
@@ -145,6 +170,16 @@ function crossTheWay(id, places) {
     }
 }
 
+function followSomebody(id) {
+  const long = ({ out, outIdx }) => out.lane[outIdx]?.len > FOLLOWS.lane;
+  const ways = MAP.nodeList.flatMap(({ conns }) => conns.filter((own) => isOpen(own) && long(own)));
+  for (const own of evenly(ways, PLACES))
+    for (const apart of FOLLOWS.apart) {
+      found.followed++;
+      if (followOut(own, apart) > FIRM.seconds) found.looksBack.push(`${id}: ${own.id}, ${apart} m apart`);
+    }
+}
+
 test.before(() => {
   for (const { id } of CITIES) {
     useTown(id);
@@ -153,6 +188,7 @@ test.before(() => {
     const beside = all.filter(({ car, own }) => !car.node.cr[car.id + '|' + own.id] && besideEachOther(car, own));
     passInTheMouth(id, [...evenly(beside, PLACES), ...narrowest(beside)]);
     crossTheWay(id, evenly(all.filter(crosses), PLACES / 2));
+    followSomebody(id);
   }
 });
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
@@ -180,4 +216,9 @@ test('a car stops for a learner who pulls out in front of it, and seldom stands 
 test('a car drives on calmly while the learner rolls up to the line and stops there', () => {
   assert.deepEqual(found.nervous, []);
   assert.ok(found.stopped > 100, `only ${found.stopped} meetings`);
+});
+
+test('a car does not brake at the end of a junction for the learner who follows it', () => {
+  assert.deepEqual(found.looksBack, []);
+  assert.ok(found.followed > 300, `only ${found.followed} meetings`);
 });

@@ -462,8 +462,8 @@ function apartFrom(v, W) {
   return staysBehindRider(v, W) || ridesAhead(v, W) ? BIKE_GAP.town : 0.25;
 }
 const LEARNER_NEXT = { seconds: [1, 2], least: 0.8 };
-const learnerTurnsInto = (P, v) =>
-  MAP.info.city && !!P.jx && !!P.conn && !v.conn && P.conn.out === v.e && P.v >= LEARNER_NEXT.least;
+const learnerTurnsInto = (P, { conn, e, idx }) =>
+  MAP.info.city && !!P.jx && !conn && P.conn?.out === e && P.conn.outIdx !== idx && P.v >= LEARNER_NEXT.least;
 const REAR_AXLE = 1.3;
 function learnerMoving(P, seconds) {
   const turned = (P.yawRate || 0) * seconds;
@@ -536,8 +536,11 @@ function playerLead(v, P, n) {
   if (!v.conn || !learnerPassesBeside(P, v.conn)) learnerInPath(P, P, n, room);
   const atLine = learnerAtLine(P, v);
   if (atLine) learnerInPath(P, atLine, n, room, meetsAtLine(P, v));
-  if (learnerTurnsInto(P, v))
-    for (const seconds of LEARNER_NEXT.seconds) learnerInPath(P, learnerFurther(P, P.conn, P.v * seconds), n, room);
+  if (learnerTurnsInto(P, v)) {
+    const toExit = P.conn.poly.len - learnerAt(P);
+    for (const seconds of LEARNER_NEXT.seconds)
+      learnerInPath(P, learnerFurther(P, P.conn, Math.min(P.v * seconds, toExit)), n, room);
+  }
   if (TR.learnerBacksUp && P.sv < -0.05)
     for (const seconds of BACKING_NEXT) learnerInPath(P, learnerMoving(P, seconds), n, room);
 }
