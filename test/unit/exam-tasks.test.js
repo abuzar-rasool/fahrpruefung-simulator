@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CW } from '../../js/core/carriageway.js';
 import { EXAM, autobahnSeconds } from '../../js/core/exam-route.js';
-import { latestSeconds, routeSeconds } from '../../js/core/exam-tasks.js';
+import { latestSeconds, longestSeconds, routeSeconds } from '../../js/core/exam-tasks.js';
 import { ROUND } from '../../js/core/exam-round.js';
 import { MAP, START } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
@@ -15,6 +15,10 @@ const seedsOf = ({ profile }) => (profile === 'district' ? 25 : 6);
 
 test('a round trip out of town is never planned longer than a mock test may be', () => {
   assert.ok(ROUND.latest <= latestSeconds());
+});
+
+test('a driver who needs 9 % longer than planned still finishes every mock test', () => {
+  for (const seconds of [longestSeconds(), ROUND.latest, EXAM.autobahn.latest]) assert.ok(seconds * 1.09 <= EXAM.max);
 });
 
 function assertDrivable(route, label) {
@@ -42,7 +46,7 @@ for (const city of CITIES)
         assert.ok(AT_THE_END.includes(route.at(-1).task), `${label}: ${tasks}`);
         assert.equal(new Set(tasks.filter((task) => ON_THE_WAY.includes(task))).size, 2, `${label}: ${tasks}`);
         const seconds = routeSeconds(MAP, MAP.edges[START.edge], 0, route, autobahnSeconds(CW));
-        assert.ok(seconds <= latestSeconds() && seconds >= EXAM.shortest, `${label}: ${seconds} s`);
+        assert.ok(seconds <= longestSeconds() && seconds >= EXAM.shortest, `${label}: ${seconds} s`);
         assert.ok(Math.abs(seconds - info.route.min * 60) < 5, `${label}: ${seconds} s, ${info.route.min} min`);
         for (const { task, out, node } of route) {
           const e = MAP.edges[out];

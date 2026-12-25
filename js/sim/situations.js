@@ -1,3 +1,4 @@
+import { BEND, secondsOver } from '../core/bends.js';
 import { MAP, limitNow, metresTogether, sigState, yieldsTo } from '../core/map.js';
 import { levelAt } from '../core/levels.js';
 import { onCarriageway } from '../core/pavement.js';
@@ -29,8 +30,21 @@ function sideBySide(a, b) {
 }
 export const range = (a, b) =>
   turnsAcross(a, b) || turnsAcross(b, a) ? sideBySide(a, b) : a.node.cr[a.id + '|' + b.id];
-export const carPace = (e) => Math.min(ms(limitNow(e, SIM.env)) * CAR.share, e.vcap || Infinity);
-export const usualPace = (type, way) => (type === 'bike' ? BIKE.pace : Math.min(...way.map((c) => carPace(c.in))));
+export const freePace = (e) => ms(limitNow(e, SIM.env)) * CAR.share;
+export const carPace = (e, line = e.poly, from = 0, cross = BEND.car) =>
+  (line.len - from) / secondsOver(line, freePace(e), cross, from);
+export function usualPace(type, way, toLine) {
+  if (type === 'bike') return BIKE.pace;
+  let pace = Infinity;
+  let left = toLine;
+  for (let k = way.length - 1; k >= 0 && (left > 0 || pace === Infinity); k--) {
+    const { in: e, inIdx } = way[k];
+    const lane = e.lane[inIdx];
+    pace = Math.min(pace, carPace(e, lane, clamp(lane.len - left, 0, lane.len - 1)));
+    left -= lane.len + (way[k - 1]?.poly.len ?? 0);
+  }
+  return pace;
+}
 
 export const givesWay = ({ node: n, in: e, turn }) =>
   n.type !== 'pass' && (n.type !== 'prio' || turn === 'left' || !n.prio.includes(e.id));
@@ -292,7 +306,7 @@ function startsOf({ type, arm, conn }, theirs, [near, far]) {
   for (let back = most; back >= near; back -= START.step) {
     const place = startPlace(type, arm, conn, back);
     const { x, z, dx, dz } = place.lane.at(place.s);
-    const time = (place.back + theirs) / usualPace(type, [...place.chain, conn]);
+    const time = (place.back + theirs) / usualPace(type, [...place.chain, conn], place.back);
     list.push({ ...place, x: x + dz * side, z: z - dx * side, time });
   }
   return list;

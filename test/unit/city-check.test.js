@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { MAP, START, buildPieceMap, setCityGraph } from '../../js/core/map.js';
+import { Poly } from '../../js/core/util.js';
 import { decodeBuildingTile, encodeBuildingTile } from '../../js/core/tiles.js';
 import { CITIES } from '../../js/data/cities.js';
 import {
@@ -113,7 +114,12 @@ test('a start that nobody has confirmed is named, but does not fail the city', (
 });
 
 test('the share outside town counts country roads and the Autobahn by driving time', () => {
-  const road = (id, kind, limit, len) => ({ id, kind, limit, len });
+  const straight = (len) =>
+    new Poly([
+      { x: 0, z: 0 },
+      { x: len, z: 0 },
+    ]);
+  const road = (id, kind, limit, len) => ({ id, kind, limit, len, poly: straight(len) });
   const M = {
     nodes: {},
     edges: { a: road('a', 'town', 50, 500), b: road('b', 'land', 100, 1000), r: road('r', 'ramp', 50, 500) },

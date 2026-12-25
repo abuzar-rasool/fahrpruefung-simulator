@@ -23,6 +23,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Demo drive.** Before a right turn it stays behind a cyclist. Before, it could pass them just before the junction, and they had to brake hard.
 - **Trams above a tunnel.** You no longer get a mistake for a tram or car on the street above you.
 - **Slow car in front.** A parked car that pulls out in front of you now drives at a normal speed afterwards.
+- **Slow bends.** Cars slow down only before a tight bend, not on the whole street. On many long streets they now drive as fast as the limit allows.
+- **Time in the mock test.** The planned route is shorter, so you can also finish when you drive slowly.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
@@ -35,6 +37,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
 - **Straßenbahn über dem Tunnel.** Du bekommst keinen Fehler mehr für Fahrzeuge auf der Straße über dir.
 - **Langsames Auto vor dir.** Ein parkendes Auto, das vor dir ausfährt, fährt danach normal schnell weiter.
+- **Zeit in der Probeprüfung.** Die geplante Strecke ist kürzer. So schaffst du sie auch, wenn du langsam fährst.
+- **Enge Kurven.** Autos bremsen nur noch vor der Kurve, nicht mehr auf der ganzen Straße.
 
 ## 2.5.0 (2026-12-25)
 
