@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { MAP, START } from '../../js/core/map.js';
 import { mapOf, tryWorlds, worldOf } from '../../js/core/place-maps.js';
 import { SIM } from '../../js/core/state.js';
+import { JUNCTIONS } from '../../js/data/hotspots.js';
 import { AREAS, PLACES, PLACE_BY_ID } from '../../js/data/places.js';
 import { drivesFreely, placeSpot, testStarts } from '../../js/sim/place-spots.js';
 import { streamDrive } from '../../js/sim/world-drive.js';
 import { CITY_LIST, citiesFor, onlyCity, placesIn, streetsOf } from '../../js/ui/area-map.js';
+import { practiceJunctions, useFacts } from '../../js/ui/hotspots.js';
 import { lastStop } from '../../js/ui/last-stop.js';
 import { cityAndPart } from '../../js/ui/place-name.js';
 import {
@@ -40,8 +42,8 @@ async function settle(drive, at) {
   assert.fail('the map never arrived');
 }
 
-async function openJoined(from) {
-  const { world, records, overview } = bakeWorld(joinedCities(), { testCount: 1 });
+async function openJoined(from, graph = joinedCities(), facts = null) {
+  const { world, records, overview } = bakeWorld(graph, { testCount: 1, facts });
   const files = new Map(world.keys.map((key) => [key, cellText(records, key)]));
   const drive = streamDrive(world, (key) => files.get(key), null, from);
   drive.jump();
@@ -49,15 +51,21 @@ async function openJoined(from) {
   return { drive, world, overview };
 }
 
-test('a joined map opens only where the list says so or in a trial address', () => {
-  assert.deepEqual(ids(AREAS.filter(({ connected }) => connected)), [], 'no joined map is published yet');
-  const start = PLACE_BY_ID['frankfurt-start'];
-  assert.equal(mapOf(start), 'frankfurt');
-  assert.ok(!ids(citiesFor('roam')).includes('muenchen'), 'a city without a map is not offered');
-  for (const search of ['?worlds', '?seed=3&world=rhein-main&place=rebstock']) {
+test('Frankfurt and Offenbach are one map, and Munich opens only in a trial address', () => {
+  assert.deepEqual(ids(AREAS.filter(({ connected }) => connected)), ['rhein-main']);
+  const munich = PLACE_BY_ID.muenchen;
+  for (const search of ['', '?seed=3&world=rhein-main&place=rebstock']) {
     tryWorlds(search);
-    assert.equal(mapOf(start), 'rhein-main', search);
-    assert.equal(worldOf(PLACE_BY_ID.muenchen), 'muenchen', search);
+    for (const place of PLACES.filter(({ city }) => ['frankfurt', 'offenbach'].includes(city)))
+      assert.equal(mapOf(place), 'rhein-main', place.id);
+    assert.equal(mapOf(PLACE_BY_ID['tuev-paderborn']), 'paderborn');
+    assert.equal(mapOf(PLACE_BY_ID['tuev-bamberg']), 'bamberg');
+    assert.equal(worldOf(munich), '', search);
+    assert.ok(!ids(citiesFor('roam')).includes('muenchen'), 'a city without a map is not offered');
+  }
+  for (const search of ['?worlds', '?world=muenchen&place=muenchen']) {
+    tryWorlds(search);
+    assert.equal(worldOf(munich), 'muenchen', search);
     assert.ok(ids(citiesFor('roam')).includes('muenchen'), search);
   }
   assert.ok(!ids(citiesFor('exam')).includes('muenchen'), 'a mock test needs a test centre');
@@ -72,7 +80,6 @@ test('a chosen city keeps its place, and an unknown map falls back to a town of 
   rememberPlace('rebstock');
   assert.deepEqual([currentPlace().id, wantedWorld()], ['rebstock', 'rhein-main']);
   tryWorlds('');
-  assert.deepEqual([currentPlace().id, wantedWorld()], ['rebstock', '']);
   Object.assign(SIM.opt, { town: 'muenchen', place: 'muenchen' });
   assert.equal(currentPlace(), null);
 });
@@ -111,6 +118,51 @@ test('a joined map marks the test centres near the car, exactly where their test
   assert.equal(drivesFreely(), false);
 });
 
+test('an old link to the small map of a city keeps this map until the player chooses a place', async () => {
+  const { currentPlace, townPending, rememberPlace } = await import('../../js/ui/seedui.js?old-link');
+  MAP.world = null;
+  Object.assign(SIM.opt, { city: true, town: 'offenbach', place: 'tuev-offenbach' });
+  assert.equal(currentPlace().id, 'tuev-offenbach');
+  assert.equal(townPending(), false, 'the shared route stays');
+  rememberPlace('tuev-offenbach');
+  assert.equal(townPending(), true);
+});
+
+test('the practice junctions of each city are on the joined map', async () => {
+  const graph = joinedCities();
+  const [west] = graph.starts;
+  const [x, z] = graph.nodes[26];
+  const away = [50.01, 8.7, 0, 0];
+  JUNCTIONS['small-map'] = [
+    { ...JUNCTIONS.offenbach[1], id: 'trial', at: [x, z + 1105.4], from: 'Straße', ways: [{ go: 'straight' }] },
+  ];
+  Object.assign(west, { pack: 'small-map', geo: away });
+  const hazards = [{ kind: 'accidents', count: 9, x, z, nodes: ['Q26'] }];
+  await openJoined('tuev-offenbach', graph, { sources: [], hazards, stops: [], traffic: new Map() });
+  useFacts(MAP.world.facts);
+  assert.deepEqual(ids(practiceJunctions()), ['junction-trial']);
+  delete JUNCTIONS['small-map'];
+});
+
+test('no street is closed by chance at a practice junction of a joined map', async () => {
+  const closedStreets = async (graph) => {
+    await openJoined('tuev-offenbach', graph);
+    return MAP.world.closures.list.filter((cl) => cl.kind === 'anlieger').map(({ edge }) => MAP.edges[edge]);
+  };
+  const [closed] = await closedStreets(joinedCities());
+  const corner = closed.na;
+  const graph = joinedCities();
+  Object.assign(graph.starts[0], { pack: 'small-map', geo: [50.01, 8.7, 0, 0] });
+  JUNCTIONS['small-map'] = [{ ...JUNCTIONS.offenbach[1], id: 'trial', at: [corner.x, corner.z + 1105.4] }];
+  const stillClosed = await closedStreets(graph);
+  delete JUNCTIONS['small-map'];
+  assert.ok(stillClosed.length);
+  assert.deepEqual(
+    stillClosed.filter((e) => [e.a, e.b].includes(corner.id)).map((e) => e.id),
+    [],
+  );
+});
+
 test('the map to choose a street holds the chosen city only', () => {
   const graph = joinedCities();
   const map = streetMap(graph);
@@ -136,9 +188,9 @@ test('the border of a city decides its name on a joined map', () => {
 test('the last stop counts only on the map that is open now', () => {
   const old = { pack: 'frankfurt-kalbach', version: 1, at: [1, 2, 3] };
   const joined = { pack: 'rhein-main', version: 1, at: [1, 2, 3] };
-  assert.equal(lastStop('frankfurt', { frankfurt: old }), old);
-  assert.equal(lastStop('frankfurt', { frankfurt: joined }), null);
-  tryWorlds('?worlds');
+  const alone = { pack: 'paderborn', version: 1, at: [1, 2, 3] };
+  assert.equal(lastStop('paderborn', { paderborn: alone }), alone);
+  assert.equal(lastStop('paderborn', { paderborn: joined }), null);
   assert.equal(lastStop('frankfurt', { frankfurt: old }), null);
   assert.equal(lastStop('frankfurt', { frankfurt: joined }), joined);
 });

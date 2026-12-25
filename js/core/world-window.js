@@ -2,6 +2,9 @@ import { decodeCell, prepareView, retainCells, runSlice } from './world-cells.js
 import { WORLD_SIZE, WORLD_VERSION, testNumber } from './world-format.js';
 
 export const WINDOW = { step: 96, load: 1216, ahead: 480, drop: 1728, parallel: 6 };
+const SHARE = { least: 1.5, most: 40, ofPicture: 0.1 };
+export const workTime = (sincePicture, standing) =>
+  standing ? SHARE.most : Math.min(SHARE.most, Math.max(SHARE.least, sincePicture * SHARE.ofPicture));
 const distance = (x, z, i, j) =>
   Math.hypot(
     Math.max(i * WORLD_SIZE - x, 0, x - (i + 1) * WORLD_SIZE),
@@ -169,9 +172,6 @@ export function worldWindow(world, read, { pins = null, change = null } = {}) {
     },
     get view() {
       return current;
-    },
-    get working() {
-      return !!next && !next.error && (next.waiting.length > 0 || !!next.job);
     },
     get pending() {
       return !!next && !next.publish;

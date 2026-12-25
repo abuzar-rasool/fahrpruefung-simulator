@@ -58,7 +58,7 @@ function sumAlong(tree, value) {
 }
 
 export function planRound(ctx) {
-  const { M, net, ways, R, from, first, quiet, corners, things, district, autobahn, usable } = ctx;
+  const { M, net, ways, R, from, first, quiet, parking, corners, things, district, autobahn, usable } = ctx;
   const { edges } = net;
   const home = edges[from >> 1].poly.at(edges[from >> 1].len / 2);
   const gapHome = (k) => {
@@ -75,7 +75,7 @@ export function planRound(ctx) {
   });
   const fastEnough = quiet.filter(([k]) => !(edges[k >> 1].limit < ROUND.braking));
   const tasks = { gb: fastEnough, turn: corners.length > 1 ? corners : [], box: boxes };
-  const ends = { last: near(quiet), rev: near(corners) };
+  const ends = { last: near(parking), rev: near(corners) };
   const outside = (link) => {
     const there = roadSeconds(link.c.out);
     return (isOutside(link.c.out) ? there : 0) + (isOutside(edges[link.from >> 1]) ? link.secs - there : 0);

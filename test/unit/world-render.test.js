@@ -13,6 +13,7 @@ import { worldCover } from '../../js/render/ground-cover.js';
 import { mapRoads, roadIndex } from '../../js/render/stream-mesh.js';
 import { plateAt } from '../../js/render/world.js';
 import { squareAt } from '../../js/render/squares.js';
+import { RIVER } from '../../js/render/river.js';
 import { signQuad, worldSquares } from '../../js/render/world-squares.js';
 import { bakeWorld, cellText } from '../../tools/split_world.js';
 import { gridTown } from '../helpers/world.js';
@@ -79,6 +80,44 @@ test('the far view knows the walls and ramps of an underpass from the cells alon
     for (const road of roads) for (const { open } of road.sections || []) walls += open?.length || 0;
   }
   assert.ok(walls > 0);
+});
+
+test('a bridge at street level is as long in the cells as on the whole map, and stops before a junction', () => {
+  const graph = gridTown();
+  graph.ways = [
+    { c: 'secondary', bridge: 'yes', p: [80, 270, 150, 270] },
+    { c: 'secondary', bridge: 'yes', p: [388, 270, 394, 270] },
+  ];
+  const { world, records, details } = bakeWorld(graph);
+  const spans = [];
+  const inJunction = new Set();
+  for (const key of world.keys) {
+    if (!details.has(key)) continue;
+    const { roads } = workerDetail(key, cellText(records, key));
+    assert.deepEqual(roads, details.get(key).roads, key);
+    for (const road of roads) {
+      if (MAP.edgeList[road.i].levels && !road.flat) inJunction.add(road.i);
+      for (const [a] of road.flat || []) spans.push(a - road.trimA);
+    }
+  }
+  assert.ok(spans.length > 0 && spans.includes(0), String(spans));
+  assert.ok(inJunction.size > 0, 'a bridge that lies in a junction has no railing');
+});
+
+test('the piers of a bridge on the cell map go on below the street, down into the water', () => {
+  const graph = gridTown();
+  graph.edges.push([11, 30, 'town', 0, 50, 1, []]);
+  graph.ways = [{ c: 'secondary', bridge: 'yes', p: [250, 144, 380, 396] }];
+  const { world, records } = bakeWorld(graph);
+  const cells = new Map(world.keys.map((k) => [k, finish(decodeCell(k, cellText(records, k)))]));
+  const M = finish(prepareView(world, null, cells))();
+  M.info = world.info;
+  M.world.props.signs = [];
+  const squares = worldSquares(M, { uv: new Map(), plateAt });
+  const made = ['0,0', '0,1', '1,0', '1,1'].flatMap((key) => finish(squares.build(key)));
+  const feet = made.filter((mesh) => mesh.boxes && mesh.order).flatMap((mesh) => mesh.boxes);
+  assert.ok(feet.length > 0);
+  for (const [, y, , , , height] of feet) assert.ok(y + height / 2 <= 0 && y - height / 2 < RIVER.deep);
 });
 
 test('world ground rows align across negative and non-integral cover boundaries', () => {

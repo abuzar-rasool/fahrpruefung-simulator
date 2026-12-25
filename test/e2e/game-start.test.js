@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POLL } from '../helpers/browser.js';
 import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
@@ -61,11 +62,12 @@ test(
   async () => {
     const g = await game('?nointro');
     for (const mode of ['exam', 'train', 'free', 'demo']) {
-      const r = await g.page.evaluate((m) => {
-        startDrive(m);
+      await g.page.evaluate((m) => startDrive(m), mode);
+      await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+      const r = await g.page.evaluate(() => {
         for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT);
         return { state: SIM.state, t: EX.t, city: MAP.city };
-      }, mode);
+      });
       await g.page.waitForTimeout(300);
       assert.equal(r.state, 'drive', mode);
       assert.equal(r.city, true, mode);

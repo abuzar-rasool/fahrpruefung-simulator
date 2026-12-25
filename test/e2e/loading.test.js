@@ -1,4 +1,4 @@
-import test, { after, before, describe } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,7 +30,7 @@ test('the loading screen names the chosen place, shows its picture and gives way
   await g.page.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 90000 });
   assert.equal(await g.page.locator('#menu').isVisible(), true);
   assert.equal((await screen(g.page)).text, 'Geladen');
-  assert.ok(!g.requests.some((url) => /place-(?!frankfurt\.)/.test(url)), 'only one picture is downloaded');
+  assert.ok(!g.requests.some((url) => /brand\/place-(?!frankfurt\.)/.test(url)), 'only one picture is downloaded');
   assert.deepEqual(g.errors, []);
 });
 
@@ -103,87 +103,14 @@ test(
   },
 );
 
-describe('a place in another city loads that city and starts the chosen drive there', () => {
-  const errors = [];
-  let srv;
-  let br;
-  let page;
-  let reached = 'the first menu';
-  const from = (step) => assert.equal(reached, step, 'the step before this one did not end');
-  const ready = () => page.waitForFunction(() => document.getElementById('boot')?.hidden, null, POLL);
-  const pauseIn = async (town) => {
-    await page.waitForFunction((t) => new URLSearchParams(location.search).get('town') === t, town, POLL);
-    await page.waitForFunction(
-      () => document.getElementById('boot')?.hidden && document.getElementById('drive')?.checkVisibility(),
-      null,
-      POLL,
-    );
-    await page.waitForFunction(() => !/[?&](go|place|at)=/.test(location.search), null, POLL);
-    await page.waitForTimeout(500);
-    await page.keyboard.press('Escape');
-    return page.locator('#pMode').innerText();
-  };
-
-  before(async () => {
-    srv = await serve();
-    br = await browser();
-    page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
-    page.setDefaultTimeout(POLL.timeout);
-    page.on('pageerror', (e) => errors.push(String(e)));
-    await page.addInitScript(visitor);
-  });
-  after(async () => {
-    await br?.close();
-    srv?.close();
-  });
-
-  test('a free drive in another city', ONE_TEST, async () => {
-    from('the first menu');
-    await page.goto(srv.url + 'drive.html?town=offenbach&city=1&mute');
-    await ready();
-    await page.click('#bObNoCam');
-    await page.click('#bRoam');
-    await page.click('#startList [data-start="city:frankfurt"]');
-    await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
-    assert.deepEqual(errors, []);
-    reached = 'the free drive';
-  });
-
-  test('then a mock test with hints, in the city chosen last', ONE_TEST, async () => {
-    from('the free drive');
-    await page.click('#bMenu');
-    await page.click('#bExam');
-    assert.equal(
-      await page.locator('#startList [aria-checked="true"]').getAttribute('data-start'),
-      'city:frankfurt',
-      'the city chosen last',
-    );
-    await page.click('#startHints');
-    await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt-kalbach'), /^Probeprüfung mit Hinweisen · /);
-    assert.deepEqual(errors, []);
-    reached = 'the mock test';
-  });
-
-  test('then a free drive again, where the last one ended', ONE_TEST, async () => {
-    from('the mock test');
-    await page.click('#bMenu');
-    await page.click('#bRoam');
-    await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
-    assert.deepEqual(errors, []);
-  });
-});
-
-async function visit(cache, before = async (page) => {}) {
+async function visit(cache, query = '?town=offenbach&city=1&mute', before = async (page) => {}) {
   const srv = await serve(undefined, cache);
   const br = await browser({ picture: false });
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
   page.setDefaultTimeout(POLL.timeout);
   await page.addInitScript(visitor);
   await before(page);
-  await page.goto(srv.url + GAME + '?town=offenbach&city=1&mute');
+  await page.goto(srv.url + GAME + query);
   await page.waitForFunction(() => document.getElementById('boot').hidden, null, POLL);
   const close = async () => {
     await br.close();
@@ -198,7 +125,7 @@ test(
   async () => {
     let release;
     const held = new Promise((ok) => (release = ok));
-    const { page, close } = await visit('no-store', (page) =>
+    const { page, close } = await visit('no-store', '?world=rhein-main&place=tuev-offenbach&mute', (page) =>
       page.route(/lara-[^/]+\.glb/, async (route) => {
         await held;
         await route.continue();

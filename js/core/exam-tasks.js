@@ -1,4 +1,4 @@
-import { boxPlaces, boxStreet, placeBoxes, placePracticeBoxes } from './bays.js';
+import { boxPlaces, boxStreet, placeBoxes, placePracticeBoxes, roomToPark } from './bays.js';
 import { EXAM, planSeconds, quietStraight, reach, roadNet, stepsTo } from './exam-route.js';
 import { countRushed } from './lane-choice.js';
 import { loopRoads } from './open-roads.js';
@@ -75,7 +75,8 @@ const parkingStreet = (e) =>
   !e.oneway &&
   !e.bay &&
   e.core.len >= PARKING_ROOM &&
-  Math.abs(e.poly.turn(e.len / 2 - 20, e.len / 2 + 20)) < 0.1;
+  Math.abs(e.poly.turn(e.len / 2 - 20, e.len / 2 + 20)) < 0.1 &&
+  roomToPark(e);
 export const brakingRoom = (e) => !(e.limit < BRAKING_KMH) && quietStraight(e);
 const brakingStreet = (e) => !e.median && brakingRoom({ ...e, oneway: false });
 const bothWays = (edges) => edges.flatMap((e) => (e.oneway ? [1] : [1, -1]).map((side) => ({ e, side })));
@@ -135,8 +136,10 @@ function onTheRoute(plan, route, kind, places) {
   const seen = new Map(places.map((p) => [p.k, p]));
   const spots = [];
   route.forEach((st, k) => {
-    const place = seen.get(plan.stateAfter(route.slice(0, k + 1)));
-    if (place && k > 3 && !st.task && !st.goal && !st.back) spots.push([k, place]);
+    const way = route.slice(0, k + 1);
+    const place = seen.get(plan.stateAfter(way));
+    if (place && k > 3 && !st.task && !st.goal && !st.back && plan.secondsOf(way) > FIRST_TASK_S)
+      spots.push([k, place]);
   });
   for (const [k, place] of shuffled(R, spots)) {
     const first = route.findIndex((st) => st.leg === route[k].leg);
@@ -225,12 +228,16 @@ function bestTrip(plan, planned, parking, lists) {
   return best;
 }
 
+function hasOnlyPlace(places, e) {
+  return places.some((own) => own.e === e && !places.some((q) => q.e !== e && q.angle === own.angle));
+}
+
 export function completeTasks(M, seed, { start, usable, inLoop = false, abSecs = 0, moveParking }) {
   const boxes = boxPlaces(M);
   const planned = M.route;
   if (planned.length && (!endsWithTask(planned) || tasksOnTheWay(planned) < NEEDED)) {
     let plan = planner(M, seed, { start, usable, inLoop, abSecs, latest: latestSeconds() });
-    const parking = directed(plan.net, bothWays(M.edgeList.filter(parkingStreet)));
+    const parking = directed(plan.net, bothWays(M.edgeList.filter((e) => parkingStreet(e) && !hasOnlyPlace(boxes, e))));
     const lists = [
       ['box', boxes],
       ['gb', bothWays(M.edgeList.filter(brakingStreet))],
@@ -256,7 +263,10 @@ export function completeTasks(M, seed, { start, usable, inLoop = false, abSecs =
       M.route = route;
     }
   }
-  const p = M.edges[start].poly.at(M.edges[start].len / 2);
-  placePracticeBoxes(M, boxes, new Set([...taskEdges(M, M.route), ...M.route.map((st) => st.out)]), p);
+  placePracticeBoxes(M, boxes, {
+    tasks: taskEdges(M, M.route),
+    route: new Set(M.route.map((st) => st.out)),
+    home: M.edges[start].poly.at(M.edges[start].len / 2),
+  });
   M.role.boxes = M.edgeList.filter((e) => e.bay?.boxes).map((e) => e.id);
 }

@@ -219,3 +219,20 @@ test('the test bot follows a bend to a parking bay and touches neither the kerb 
     assert.deepEqual(parkInBay(bays[0]), [], `${id} ${bays[0].e.id}`);
   }
 });
+
+const BENDS_BACK = ['q724>q725', 'q1384>q1399'];
+
+test('the test bot stays on a street that bends back beside the turn it came from', () => {
+  useTown('offenbach', 1);
+  for (const id of BENDS_BACK) {
+    const c = MAP.nodeList.flatMap((n) => n.conns || []).find((q) => q.id === id);
+    const bot = botBefore(c);
+    const atTheEnd = () => P.e === c.out && !P.jx && P.apDist < RUN_OUT;
+    bot.run(() => {
+      Object.assign(TR, { veh: [], peds: [], parked: [] });
+      return !!EX.crash || atTheEnd();
+    }, 120);
+    const mistakes = EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+    assert.deepEqual({ end: atTheEnd(), mistakes }, { end: true, mistakes: [] }, id);
+  }
+});

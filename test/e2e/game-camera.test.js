@@ -43,20 +43,24 @@ test('no camera: the home screen stays quiet, and the setup goes on with the loo
   await g.page.locator('#bObAllow').click();
   await g.page.waitForFunction(() => OB.pg === 'err', null, POLL);
   await g.page.locator('#bObNoCam2').click();
+  const menu = await g.page.evaluate(() => ({
+    state: SIM.state,
+    open: OB.open,
+    home: !document.getElementById('menu').hidden,
+  }));
+  await g.page.evaluate(() => APP.startDrive('exam'));
+  await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
   const r = await g.page.evaluate(() => {
-    const menu = { state: SIM.state, open: OB.open, home: !document.getElementById('menu').hidden };
-    APP.startDrive('exam');
     for (let i = 0; i < 120; i++) step(DT);
     return {
-      menu,
       state: SIM.state,
       lookKeys: INPUT.lookKeys,
       camOnly: document.documentElement.classList.contains('camOnly'),
       cam: SIM.opt.cam,
     };
   });
+  assert.deepEqual(menu, { state: 'menu', open: false, home: true });
   assert.deepEqual(r, {
-    menu: { state: 'menu', open: false, home: true },
     state: 'drive',
     lookKeys: true,
     camOnly: false,

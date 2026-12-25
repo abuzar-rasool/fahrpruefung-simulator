@@ -8,8 +8,7 @@ import { SHARED, cityRecord, fetchExtract, packDir, relationsOf, sourcesOf } fro
 import { readExtract } from './osm_pbf.js';
 import { DRIVABLE } from './build_city.js';
 import { isPage, zipEntries } from './lod2_bulk.js';
-import { carriedOver } from '../js/core/starts.js';
-import { JUNCTIONS } from '../js/data/hotspots.js';
+import { junctionsOf } from '../js/core/starts.js';
 import { isTrainedJunction } from '../js/sim/spots.js';
 import {
   HOTSPOT_FIELDS,
@@ -212,16 +211,6 @@ export const unionBox = (boxes) => ({
   n: Math.max(...boxes.map((b) => b.n)),
   e: Math.max(...boxes.map((b) => b.e)),
 });
-
-export const junctionsOf = ({ id, geo, starts }) =>
-  starts
-    ? starts.flatMap((start) =>
-        (JUNCTIONS[start.pack] || []).map((junction) => ({
-          ...junction,
-          at: carriedOver(junction.at, start.geo, geo),
-        })),
-      )
-    : JUNCTIONS[id] || [];
 
 export function factsOf(graph, sources) {
   const { accidents, elements, oneways, timetable, municipalities, counts, known, stationTables, land, zone } = sources;

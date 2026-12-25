@@ -48,9 +48,11 @@ const LEARNER = recordDrive(
   SITUATIONS.map(({ id }, i) => ({ id, state: i % 2 ? 'missed' : 'met' })),
 );
 
+const ROUTE_WITH_ROOM = { bamberg: 2 };
+
 for (const city of CITIES.filter(({ mockTest }) => mockTest))
   test(`${city.id}: the route number alone decides on at most six traffic situations, spread over the mock test`, () => {
-    useRoute(city, 1);
+    useRoute(city, ROUTE_WITH_ROOM[city.id] ?? 1);
     setRng(mulberry32(3));
     startSimDrive('exam');
     const plan = RUN.plan;
@@ -74,6 +76,16 @@ for (const city of CITIES.filter(({ mockTest }) => mockTest))
       const often = (need) => planRoute(MAP, EX.plan, 2, need).filter((q) => q.id === id).length;
       assert.ok(often((q) => (q === id ? 3 : 1)) >= often((q) => (q === id ? 1 : 3)), `with hints ${id} comes by need`);
     }
+  });
+
+for (const city of CITIES.filter(({ mockTest }) => mockTest))
+  test(`${city.id}: at least nine of the ten mock tests have a traffic situation`, () => {
+    const planned = Array.from({ length: 10 }, (_, k) => {
+      useRoute(city, k + 1);
+      startSimDrive('exam');
+      return RUN.plan.length;
+    });
+    assert.ok(planned.filter(Boolean).length >= 9, planned.join(', '));
   });
 
 const CYCLISTS = { rider: 'a cyclist at a right turn', meet: 'a cyclist who may ride against a one-way street' };

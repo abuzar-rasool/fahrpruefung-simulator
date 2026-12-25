@@ -1,7 +1,7 @@
 (() => {
   const root = document.documentElement;
   const GAME_ADDRESS =
-    /[?&](town|seed|city|go|lesson|onboard|phone|street|district|time|weather|nointro|debug|live|webgpu)\b/;
+    /[?&](town|world|seed|city|go|lesson|onboard|phone|street|district|time|weather|nointro|debug|live|webgpu)\b/;
   const coarse = matchMedia('(pointer: coarse)').matches;
   const phone = coarse && Math.min(screen.width, screen.height) < 600 && !/[?&]phone\b/.test(location.search);
   if (root.dataset.game && GAME_ADDRESS.test(location.search)) {

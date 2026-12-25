@@ -338,7 +338,7 @@ test('the demo drive does not roll over the line when there is room beyond the j
     useTown(id);
     for (const [c, beyond] of evenly(beforeShortStreets(), PER_CITY)) {
       const fills = mkVeh('car');
-      placeOnLane(fills, c.out, c.outIdx, 2.5);
+      placeOnLane(fills, c.out, c.outIdx, Math.min(2.5, c.out.lane[c.outIdx].len - 0.5));
       Object.assign(fills, { next: beyond, v: 0, v0f: 0, situation: true });
       let from = null;
       const each = () => {
@@ -384,23 +384,26 @@ test('the demo drive does not stop dead behind the stop line when somebody stand
   assert.ok(driven >= CITIES.length, `only ${driven} places`);
 });
 
+const lamp = (c, t) => sigState(c.node, c.in.id, t, c.sigTurn || c.turn);
+function leftTurnsAtGreen() {
+  const steps = Array.from({ length: 240 }, (_, i) => i / 2);
+  const roomBehind = (c) => c.out.lane[c.outIdx].len > 25 && !c.out.noAI;
+  return turnsOf(MAP)
+    .filter((c) => c.node.type === 'light' && c.turn === 'left' && waitingPoint(c) > 2 && lengthOf(c) > 50)
+    .filter((c) => !c.lead && !c.appr && !c.in.noAI && !c.closed && roomBehind(c))
+    .map((c) => {
+      const meets = (o) => !o.bike && o.turn === 'straight' && yieldsTo(c, o) && lengthOf(o) > 40 && roomBehind(o);
+      return [c, c.node.conns.find(meets), steps.find((t) => lamp(c, t) !== 'g' && lamp(c, t + 0.5) === 'g')];
+    })
+    .filter(([, o, from]) => o && from != null);
+}
+
 test('the demo drive waits inside the junction to turn left and clears it when the green ends', () => {
   let driven = 0;
   const NEVER_IN_THE_WAY = ['yellow', 'red', 'stopline', 'jam', 'jamline', 'crash', 'row', 'rowH', 'mir', 'sh'];
-  const steps = Array.from({ length: 240 }, (_, i) => i / 2);
-  const lamp = (c, t) => sigState(c.node, c.in.id, t, c.sigTurn || c.turn);
-  const roomBehind = (c) => c.out.lane[c.outIdx].len > 25 && !c.out.noAI;
   for (const { id } of CITIES) {
     useTown(id);
-    const places = turnsOf(MAP)
-      .filter((c) => c.node.type === 'light' && c.turn === 'left' && waitingPoint(c) > 2 && lengthOf(c) > 50)
-      .filter((c) => !c.lead && !c.appr && !c.in.noAI && !c.closed && roomBehind(c))
-      .map((c) => {
-        const meets = (o) => !o.bike && o.turn === 'straight' && yieldsTo(c, o) && lengthOf(o) > 40 && roomBehind(o);
-        return [c, c.node.conns.find(meets), steps.find((t) => lamp(c, t) !== 'g' && lamp(c, t + 0.5) === 'g')];
-      })
-      .filter(([, o, from]) => o && from != null);
-    for (const [c, o, from] of evenly(places, 5 * PER_CITY)) {
+    for (const [c, o, from] of evenly(leftTurnsAtGreen(), 5 * PER_CITY)) {
       driven++;
       let next = 0;
       let deepest = -99;
@@ -428,6 +431,44 @@ test('the demo drive waits inside the junction to turn left and clears it when t
     }
   }
   assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
+test('the demo drive waits for the next green when it still stands before the junction at red', () => {
+  let stood = 0;
+  for (const { id } of CITIES) {
+    useTown(id);
+    for (const [c, o, from] of evenly(leftTurnsAtGreen(), 5 * PER_CITY)) {
+      const s = c.node.cr[o.id + '|' + c.id][0];
+      const across = Object.assign(mkVeh('car'), { conn: o, poly: o.poly, v: 0, v0f: 0, situation: true });
+      across.s = o.poly.project(c.poly.at(s + 1).x, c.poly.at(s + 1).z).s;
+      setPose(across);
+      let red = null;
+      let before = false;
+      let wentAt = null;
+      const each = () => {
+        const now = lamp(c, TR.time);
+        if (now === 'r' && red == null) {
+          red = EX.t;
+          before = !P.jx && P.v < 0.1 && P.apDist < 0;
+        }
+        if (red != null && EX.t > red + 0.5) TR.veh = TR.veh.filter((w) => w !== across);
+        if (P.jx) wentAt ??= now;
+      };
+      TR.time = from;
+      const faults = showTheWay([c], { v: 7, front: 20, seconds: 150, others: [across], each });
+      if (!before) continue;
+      stood++;
+      const place = `${id} ${c.id} against ${o.id}`;
+      assert.equal(wentAt, 'g', place);
+      assert.ok(P.e === c.out, `${place}: does not turn`);
+      assert.deepEqual(
+        faults.filter((code) => ['yellow', 'red', 'stopline', 'crash', 'row', 'rowH'].includes(code)),
+        [],
+        place,
+      );
+    }
+  }
+  assert.ok(stood >= 5, `only ${stood} places`);
 });
 
 test('the demo drive still waits after a long time for a slow car that rolls out of the junction right before', () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapDrawn } from '../helpers/browser.js';
+import { POLL, mapDrawn } from '../helpers/browser.js';
 import { FONTS, useFont } from '../helpers/fonts.js';
 import { addMadeUpCity } from '../helpers/made-up-city.js';
 import { gameSuite } from '../helpers/suite.js';
@@ -137,11 +137,23 @@ test(
   },
 );
 
+test('for a street where nobody can start, the button says that the drive begins nearby', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&town=paderborn&city=1');
+  await g.page.click('#consentNo');
+  await g.page.click('#bSkipOnboard');
+  await g.page.click('#bRoam');
+  await g.page.click('#bStartAside');
+  await g.page.fill('#startQ', 'Almehof');
+  assert.equal(await g.page.locator('#startList [aria-checked="true"] strong').innerText(), 'Almehof');
+  assert.equal(await g.page.locator('#bStartGo').innerText(), 'In der Nähe von Almehof losfahren');
+  assert.deepEqual(g.errors, []);
+});
+
 test(
   'the start map finds a district or a street by name, and the button says where the drive begins',
   ONE_TEST,
   async () => {
-    const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+    const g = await game('?nointro&mute&world=rhein-main&place=tuev-offenbach');
     await g.page.click('#consentNo');
     await g.page.click('#bSkipOnboard');
     await g.page.click('#bRoam');
@@ -150,14 +162,14 @@ test(
     const chosen = () => g.page.locator('#startList [aria-checked="true"] strong').innerText();
     const district = await g.page.evaluate(() => realTown().areas[0][0]);
     const street = 'Isenburger Straße';
-    const noStart = 'Franziusstraße';
+    const long = 'Franziusstraße';
     const first = await chosen();
     assert.equal(await go(), `Ab ${first} losfahren`, 'a place is chosen from the beginning');
     assert.equal(await g.page.evaluate(() => document.activeElement.id), 'bStartGo');
     await g.page.fill('#startQ', district.toUpperCase());
     assert.deepEqual([await chosen(), await go()], [district, `Ab ${district} losfahren`]);
-    await g.page.fill('#startQ', noStart.replace(/straße$/, 'str'));
-    assert.deepEqual([await chosen(), await go()], [noStart, `In der Nähe von ${noStart} losfahren`]);
+    await g.page.fill('#startQ', long.replace(/straße$/, 'str'));
+    assert.deepEqual([await chosen(), await go()], [long, `Ab ${long} losfahren`]);
     await g.page.fill('#startQ', street.replace(/Straße$/, 'Str'));
     assert.deepEqual([await chosen(), await go()], [street, `Ab ${street} losfahren`]);
     await g.page.fill('#startQ', 'zzzz');
@@ -174,6 +186,7 @@ test(
     assert.notEqual(await chosen(), name, 'the arrow keys go through the list');
     await g.page.fill('#startQ', street);
     await g.page.keyboard.press('Enter');
+    await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
     assert.deepEqual(await g.page.evaluate(() => [SIM.state, EX.roam, P.e.street]), ['drive', true, street]);
     assert.deepEqual(g.errors, []);
   },

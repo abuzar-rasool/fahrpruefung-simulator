@@ -5,6 +5,7 @@ import { crossAhead } from '../core/whereabouts.js';
 
 const ROOM = { behind: 6, ahead: 12, shortest: 22, marks: 8, step: 2 };
 const SAME_PLACE = 1;
+const SAME_STREET = { beside: 3, along: 300 };
 const KIND_NAME = {
   zone: ['Tempo-30-Zone', '30 zone'],
   main: ['Hauptstraße', 'Main road'],
@@ -121,9 +122,15 @@ function wishedDirection(map, e, directions, at, { heading, precision }) {
   return directions.includes(wished) ? wished : directions[0];
 }
 
-export function roamSpot(map, x, z, { heading = null, precision = Infinity } = {}) {
+function partsOfTheStreetFirst(near) {
+  const [{ e, at }] = near;
+  if (!e.street || at.dist > SAME_STREET.beside) return near;
+  return [...near.filter((one) => one.e.street === e.street && one.at.dist < SAME_STREET.along), ...near];
+}
+
+export function roamSpot(map, x, z, { heading = null, precision = Infinity, keepStreet = false } = {}) {
   const near = map.edgeList.map((e) => ({ e, at: e.poly.project(x, z) })).sort((a, b) => a.at.dist - b.at.dist);
-  for (const { e, at } of near) {
+  for (const { e, at } of keepStreet ? partsOfTheStreetFirst(near) : near) {
     const directions = startDirections(map, e);
     if (directions.length)
       return startOn(map, e, wishedDirection(map, e, directions, at, { heading, precision }), x, z);
