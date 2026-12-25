@@ -44,8 +44,20 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too. When it must stop while it overtakes, it goes back into its lane.
 - **Pulling out near a junction.** A car that comes out of another street no longer counts as "pulled out in front of traffic". There only the right of way counts.
 - **Indicator.** If it jumps to the wrong side for a moment, the examiner still counts it from its start.
+- **Turning left into the same street.** An oncoming car no longer brakes when you wait in the junction for it, and you get no wrong mistake.
+- **Demo drive at red.** It waits for the next green when it still stands before the junction. Before, it could start on red to turn left.
+- **Amber at the stop line.** You get no mistake when amber comes too late to stop and you then wait just over the line.
+- **Reverse parking.** The parking space is always on a straight part of the street. In a bend it was too short, and the demo drive hit a parked car.
+- **Oncoming cars keep going.** At a junction they no longer stop for you while you wait in your own lane. Before, some stopped, started again with you and had to brake hard.
+- **Police car beside you.** When it cannot pass you before a junction, it now brakes and drives behind you. Before, it could drive into your lane and hit you.
+- **Overtaking cyclists.** On long roads outside town, cars and the demo drive pass a cyclist again, also when there is a bridge further on.
+- **Right lane that turns off suddenly.** Mock tests avoid streets where the right lane leads off only on its last few metres.
+- **Practice junctions.** No street at a practice junction is closed by chance any more. Before, the lesson could not happen then.
+- **Turns into short streets.** These turns are now real curves with enough room. Two cars that turn past each other no longer touch.
+- **Square parking bays in Frankfurt.** Every drive now has a place to practise them. Before, some drives had none.
 
 ### Kurz auf Deutsch
+- **Frankfurt und Offenbach sind eine Karte.** Fahr von einer Stadt in die andere. Die Karte lädt während der Fahrt.
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
 - **Radfahrer überholen.** Es ist ein Fehler, wenn du zu früh wieder einscherst und der Radfahrer stark bremsen muss.
 - **Gleichmäßige Bewegung.** Lenkrad, Reifenlinien auf der Straße und Fußgänger auf der Fahrbahn ruckeln nicht mehr. Das hilft bei Bildschirmen mit 60, 120 und 144 Hz.
@@ -91,17 +103,6 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 ### Fixed
 - **Bridges over rivers.** No wall stands in the middle of a bridge any more, for example at the Marienbrücke in Bamberg. Bridges with two roads have no gap between them.
 - **Search for a street.** The drive starts on the street you chose. If you cannot start there, the button says that you start nearby.
-
-### Fixed
-- **Turning left into the same street.** An oncoming car no longer brakes when you wait in the junction for it, and you get no wrong mistake.
-- **Demo drive at red.** It waits for the next green when it still stands before the junction. Before, it could start on red to turn left.
-- **Amber at the stop line.** When the front of your car is over the line on green, you get no mistake if the light turns amber then and you wait there.
-- **Reverse parking.** The parking space is always on a straight part of the street. In a bend it was too short, and the demo drive hit a parked car.
-- **Oncoming cars keep going.** At a junction they no longer stop for you while you wait in your own lane. Before, some stopped, started again with you and had to brake hard.
-- **Police car beside you.** When it cannot pass you before a junction, it now brakes and drives behind you. Before, it could drive into your lane and hit you.
-- **Practice junctions.** No street at a practice junction is closed by chance any more. Before, the lesson could not happen then.
-- **Turns into short streets.** These turns are now real curves with enough room. Two cars that turn past each other no longer touch.
-- **Square parking bays in Frankfurt.** Every drive now has a place to practise them. Before, some drives had none.
 
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
