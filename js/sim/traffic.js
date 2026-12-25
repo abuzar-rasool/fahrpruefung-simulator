@@ -2391,6 +2391,7 @@ function specialVeh(v, dt) {
     if (v.lo > -0.05) {
       v.lo = 0;
       v.loH = 0;
+      v.v0f = S.usual;
       v.pull = null;
       v.ind = 0;
       v.T = 1.3;
@@ -2489,7 +2490,8 @@ export function spawnPullOut(P) {
   if (carBetween(e, P.dir, laneS(e, P.dir, P.es), pr.s + 15)) return null;
   TR.parked.splice(TR.parked.indexOf(c), 1);
   const v = mkVeh('car');
-  Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, ind: -1, pull: { t: 0, wait: 2.4, go: false } });
+  const pull = { t: 0, wait: 2.4, go: false, usual: v.v0f };
+  Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, ind: -1, pull });
   placeOnLane(v, e, P.dir, pr.s);
   v.lo = -pr.d;
   v.v = 0;
