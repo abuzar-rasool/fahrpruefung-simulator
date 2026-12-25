@@ -1,0 +1,140 @@
+name: Part of a city build
+description: Runs some steps of a city build, unless an earlier run has already made them from the same data and tools
+
+inputs:
+  city:
+    description: Id of the city in tools/cities.json
+    required: true
+  copy:
+    description: Number of this build, when the same city is built more than once
+    required: true
+  part:
+    description: Name of this part
+    required: true
+  steps:
+    description: Steps of tools/city_steps.js, with commas
+    required: true
+  fresh:
+    description: Use nothing from earlier runs
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22.21.0
+        cache: npm
+    - run: npm ci --ignore-scripts
+      shell: bash
+    - name: Take the parts that this one needs
+      uses: actions/download-artifact@v7
+      with:
+        pattern: part-${{ inputs.city }}-${{ inputs.copy }}-*
+        path: ${{ runner.temp }}/needed
+        merge-multiple: true
+    - name: Take this part from an earlier run
+      if: inputs.copy == '1' && inputs.fresh != 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: city-steps
+        key: city-step-${{ inputs.city }}-${{ inputs.part }}-none
+        restore-keys: city-step-${{ inputs.city }}-${{ inputs.part }}-
+    - name: See what changed
+      id: see
+      shell: bash
+      env:
+        CITY: ${{ inputs.city }}
+        STEPS: ${{ inputs.steps }}
+        FRESH: ${{ inputs.fresh }}
+      run: |
+        rm -rf city-steps/reports
+        for folder in "$RUNNER_TEMP/needed" city-steps; do
+          node tools/city_builds.js take "$CITY" "$folder"
+        done
+        rm -rf city-steps
+        node tools/city_builds.js due "$CITY" "$STEPS"
+    - name: Take the raw data of an earlier run
+      if: steps.see.outputs.due == 'true' && inputs.copy == '1' && inputs.fresh != 'true'
+      id: raw
+      uses: actions/cache/restore@v5
+      with:
+        path: city-raw
+        key: city-data-${{ inputs.city }}-${{ inputs.part }}-none
+        restore-keys: city-data-${{ inputs.city }}-${{ inputs.part }}-
+    - name: Add memory on the disk
+      if: steps.see.outputs.due == 'true'
+      shell: bash
+      run: |
+        sudo fallocate -l 16G /mnt/more-memory
+        sudo chmod 600 /mnt/more-memory
+        sudo mkswap /mnt/more-memory
+        sudo swapon /mnt/more-memory
+    - name: Run the steps
+      if: steps.see.outputs.due == 'true'
+      id: run
+      shell: bash
+      env:
+        CITY: ${{ inputs.city }}
+        PART: ${{ inputs.part }}
+        STEPS: ${{ inputs.steps }}
+        FRESH: ${{ inputs.fresh }}
+        NODE_OPTIONS: --max-old-space-size=20000
+      run: |
+        set -o pipefail
+        if [ -d city-raw ]; then node tools/city_builds.js bring city-raw; fi
+        memory="$RUNNER_TEMP/memory.log"
+        (while sleep 5; do
+          echo "$(date +%T) $(free -m | awk '/^Mem/ {print $3}') MB used, $(df -m --output=avail . | tail -1 | tr -d ' ') MB of disk free"
+        done > "$memory") &
+        watcher=$!
+        finish() {
+          kill "$watcher"
+          {
+            echo "**$CITY, $PART.** Most memory: $(sort -k2 -n "$memory" | tail -1)."
+            echo "Least free disk: $(sort -k5 -n "$memory" | head -1)."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+        }
+        trap finish EXIT
+        node tools/city_builds.js run "$CITY" "$STEPS" 2>&1 |
+          while IFS= read -r line; do echo "$(date +%T) $line"; done
+    - name: Give this part to the others
+      shell: bash
+      env:
+        CITY: ${{ inputs.city }}
+        STEPS: ${{ inputs.steps }}
+      run: node tools/city_builds.js give "$CITY" "$STEPS" city-steps
+    - uses: actions/upload-artifact@v7
+      with:
+        name: part-${{ inputs.city }}-${{ inputs.copy }}-${{ inputs.part }}
+        path: city-steps
+        retention-days: 1
+        overwrite: true
+        if-no-files-found: ignore
+    - name: Keep this part for the next run
+      if: steps.see.outputs.due == 'true' && inputs.copy == '1'
+      uses: actions/cache/save@v5
+      with:
+        path: city-steps
+        key: city-step-${{ inputs.city }}-${{ inputs.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Look if there is room for the raw data
+      if: ${{ !cancelled() && steps.see.outputs.due == 'true' && inputs.copy == '1' }}
+      id: room
+      shell: bash
+      env:
+        CITY: ${{ inputs.city }}
+        STEPS: ${{ inputs.steps }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        find city-raw -type f 2>/dev/null | sort > "$RUNNER_TEMP/before.txt" || true
+        rm -rf city-raw
+        node tools/city_builds.js keep "$CITY" "$STEPS" city-raw
+        find city-raw -type f 2>/dev/null | sort > "$RUNNER_TEMP/after.txt" || true
+        if cmp -s "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt"; then echo "other=false"; else echo "other=true"; fi >> "$GITHUB_OUTPUT"
+    - name: Keep the raw data for the next run, never as a download
+      if: ${{ !cancelled() && steps.room.outputs.keep == 'true' && (steps.room.outputs.other == 'true' || inputs.fresh == 'true') }}
+      uses: actions/cache/save@v5
+      with:
+        path: city-raw
+        key: city-data-${{ inputs.city }}-${{ inputs.part }}-${{ github.run_id }}-${{ github.run_attempt }}

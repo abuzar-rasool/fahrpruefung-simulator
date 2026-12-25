@@ -10,6 +10,8 @@
     "city:generate": "node tools/generate_city.js",
     "city:new": "node tools/new_city.js",
     "city:add": "node tools/add_city.js",
+    "city:online": "node tools/test_online.js build",
+    "city:keep": "node tools/city_online.js keep",
     "city:register": "node tools/register_city.js",
     "city:check": "node tools/city_check.js",
     "city:result": "node tools/city_result.js",

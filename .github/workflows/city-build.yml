@@ -1,0 +1,128 @@
+name: Build a city
+
+on:
+  workflow_call:
+    inputs:
+      city:
+        type: string
+        required: true
+      copy:
+        type: string
+        required: true
+      joined:
+        type: boolean
+        required: true
+      lanes:
+        type: string
+        required: true
+      fresh:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  map:
+    name: Map
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    concurrency:
+      group: ${{ fromJSON(inputs.lanes)[0] }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/city-part
+        with:
+          city: ${{ inputs.city }}
+          copy: ${{ inputs.copy }}
+          part: map
+          steps: map,facts
+          fresh: ${{ inputs.fresh }}
+
+  part:
+    name: ${{ matrix.name }}
+    needs: map
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ground, part: ground, steps: 'ground,fronts', lane: 0 }
+          - { name: Kerbs, part: kerbs, steps: kerbs, lane: 1 }
+          - { name: Parking bays, part: bays, steps: bays, lane: 2 }
+    concurrency:
+      group: ${{ fromJSON(inputs.lanes)[matrix.lane] }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/city-part
+        with:
+          city: ${{ inputs.city }}
+          copy: ${{ inputs.copy }}
+          part: ${{ matrix.part }}
+          steps: ${{ matrix.steps }}
+          fresh: ${{ inputs.fresh }}
+
+  check:
+    name: Check
+    needs: part
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    concurrency:
+      group: ${{ fromJSON(inputs.lanes)[0] }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/city-part
+        with:
+          city: ${{ inputs.city }}
+          copy: ${{ inputs.copy }}
+          part: check
+          steps: check
+          fresh: ${{ inputs.fresh }}
+      - name: Write the short result
+        env:
+          CITY: ${{ inputs.city }}
+        run: |
+          set -o pipefail
+          {
+            echo '```'
+            node tools/city_builds.js result "$CITY" "$RUNNER_TEMP/result"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the finished city for three days, without raw data
+        uses: actions/upload-artifact@v7
+        with:
+          name: city-${{ inputs.city }}-${{ inputs.copy }}
+          path: ${{ runner.temp }}/result
+          retention-days: 3
+          overwrite: true
+
+  cells:
+    name: Cells
+    needs: part
+    if: inputs.joined && inputs.copy == '1'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    concurrency:
+      group: ${{ fromJSON(inputs.lanes)[1] }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/city-part
+        with:
+          city: ${{ inputs.city }}
+          copy: ${{ inputs.copy }}
+          part: cells
+          steps: cells
+          fresh: ${{ inputs.fresh }}
+      - name: Keep the cells for three days
+        uses: actions/upload-artifact@v7
+        with:
+          name: cells-${{ inputs.city }}
+          path: city-steps/steps/cells/files/cells
+          retention-days: 3
+          overwrite: true
