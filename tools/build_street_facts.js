@@ -65,7 +65,7 @@ export const defaultCache = () => path.join(os.homedir(), '.cache', 'street-fact
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const ANSWER_TIME = /,"timeStamp":"[^"]*"/;
-const withoutTime = (body) =>
+export const withoutTime = (body) =>
   body.length < 1e6 && ANSWER_TIME.test(body.toString('latin1'))
     ? Buffer.from(body.toString('utf8').replace(ANSWER_TIME, ''))
     : body;
