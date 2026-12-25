@@ -1001,13 +1001,14 @@ const zebraNearMouth = (c) =>
   c.out.zebra != null &&
   (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra) < 25 &&
   zebraBusy(c.out);
-const comesSoon = (W) => (W.type === 'bike' ? W.apDist < 25 : W.v > 1 && W.apDist < W.v * 5.5);
+const comesSoon = (W) => W.v > 1 && W.apDist < (W.type === 'bike' ? 25 : W.v * 5.5);
+const stuckInside = (W) => MAP.info.city && W.v < 0.2 && (W.isPlayer ? TR.time - W.movedAt : W.stuckT || 0) > 4;
 function roadUserHasWay(n, pc, v) {
   for (const W of TR.veh) {
     if (W === v) continue;
     if (W.jn === n && W.conn) {
       const r = n.cr[pc.id + '|' + W.conn.id];
-      if (r && W.s - W.len / 2 < r[1]) return true;
+      if (r && W.s - W.len / 2 < r[1] && !stuckInside(W)) return true;
     } else if (W.apNode === n && W.apConn && comesSoon(W) && yieldsTo(pc, W.apConn)) return true;
   }
   return false;
@@ -1347,8 +1348,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (W === v) return false;
     if (W.jn === n) {
       if (!W.conn) return false;
-      const stood = W.isPlayer ? TR.time - W.movedAt : W.stuckT || 0;
-      if (MAP.info.city && stood > 4 && W.v < 0.2 && v.v < 0.3) return false;
+      if (stuckInside(W) && v.v < 0.3) return false;
       if (convergingLanes(c, W.conn)) return W.isPlayer || v.isGhost || !pastConverging(c, W);
       if (W.isPlayer && sameExit(c, W.conn)) return roomBehind(v, c, W) < BESIDE.letsIn;
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
@@ -1415,11 +1415,12 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
     const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
     const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
+    const waitsToo = standsInQueue(W) || ((W.waiting || W.isPlayer) && W.waitT > 1.5);
     if (
       !learnerKeepsWay &&
       !ridesAgainstOneWay(W) &&
       W.v < 0.3 &&
-      (heldByLearner || ((W.waiting || W.isPlayer) && W.waitT > 1.5)) &&
+      (heldByLearner || waitsToo) &&
       v.waitT > 2.5 + (v.id % 7) * 0.6 &&
       mayStartFirst(v, n)
     ) {
