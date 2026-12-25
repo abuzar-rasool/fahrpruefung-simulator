@@ -2935,8 +2935,12 @@ function forcedBrakes() {
   noteForced(P, (W) => hazard || letsLearnerGo(W));
   for (const W of TR.veh) {
     if ((brakesHardFor(W, P) && cutIn(W)) || !hadToBrake(W)) continue;
+    if (rowTaken(W)) {
+      EX.rowTaken.t = EX.t;
+      continue;
+    }
     const at = priorityOver(W);
-    if (!at || rowTaken(W) || !forcedByLearner(W, at.its, at.conn)) continue;
+    if (!at || !forcedByLearner(W, at.its, at.conn)) continue;
     const [de, en] = whoAndWhere(W, at.its, at.conn);
     const slight = exFault(
       'rowH',

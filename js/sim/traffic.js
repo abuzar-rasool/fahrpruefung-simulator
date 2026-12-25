@@ -806,11 +806,11 @@ function turnsLeftAtPair(W, c) {
   const [idx, next] = inOrInto(W, c.out) || [];
   return idx === c.outIdx && next?.turn === 'left';
 }
-function exitRoom(c, v) {
+function exitRoom(c, v, learner) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   const mayStop = (W) => comesToRest(W, v) || (!v?.isPlayer && turnsLeftAtPair(W, c));
-  const P = TR.player === v || v.isGhost ? null : TR.player;
+  const P = learner === v || v.isGhost ? null : learner;
   const others = TR.veh.filter((W) => W !== v && (W.conn ? W.conn.out : W.e) === c.out);
   let room = P ? exitRoomFrom(c, P, ln, held) : 1e9;
   for (const W of others) room = Math.min(room, exitRoomFrom(c, W, ln, held || mayStop(W)));
@@ -828,12 +828,14 @@ function standsOnZebra(c, room, len) {
   return front > zs - 2.5 && front - len < zs + 2.5;
 }
 
-export function exitFull(v, c) {
+export function exitFull(v, c, learner = TR.player) {
   if (!c || c.bike || !c.out || c.node.type === 'roundabout' || c.node.type === 'pass') return false;
   const len = v.len || 4.3;
-  const room = exitRoom(c, v);
+  const room = exitRoom(c, v, learner);
   return room < len + (MAP.info.city ? 3.5 : 1.5) || standsOnZebra(c, room, len);
 }
+
+const learnerFillsExit = (v, c) => v.type !== 'bike' && exitFull(v, c) && !exitFull(v, c, null);
 
 function learnerLeftAhead(c) {
   const P = TR.player;
@@ -1238,7 +1240,10 @@ export function mustWait(v, n, c, front, dt, room = true) {
     return 1;
   }
   if (learnerAtLineOnPath(v, n, c, front)) return 1;
-  if (room && waitForRoom(v, c, dt)) return 1;
+  if (room && waitForRoom(v, c, dt)) {
+    v.waitsForLearner = learnerFillsExit(v, c);
+    return 1;
+  }
   if (
     c.turn !== 'straight' &&
     TR.peds.some((p) => p.turnCross && p.e === c.out && (p.state === 'kerb' || p.state === 'cross'))
@@ -1647,7 +1652,7 @@ export function stepVeh(v, dt) {
   v.brakesFor = acc < 0 ? L.w : null;
   if (stopGap < 1e8) {
     const stopping = idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5);
-    const calm = MAP.info.city && !v.isGhost && stopGap !== learnerGap;
+    const calm = MAP.info.city && !v.isGhost && (stopGap !== learnerGap || !!v.held);
     const atStop = calm ? Math.max(stopping, -enoughBrake(v.v, stopGap)) : stopping;
     if (atStop < acc) {
       acc = atStop;
