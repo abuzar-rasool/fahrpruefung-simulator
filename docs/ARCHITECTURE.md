@@ -452,6 +452,8 @@ part. Unclear matches stay without data. Everything else on a front is an estima
 - **Signs** are placed once for the whole city (`streetprops.js`), because they make room for each other.
 - **Street lamps** stand on every street that `isLit` (`js/core/town-limits.js`) calls lit: `e.lit` from the map, else in town yes, outside town and on
   the Autobahn no. `streetprops.js` places them on main streets, `streetLamps` in `stream-detail.js` on all others. Mapped lamps come first.
+- **Trees** stand at street level. `roomForCrowns` (`stream-detail.js`) leaves out a tree whose crown reaches the road above it, the space of a truck
+  there, or the signs beside it. Near and far trees use the same rule. `CROWNS` (`crown.js`) holds the size of each tree model.
 - **People and cars** far away use lighter bodies of the same model (`crowd-far.js`, `tools/build_fleet.js`), so nobody changes clothes.
 
 Small real towns use `scenery.js`. The rules for where scenery may stand are in `js/render/placement.js`, so tests can run them without a browser.
