@@ -13,6 +13,7 @@ const SIGNAL = 1;
 const SIDEWAYS = { speed: 1.3, steep: 0.17, gain: 1.2 };
 const PULL = { gain: 1.8, brake: -1.2 };
 const AHEAD_BEFORE_BACK = 8;
+const RODE_AWAY = 5;
 const REHEARSAL = { step: 0.25, longest: 25 };
 const BEFORE_JUNCTION = { town: 25, country: 50, seconds: 2.5 };
 const SIGHT = { step: 12, country: 6, town: 1, turned: 0.2 };
@@ -313,7 +314,7 @@ function considers(TR, v, v0) {
   if (v0 < riderPace(w) + FASTER || w.v < 2 || Math.cos(w.h - v.h) < 0.9) return;
   v.overT = TR.time + LOOK_EVERY;
   const plan = mayPass(TR, v, w, v0, SIGNAL);
-  if (plan) v.over = { ...plan, w, q: 0, st: 'signal', t: 0, backAt: Infinity };
+  if (plan) v.over = { ...plan, w, from: metresAhead(v, w), q: 0, st: 'signal', t: 0, backAt: Infinity };
 }
 
 function staysBehind(TR, v, v0, gap) {
@@ -334,7 +335,8 @@ export function overtakeStep(TR, v, v0, dt) {
   const beside = (v.len + w.len) / 2;
   const gap = ahead - beside;
   const past = ahead < -(beside + AHEAD_BEFORE_BACK);
-  if (O.st !== 'back' && (past || w.dead || Math.abs(ahead) > 80 || staysBehind(TR, v, v0, gap))) {
+  const rodeAway = ahead > O.from + RODE_AWAY;
+  if (O.st !== 'back' && (past || w.dead || rodeAway || staysBehind(TR, v, v0, gap))) {
     if (!past) v.overT = TR.time + AGAIN;
     if (O.st === 'signal') {
       v.over = null;
