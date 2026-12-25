@@ -54,6 +54,16 @@ function testsOf(cells) {
   return tests;
 }
 
+const FACTS_AGAIN = 'A source gave nothing: look at the step facts in the log and build the city again';
+const sourceRows = (facts) =>
+  facts
+    ? [
+        ['accident and danger places', facts.hazards.length, FACTS_AGAIN],
+        ['stops with a timetable', facts.stops.length, FACTS_AGAIN],
+        ['streets with traffic counts', facts.traffic.size, FACTS_AGAIN],
+      ]
+    : [];
+
 export function everything(M, pack, record, { cells, registered = false } = {}) {
   const { graph, dir, index } = pack;
   const { count, water } = groundOf(dir, index.buildings.tiles);
@@ -72,6 +82,7 @@ export function everything(M, pack, record, { cells, registered = false } = {}) 
     ['trees', count.trees, 'Check the tree source in tools/city_sources.js'],
     ['bus stops', (graph.streetPoints || []).filter(([kind]) => kind === 'bus').length, 'Build the map again'],
     ['test centres', centres, 'Find a source that names the test centre and write it into the record'],
+    ...sourceRows(pack.facts),
     ['bridges', bridges],
     ['rivers and lakes', count.water],
     ['tram tracks', graph.tram?.length || 0],

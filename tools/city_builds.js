@@ -46,11 +46,18 @@ export function buildList(text, known) {
   if (!words.length || wrong.length)
     throw new Error(`No record in tools/cities.json for: ${wrong.join(', ') || 'an empty list'}`);
   const ids = words.map((word) => findCity(word, known));
+  const isJoined = (city) => !!known.find(({ id }) => id === city).cities;
+  const long = Math.min(LANES - 1, ids.filter(isJoined).length);
+  const lanesFor = (city, i) => {
+    const before = ids.slice(0, i).filter((id) => isJoined(id) === isJoined(city)).length;
+    const [first, count] = isJoined(city) ? [0, LANES] : [long, LANES - long];
+    return Array.from({ length: LANES }, (_, k) => `city-build-${first + ((before + k) % count)}`);
+  };
   return ids.map((city, i) => ({
     city,
     copy: ids.slice(0, i + 1).filter((id) => id === city).length,
-    joined: !!known.find(({ id }) => id === city).cities,
-    lanes: JSON.stringify(Array.from({ length: LANES }, (_, k) => `city-build-${(i + k) % LANES}`)),
+    joined: isJoined(city),
+    lanes: JSON.stringify(lanesFor(city, i)),
   }));
 }
 
@@ -191,22 +198,35 @@ const span = (days) => [...new Set([days[0], days.at(-1)])].join(' to ');
 function writeResult(record, to) {
   const work = workOf(record.id);
   const steps = packSteps(record);
+  const stopped = stoppedResult(record, work, [...steps, ...stepsNamed(['check'], record)]);
+  if (stopped) {
+    const text = describeResult(stopped);
+    fs.mkdirSync(to, { recursive: true });
+    writeList(path.join(to, 'check.json'), stopped);
+    fs.writeFileSync(path.join(to, 'result.txt'), text.join('\n') + '\n');
+    console.log(text.join('\n'));
+    return;
+  }
   const dir = path.join(work, record.id);
   assemble(record, work, dir);
   const files = collect(dir, to);
   const raw = rawOf(work, steps);
   const inputs = { addresses: addressesOf(record), files: listInputs(raw) };
   writeList(path.join(to, 'inputs.json'), inputs);
-  writeList(
-    path.join(to, 'raw-files.json'),
-    raw.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })),
-  );
+  writeList(path.join(to, 'raw-files.json'), [
+    ...new Map(raw.map(({ name, bytes, sha256 }) => [name, { name, bytes, sha256 }])).values(),
+  ]);
   const found = readList(path.join(work, 'steps', 'check', 'files', 'check.json'));
+  for (const fault of stoppedFaults(work, ['cells'])) {
+    found.ready = false;
+    found.faults.push(fault);
+    found.problems.push(fault.what);
+  }
   writeList(path.join(to, 'check.json'), found);
   const reports = [...steps.map(({ name }) => name), 'check'].map((name) => ({
     name,
     why: null,
-    ...readList(path.join(work, 'reports', `${name}.json`)),
+    ...readList(reportOf(work, name)),
   }));
   const published = readList(listFile(record.id));
   const changed = [
@@ -224,13 +244,53 @@ function writeResult(record, to) {
   console.log(`${files} files`);
 }
 
-async function runNamed(record, steps, fresh) {
-  const work = workOf(record.id);
-  for (const { name, why, seconds, known } of await runSteps(steps, { record, work, fresh })) {
-    const changed = changedFiles(known, doneIn(work, name).raw).map((file) => file.name);
-    for (const file of changed) console.log(`  note     the source of ${file} changed`);
-    writeList(path.join(work, 'reports', `${name}.json`), { why, seconds, changed });
+const reportOf = (work, name) => path.join(work, 'reports', `${name}.json`);
+
+export async function runNamed(steps, ctx) {
+  const { work } = ctx;
+  const report = (ran) => {
+    for (const { name, why, seconds, known } of ran) {
+      const changed = changedFiles(known, doneIn(work, name).raw).map((file) => file.name);
+      for (const file of changed) console.log(`  note     the source of ${file} changed`);
+      writeList(reportOf(work, name), { why, seconds, changed });
+    }
+  };
+  try {
+    report(await runSteps(steps, ctx));
+  } catch (error) {
+    report(error.ran || []);
+    if (error.step) writeList(reportOf(work, error.step), { stopped: error.message });
+    throw error;
   }
+}
+
+const stepFault = (what) => ({
+  what,
+  todo: 'Read the log of this step, repair the cause and start the build again',
+  places: [],
+});
+
+const stoppedFaults = (work, names) =>
+  names.flatMap((name) => {
+    const { stopped } = readList(reportOf(work, name)) || {};
+    return stopped ? [stepFault(`The step ${name} stopped: ${stopped.split('\n')[0]}`)] : [];
+  });
+
+export function stoppedResult(record, work, steps) {
+  const names = steps.map(({ name }) => name);
+  const lost = names.filter((name) => !doneIn(work, name));
+  if (!lost.length) return null;
+  const known = stoppedFaults(work, names);
+  const faults = known.length ? known : [stepFault(`These steps gave no files: ${list(lost)}`)];
+  return {
+    id: record.id,
+    ready: false,
+    faults,
+    problems: faults.map(({ what }) => what),
+    has: {},
+    notes: [],
+    build: 'stopped, there are no files of the city',
+  };
 }
 
 async function main([mode, ...args]) {
@@ -261,8 +321,10 @@ async function main([mode, ...args]) {
   }
   const steps = stepsNamed(args[1].split(','), record);
   const fresh = process.env.FRESH === 'true';
-  if (mode === 'run') return runNamed(record, steps, fresh);
+  if (mode === 'run') return runNamed(steps, { record, work, fresh });
   if (mode === 'due') {
+    if (steps.some(({ name }) => name === 'check') && stoppedResult(record, work, packSteps(record)))
+      return output('due', false);
     const reasons = [];
     for (const step of steps) reasons.push([step.name, await whyAgain(step, { record, work, fresh })]);
     for (const [name, why] of reasons) console.log(`${name}: ${why || 'already done'}`);
@@ -272,12 +334,13 @@ async function main([mode, ...args]) {
     );
   }
   if (mode === 'give') {
-    for (const { name } of steps) {
+    const done = steps.filter(({ name }) => doneIn(work, name));
+    for (const { name } of done)
       fs.cpSync(path.join(work, 'steps', name), path.join(args[2], 'steps', name), { recursive: true });
-      const report = path.join('reports', `${name}.json`);
-      if (fs.existsSync(path.join(work, report))) fs.cpSync(path.join(work, report), path.join(args[2], report));
-    }
-    return;
+    for (const { name } of steps)
+      if (fs.existsSync(reportOf(work, name)))
+        fs.cpSync(reportOf(work, name), path.join(args[2], 'reports', `${name}.json`));
+    return output('given', done.length > 0);
   }
   const finished = steps.every(({ name }) => doneIn(work, name));
   const files = finished ? rawPaths(work, steps).filter((file) => fs.existsSync(file)) : allRawFiles();

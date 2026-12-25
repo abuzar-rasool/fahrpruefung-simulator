@@ -87,6 +87,23 @@ test('a city without signs, houses or enough mock tests is not ready', (t) => {
   );
 });
 
+test('a city without accidents, timetable or traffic counts is not ready', () => {
+  const M = { edgeList: [], nodeList: [] };
+  const facts = { hazards: [], stops: [], traffic: new Map() };
+  const pack = { dir: '', graph: { id: 'ulm' }, index: { buildings: { tiles: [] } }, facts };
+  const missing = (more) => {
+    const out = findings();
+    checkEverything(M, { ...pack, facts: { ...facts, ...more } }, { id: 'ulm' }, out);
+    return out.faults.map(({ what }) => what).filter((what) => /accident|timetable|traffic counts/.test(what));
+  };
+  assert.deepEqual(missing(), [
+    'The city has no accident and danger places',
+    'The city has no stops with a timetable',
+    'The city has no streets with traffic counts',
+  ]);
+  assert.deepEqual(missing({ hazards: [{}], stops: [{}], traffic: new Map([[3, {}]]) }), []);
+});
+
 test('a broken build gives a result and not an error', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glowlane-pack-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

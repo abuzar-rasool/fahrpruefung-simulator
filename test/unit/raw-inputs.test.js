@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { readOnline } from '../../tools/add_city.js';
-import { cached } from '../../tools/build_street_facts.js';
+import { cached, emptySources } from '../../tools/build_street_facts.js';
 import { assemble, modulesOf, packSteps, runSteps, stepsNamed, whyAgain } from '../../tools/city_steps.js';
 import {
   bringRaw,
@@ -16,6 +16,8 @@ import {
   fitsBeside,
   keepRaw,
   resultText,
+  runNamed,
+  stoppedResult,
   serversOf,
 } from '../../tools/city_builds.js';
 import { copyRaw, newFiles, oldCaches } from '../../tools/city_online.js';
@@ -277,6 +279,9 @@ test('a city is found by its id or its German or English name, twice if wanted, 
     ],
   );
   assert.equal(new Set(builds.flatMap(({ lanes }) => JSON.parse(lanes))).size, 4, 'never more than four machines');
+  const [small, large, second] = builds.map(({ lanes }) => JSON.parse(lanes));
+  assert.ok(![...small, ...second].includes(large[0]), 'a small city does not wait for the map of a large one');
+  assert.notEqual(small[0], second[0]);
   assert.throws(() => buildList('atlantis', known), /No record.*atlantis/);
   assert.throws(() => buildList(' ', known), /an empty list/);
 });
@@ -364,4 +369,48 @@ test('the dated copy takes a raw file from another worktree when its content is 
     other: ['photos/b.png'],
   });
   assert.equal(fs.readFileSync(path.join(to, 'photos/a.png'), 'utf8'), 'picture');
+});
+
+test('a build that stopped says which step stopped and why, and keeps the steps before it', async (t) => {
+  const work = folder(t);
+  const record = { id: 'bamberg' };
+  const steps = [
+    { name: 'map', run: ({ dir }) => put(dir, 'graph.json', 'streets') },
+    {
+      name: 'facts',
+      needs: ['map'],
+      run: () => {
+        throw new Error('These sources gave nothing: traffic counts 2025 (BASt)');
+      },
+    },
+    { name: 'kerbs', needs: ['map', 'facts'], run: () => {} },
+  ];
+  await assert.rejects(runNamed(steps.slice(0, 2), { record, work, log: () => {} }), /gave nothing/);
+  const { ready, faults } = stoppedResult(record, work, steps);
+  assert.equal(ready, false);
+  assert.deepEqual(
+    faults.map(({ what }) => what),
+    ['The step facts stopped: These sources gave nothing: traffic counts 2025 (BASt)'],
+  );
+  assert.equal(stoppedResult(record, work, steps.slice(0, 1)), null);
+  const [without] = stoppedResult(record, work, [steps[0], steps[2]]).faults;
+  assert.equal(without.what, 'These steps gave no files: kerbs');
+});
+
+test('a source that gives nothing is named, each year of the traffic counts on its own', () => {
+  const table = 'DZ_Nr;Land_Code;DTV_Kfz_W_Q;Koor_WGS84_N;Koor_WGS84_E\n1;BY;5000;49,9;10,9';
+  const sources = {
+    accidents: [{}],
+    elements: [{}],
+    timetable: { stops: { a: {} } },
+    counts: null,
+    stationTables: [table, table],
+    land: 'BY',
+  };
+  assert.deepEqual(emptySources(sources), []);
+  assert.deepEqual(emptySources({ ...sources, stationTables: [table, '<html>'], accidents: [] }), [
+    'accidents (Unfallatlas)',
+    'traffic counts 2025 (BASt)',
+  ]);
+  assert.deepEqual(emptySources({ ...sources, counts: { features: [] } }), ['traffic counts of the city']);
 });

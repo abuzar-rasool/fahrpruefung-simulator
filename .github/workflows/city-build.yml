@@ -94,8 +94,8 @@ jobs:
 
   check:
     name: Check
-    needs: [part, cells]
-    if: ${{ !cancelled() && needs.part.result == 'success' }}
+    needs: [map, part, cells]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     concurrency:

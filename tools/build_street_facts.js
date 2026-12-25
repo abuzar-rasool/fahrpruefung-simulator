@@ -274,6 +274,19 @@ export function regionOf(box, others) {
   return unionBox([box, ...others.filter((other) => nearby(box, other))]);
 }
 
+export function emptySources({ accidents, elements, timetable, counts, known, stationTables, land, zone }) {
+  const nowhere = () => ({ x: 0, z: 0 });
+  const found = {
+    'accidents (Unfallatlas)': accidents.length,
+    'crossings and schools (OpenStreetMap)': elements.length,
+    'timetable (GTFS.DE)': Object.keys(timetable.stops).length,
+    'traffic counts of the city': counts ? countLines(counts, nowhere, { fields: known?.fields, zone }).length : 1,
+  };
+  for (const [i, table] of stationTables.entries())
+    found[`traffic counts ${STATION_YEARS[i]} (BASt)`] = countStations([table], nowhere, land).length;
+  return Object.keys(found).filter((name) => !found[name]);
+}
+
 export async function buildFacts(record, dir, { offline = false, cache = defaultCache(), report = false } = {}) {
   const { id } = record;
   const graph = readJson(path.join(dir, 'graph.json'));
@@ -285,16 +298,16 @@ export async function buildFacts(record, dir, { offline = false, cache = default
   const stationTables = [];
   for (const year of STATION_YEARS) {
     const file = await download(path.join(cache, 'bast', `jawe${year}.csv`), stationUrl(year), offline);
-    const text = fs.readFileSync(file, 'latin1');
-    if (!text.split('\n', 1)[0].includes('DTV_Kfz_W_Q'))
-      throw new Error(`No traffic counts in ${file}. Delete the file and build again`);
-    stationTables.push(text);
+    stationTables.push(fs.readFileSync(file, 'latin1'));
   }
   const { counts: known, utmZone: zone } = sourcesOf(record);
   const counts = known ? readJson(await download(path.join(cache, known.file), known.url, offline)) : null;
   const elements = await mapElements(cache, record, graphBox(graph), offline);
   const land = record.state.slice(3);
   const tables = { accidents, elements, timetable, municipalities, counts, known, stationTables, land, zone };
+  const empty = emptySources(tables);
+  if (empty.length)
+    throw new Error(`These sources gave nothing: ${empty.join(', ')}. Delete their files and build again`);
   const result = factsOf(graph, tables);
   const texts = writeFacts(dir, result.facts, graph);
   const sum = (of) => texts.reduce((total, text) => total + of(text), 0);
