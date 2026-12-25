@@ -24,7 +24,7 @@ const DECK = { y: -0.05, down: 0.75, near: 12, step: 4, colour: 0x77746c, side: 
 
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
 
-function pointIn(x, z, p) {
+export function pointIn(x, z, p) {
   let inside = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const [ax, az] = p[i];
@@ -36,7 +36,7 @@ function pointIn(x, z, p) {
 
 const sizeOf = (p) => p.reduce((sum, [x, z], i) => sum + cross(x, z, ...p[(i + 1) % p.length]), 0) / 2;
 const onLine = (v, size = SQUARE) => Math.abs(v - Math.round(v / size) * size) < EXACT;
-const onBorder = ([ax, az], [bx, bz]) =>
+export const onBorder = ([ax, az], [bx, bz]) =>
   (onLine(ax) && Math.abs(ax - bx) < EXACT) || (onLine(az) && Math.abs(az - bz) < EXACT);
 
 export function riverPieces(water) {
@@ -281,14 +281,15 @@ function bridgeOver(bed, water, road, { levelAt }, inTile) {
   }
 }
 
-function carriesRoad(deck, roads) {
+function besideRoad(deck, roads, partsOf) {
   const [x0, z0, x1, z1] = [Math.min, Math.max].flatMap((f) => [0, 1].map((k) => f(...deck.map((q) => q[k]))));
   const beside = (x, z) =>
     x > x0 - DECK.near && x < x1 + DECK.near && z > z0 - DECK.near && z < z1 + DECK.near && closeTo(x, z, deck);
   return roads.some((road) => {
-    if (!road.flat) return false;
+    const parts = partsOf(road);
+    if (!parts?.length) return false;
     const line = new Poly(road.pts);
-    return road.flat.some(([from, to]) => {
+    return parts.some(([from, to]) => {
       for (let s = from; s <= to; s += DECK.step) {
         const q = line.at(s);
         if (beside(q.x, q.z)) return true;
@@ -297,6 +298,10 @@ function carriesRoad(deck, roads) {
     });
   });
 }
+
+const atStreetLevel = (deck, roads) =>
+  besideRoad(deck, roads, (road) => road.flat) ||
+  !besideRoad(deck, roads, (road) => road.sections?.map(({ s0, s1 }) => [s0, s1]));
 
 function closeTo(x, z, p) {
   return (
@@ -310,13 +315,17 @@ function closeTo(x, z, p) {
   );
 }
 
-export function bridgeDecks(decoded, roads, square) {
-  return decoded
+export const decksOf = (decoded, roads) =>
+  decoded
     .flatMap(({ ground }) => ground?.decks || [])
-    .map((flat) => ({ whole: pairs(flat), piece: clipPolygon(pairs(flat), ...square) }))
-    .filter(({ whole, piece }) => piece.length > 2 && carriesRoad(whole, roads))
-    .map(({ piece }) => piece.flat());
-}
+    .map(pairs)
+    .filter((deck) => atStreetLevel(deck, roads));
+
+export const bridgeDecks = (decks, square) =>
+  decks
+    .map((deck) => clipPolygon(deck, ...square))
+    .filter((piece) => piece.length > 2)
+    .map((piece) => piece.flat());
 
 function deckOver(bed, water, { p, box }, { pieces, levelAt }, onDeck) {
   const wet = pieces.filter((o) => o.box[0] < box[2] && o.box[2] > box[0] && o.box[1] < box[3] && o.box[3] > box[1]);

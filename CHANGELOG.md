@@ -7,8 +7,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
+- **Footbridges.** Many footbridges over rivers are there now, with a railing on both sides. Service roads over water have railings too.
 
 ### Fixed
+- **Railings on wide bridges.** The railing stands at the edge of the bridge, not in the middle of it.
 - **Passing a cyclist.** It is a mistake when you move back in too early and the cyclist must brake hard.
 - **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
 - **Car lights on bridges.** At night headlights, tail lights and brake lights now also shine on bridges, ramps and in underpasses. Your own headlights light the road there.
@@ -29,6 +31,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.
 - **Klare Sicht bei Nacht.** Weiße Geländer, Markierungen und nasse Straßen nah am Auto legen keinen grauen Nebel mehr über Armaturenbrett und Motorhaube.
+- **Fußgängerbrücken.** Viele Fußgängerbrücken über Flüsse sind jetzt da, mit Geländer auf beiden Seiten. Auch Zufahrten über Wasser haben Geländer.
+- **Geländer an breiten Brücken.** Das Geländer steht am Rand der Brücke, nicht mitten darauf.
 - **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide.
 - **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
 
