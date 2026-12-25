@@ -48,6 +48,7 @@ writes its time and the peak memory so far.
    | `radius` | only for a district: half of the side of a square, in metres (700 to 1100 works well), instead of `relation` and `extract` |
    | `start` | where the first drive starts, near the test centre (`lat`, `lon`); without it the centre |
    | `startConfirmed` | `false` while the start is only a proposal: the check then names it. Leave it out when a person has confirmed the test centre |
+   | `startSource` | who names the start or the test centre: the address and the page. The result shows it while the start is not confirmed |
    | `plates` | letters on the number plates: those of the city first, then those of the areas around it |
    | `nameEn` | English name, if it is another one |
    | `seed` | layout number, 7 is fine |
@@ -74,7 +75,8 @@ writes its time and the peak memory so far.
    fault with what to do, a link to the place on the map and the address of the place in the game. It runs all checks of `city:check` and
    looks if the city has everything: streets, signs, lights, lamps, houses, trees, bus stops, test centre, starts, practice junctions. It
    also counts bridges, rivers and tram tracks: a zero there can be right, so compare it with the real city. `--dir=<folder>` tests a build
-   that is not published, `--json=<file>` writes the result.
+   that is not published, `--json=<file>` writes the result. "Look at this once" lists points that do not stop the city: a start that
+   nobody confirmed, less than 10 % of the mock test outside town, a serious fault of the demo drive with its place.
 7. Run `npm run city:pictures -- <id>`. It makes one page, `screenshots/cities/<id>/index.html`, with up to 12 kinds of places by day, at
    night and in rain: test centre, bridge, large junction, tram, shops, houses, trees. It also measures the time until the menu is
    ready, the first download and the time for one picture. Each may be at most 1.5 times as much as in Offenbach on the same computer.
@@ -263,7 +265,7 @@ published. `npm test` checks every city in `js/data/cities.js`.
   front, the wall colour and the number of floors are known. These lines are `note` only: they say how much of the place is
   real data, not if it resembles the real street. `npm run city:look` prints them alone, in seconds.
 
-`PROBLEM` lines fail the check and say what to do. `note` lines are small gaps of the real data that the game copes
+`PROBLEM` lines fail the check and say what to do. `look` lines name a place that a person must look at once. `note` lines are small gaps of the real data that the game copes
 with.
 
 The check leaves out a one-way street that only leads out of a dead end, because no car starts there. Every other street that cannot be
