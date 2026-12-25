@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { Stop, branchFor, gitIn, snapshot } from './online_upload.js';
+import { bringBack, tidyCaches } from './city_online.js';
 
 const USAGE = `npm run test:online              all tests on GitHub
 npm run test:online -- deep      the long drives and the bot exams
 npm run test:online -- cities    the check of every city
-npm run test:online -- build bamberg   build cities on GitHub; the same id twice compares two builds
+npm run city:online -- bamberg munich   builds and checks these cities on GitHub and brings the files back
+npm run city:online -- munich --fresh   the same, with all raw data loaded again; the same city twice compares two builds
 npm run test:online -- check     only show what would be uploaded
 npm run test:online -- clean     remove the upload branch, for example after you stopped the command
 GitHub gets one snapshot of your last commit, without history, on the branch wip/<your branch>.`;
@@ -125,7 +127,9 @@ function removeBranch(remote, ref, commit) {
 }
 
 async function main([mode = 'ci', ...rest]) {
-  if ((mode === 'build') !== rest.length > 0 || (!KINDS[mode] && !['check', 'clean'].includes(mode))) {
+  const fresh = mode === 'build' && rest.includes('--fresh');
+  const cities = rest.filter((word) => word !== '--fresh');
+  if ((mode === 'build') !== cities.length > 0 || (!KINDS[mode] && !['check', 'clean'].includes(mode))) {
     console.log(USAGE);
     process.exitCode = 2;
     return;
@@ -148,11 +152,18 @@ async function main([mode = 'ci', ...rest]) {
   git(['push', '-q', '--force', remote, `${commit}:refs/heads/${ref}`]);
   let finished = false;
   try {
-    const wanted = mode === 'build' ? ['-f', `build=${rest.join(' ')}`] : [];
+    const wanted = cities.length ? ['-f', `build=${cities.join(' ')}`, '-f', `fresh=${fresh}`] : [];
     gh(['workflow', 'run', KINDS[mode], '-R', target, '--ref', ref, ...wanted]);
     const run = await findRun(target, KINDS[mode], commit);
     const result = await follow(target, run);
     report(target, run, result);
+    if (mode === 'build') {
+      bringBack(gh, target, run.databaseId);
+      attempt(
+        () => tidyCaches(gh, target, `refs/heads/${ref}`),
+        () => null,
+      );
+    }
     finished = true;
     if (result.conclusion !== 'success') process.exitCode = 1;
   } finally {
