@@ -202,6 +202,37 @@ test('pulling out of a parking place in front of a car is a fault of its own', (
   assert.deepEqual(play({ ...outOfLayBy, act }).faults, ['pullcut']);
 });
 
+const towardsJunction = {
+  from: 'rightBeforeLeft.south',
+  to: 'rightBeforeLeft.north',
+  back: 100,
+  moves: [
+    { at: 43, by: 0.4, over: 15 },
+    { at: 66, by: -0.4, over: 8 },
+  ],
+  stands: { at: 64, seconds: 6 },
+};
+function setsOffBefore(crossing, change) {
+  let braked = false;
+  const act = (D) => {
+    if (D.stood >= 6) D.other ??= car({ kmh: 28, ...crossing });
+    braked ||= D.other?.brakesFor === P && D.other.acc < -4;
+  };
+  const { faults } = play({ ...towardsJunction, act }, change);
+  assert.ok(braked, 'the other car does not have to brake');
+  return faults;
+}
+
+test('a car from the left at the next junction must wait anyway: pulling out before it is no fault', () => {
+  const fromLeft = { on: 'rightBeforeLeft.west', to: 'rightBeforeLeft.east', metres: 30 };
+  assert.deepEqual(setsOffBefore(fromLeft), []);
+});
+
+test('a driver who pulls out and then takes the way of a car from the right gets one fault for it, not two', () => {
+  const fromRight = { on: 'rightBeforeLeft.east', to: 'rightBeforeLeft.west', metres: 65 };
+  assert.deepEqual(setsOffBefore(fromRight, { givesWay: false }), ['rowH']);
+});
+
 test('the introduction does not judge how the learner pulls out', () => {
   const quiet = () => {
     EX.quiet = true;

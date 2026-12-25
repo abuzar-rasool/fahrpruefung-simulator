@@ -34,6 +34,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **End of a cycle lane.** A cyclist no longer brakes hard behind you when their lane ends before a red light.
 - **Tram tracks.** Cars and the demo drive wait before the tracks until there is room behind them.
 - **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too.
+- **Pulling out near a junction.** A car that comes out of another street no longer counts as "pulled out in front of traffic". There only the right of way counts.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
@@ -52,6 +53,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Radfahrende gegen die Einbahnstraße.** Wo ein Schild es erlaubt, kommen sie dir entgegen. Fahr rechts und langsam.
 - **Warten an deiner Linie.** An einigen Kreuzungen berührte dich dort ein anderes Auto. Jetzt hält es an, wenn der Platz nicht reicht.
 - **Straßenbahngleise.** Autos warten davor, bis dahinter Platz ist.
+- **Anfahren kurz vor einer Kreuzung.** Ein Auto aus einer anderen Straße zählt dabei nicht mehr als Fehler. Dort gilt nur die Vorfahrt.
 
 ## 2.5.0 (2026-12-25)
 

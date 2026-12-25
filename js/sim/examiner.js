@@ -2979,14 +2979,18 @@ const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W
 export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
 const letsLearnerGo = (W) =>
   !!EX.rowStill?.since.has(W.id) || waitsForOthers(W) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
+function comesFromOtherStreet(P, W) {
+  const own = P.jx ? P.conn : P.apConn;
+  if (!own) return null;
+  const its = W.jn === own.node ? W.conn : W.apNode === own.node ? W.apConn : null;
+  return its && its.in !== own.in ? { its, own } : null;
+}
 function stopsForPriority(P, W) {
-  const { jx, apNode: n, apConn: own } = P;
-  if (jx || !own) return false;
-  const its = W.jn === n ? W.conn : W.apNode === n ? W.apConn : null;
-  return !!its && its.in !== own.in && !takesWayOf(its, own);
+  const at = P.jx ? null : comesFromOtherStreet(P, W);
+  return !!at && !takesWayOf(at.its, at.own);
 }
 function cutIn(W) {
-  if (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb()) return false;
+  if (comesFromOtherStreet(EX.P, W) || (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb())) return false;
   exFault(
     'pullcut',
     2,
