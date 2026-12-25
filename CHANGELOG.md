@@ -18,6 +18,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Starts faster, drives smoother.** The menu needs less than half of the download from before. People and trees come while you read it. Each picture of the drive takes less work.
 
 ### Fixed
+- **Bridges over rivers.** No wall stands in the middle of a bridge any more, for example at the Marienbrücke in Bamberg.
 - **Search for a street.** The drive starts on the street you chose. If you cannot start there, the button says that you start nearby.
 
 ### Kurz auf Deutsch
