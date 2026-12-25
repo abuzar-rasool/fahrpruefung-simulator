@@ -97,6 +97,29 @@ const NO_PULL_OUT = [
   },
 ];
 
+const beforeTheNarrowPlace = (metres) => {
+  const { s0, s1 } = streetOf('parkedCars').narrow;
+  return Math.abs((P.dir ? P.es - s1 : s0 - P.es) - metres) < 1;
+};
+for (const metres of [13, 23, 33])
+  NO_PULL_OUT.push({
+    when: `waits close to the kerb ${metres} m before a narrow place for an oncoming car`,
+    scene: {
+      from: 'parkedCars',
+      dir: 1,
+      stopShort: 60,
+      traffic: () => car({ on: 'parkedCars', dir: 0, at: 15, kmh: 28 }),
+      moves: [
+        { at: 20, by: 0.4, over: 12, side: 0 },
+        { at: 68 - metres, by: -0.4, over: 15, side: -1 },
+      ],
+      stands: { at: 66 - metres, seconds: 8 },
+      act: (D) => {
+        if (D.stood > 0 && D.stood < 7) assert.ok(beforeTheNarrowPlace(metres), `stands at ${P.es}`);
+      },
+    },
+  });
+
 for (const { when, scene } of NO_PULL_OUT)
   test(`a driver who ${when} does not pull out from the kerb`, () => {
     let stood = 0;

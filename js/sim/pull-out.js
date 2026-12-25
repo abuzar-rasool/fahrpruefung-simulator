@@ -19,7 +19,7 @@ import { tramBoarding, tramNear } from './tram-rules.js';
 const SIGNAL = { held: 1, counts: 4, beforeStop: 3 };
 const STILL = { below: 0.05, over: 0.3, signalled: 2, close: 4 };
 const KERB = { close: 0.3, signalled: 0.9, facing: 0.9 };
-const KEEP_CLEAR = { junction: 30, turn: 70, queue: 15, behind: 5, ahead: 30, bus: 40, tram: 25 };
+const KEEP_CLEAR = { junction: 30, turn: 70, queue: 15, behind: 5, ahead: 30, narrow: 40, bus: 40, tram: 25 };
 const GONE = { aside: 0.3, metres: 8, speed: 3, afterBrake: 3, mouth: 1.5, least: 1 };
 const JUMP = 1;
 
@@ -85,20 +85,26 @@ function startOfDrive() {
 }
 
 const besideBus = (P) => TR.bus?.e === P.e && hyp(TR.bus.x - P.x, TR.bus.z - P.z) < KEEP_CLEAR.bus;
-function markAhead({ e, es, dir }) {
-  return [e.rail, e.zebra].some((mark) => {
+const metresTo = (mark, { es, dir }) => (dir ? es - mark : mark - es);
+function markAhead(P) {
+  return [P.e.rail, P.e.zebra].some((mark) => {
     if (mark == null) return false;
-    const ahead = dir ? es - mark : mark - es;
+    const ahead = metresTo(mark, P);
     return ahead > -KEEP_CLEAR.behind && ahead < KEEP_CLEAR.ahead;
   });
+}
+function narrowAhead(P) {
+  const { narrow } = P.e;
+  if (!narrow) return false;
+  const ahead = metresTo(P.dir ? narrow.s1 : narrow.s0, P);
+  return inNarrow(P.e, P.es) || (ahead > 0 && ahead < KEEP_CLEAR.narrow);
 }
 const hazardNow = () => [EX.ballEv, EX.doorEv, EX.pullEv].some((hazard) => hazard && !hazard.done);
 function noPlaceToPark(P) {
   const junction = P.apNode && P.apNode.type !== 'pass' && P.apDist < KEEP_CLEAR.junction;
   if (junction || EX.task || RUN.now || P.stalled || TR.siren || EX.sir || hazardNow()) return true;
-  if (P.e.lot || P.e.kind === 'ramp' || (P.e.oneway ? P.fwd : Math.abs(P.fwd)) < KERB.facing || inNarrow(P.e, P.es))
-    return true;
-  if ((EX.lead && EX.leadGap < KEEP_CLEAR.queue) || markAhead(P) || besideBus(P)) return true;
+  if (P.e.lot || P.e.kind === 'ramp' || (P.e.oneway ? P.fwd : Math.abs(P.fwd)) < KERB.facing) return true;
+  if ((EX.lead && EX.leadGap < KEEP_CLEAR.queue) || markAhead(P) || narrowAhead(P) || besideBus(P)) return true;
   return !!tramBoarding(P) || tramNear(P.x, P.z, KEEP_CLEAR.tram);
 }
 
