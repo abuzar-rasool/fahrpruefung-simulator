@@ -36,7 +36,7 @@ import { SIM } from '../core/state.js';
 import { makeSkyline } from './skyline.js';
 import { makeBirds } from './birds.js';
 import { streetLook } from './tone.js';
-import { frameLead, leadPose, shownLook } from './motion.js';
+import { driverNow, frameLead, leadPose } from './motion.js';
 import { headTurn, ownLean } from './car-lean.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
@@ -682,7 +682,7 @@ const calmView = () => SIM.opt.carMotion === false || reducedMotion();
 
 const BACK_VIEW = { eye: new THREE.Vector3(0.4, 1.36, 0), fov: 62 };
 function driverCamera(now) {
-  const { lookYaw, lookPitch } = SIM.state === 'drive' ? shownLook(P, TR.time, frameLead()) : P;
+  const { lookYaw, lookPitch, wheel } = driverNow();
   const lean = HT.on && HT.face;
   const o = SIM.opt;
   const dt = turnGaze.last ? Math.min(0.1, (now - turnGaze.last) / 1000) : 1 / 60;
@@ -738,7 +738,7 @@ function driverCamera(now) {
   camera.rotation.x = lookPitch + steady.x - 0.07 * Math.max(0, 1 - Math.abs(lookYaw)) - 0.1 * sR - 0.05 * sL;
   camera.rotation.z = steady.z;
   headThrow(camera, calmView());
-  cockpit.spin.rotation.z = -P.wheel;
+  cockpit.spin.rotation.z = -wheel;
 }
 function centreOn(fx, fz) {
   sceneryUpdate(fx, fz);

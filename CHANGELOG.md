@@ -9,6 +9,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
+- **Even movement.** The steering wheel, the tyre lines on the road and people who cross no longer jerk. This helps on screens with 60, 120 and 144 Hz.
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
 - **Cyclists beside you at a red light.** They come up beside you while you wait, where there is room. Let them go first when you turn right.
 - **Turning right in front of a cyclist.** The examiner now also sees it when the cyclist waited beside you at the light.
@@ -41,6 +42,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
 - **Radfahrer überholen.** Es ist ein Fehler, wenn du zu früh wieder einscherst und der Radfahrer stark bremsen muss.
+- **Gleichmäßige Bewegung.** Lenkrad, Reifenlinien auf der Straße und Fußgänger auf der Fahrbahn ruckeln nicht mehr. Das hilft bei Bildschirmen mit 60, 120 und 144 Hz.
 - **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.

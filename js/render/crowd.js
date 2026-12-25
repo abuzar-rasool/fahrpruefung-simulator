@@ -161,22 +161,22 @@ export function crowdEnd() {
       }
 }
 
-export function drawAdult(v, y, time, distanceSquared = 0) {
+export function drawAdult(v, y, time, distanceSquared = 0, shown = v) {
   const style = v.costume ?? pickPedestrianStyle(v.id);
   const model = pool?.[style];
   if (!model) return false;
   const scale = 0.96 + (v.id % 9) * 0.01;
-  const cycle = (v.distance ?? time * v.v) / (model.stride * scale) + v.id * 0.341;
+  const cycle = (shown.distance ?? time * v.v) / (model.stride * scale) + v.id * 0.341;
   v._close = distanceSquared < (v._close ? near + 3 : near) ** 2;
-  if (!v._close) return far ? far.add(style - 6, v, y, scale, cycle, clothTint(v.id)) : false;
+  if (!v._close) return far ? far.add(style - 6, v, y, scale, cycle, clothTint(v.id), shown) : false;
   const index = model.active++;
   const slot = (model.slots[index] ??= model.create());
   const { body, bounds, shirt, head, mixer, action, idle, pedal, base } = slot;
   body.visible = true;
-  body.position.set(v.x, y, v.z);
-  bounds.center.set(v.x, y + 0.95, v.z);
+  body.position.set(shown.x, y, shown.z);
+  bounds.center.set(shown.x, y + 0.95, shown.z);
   bounds.radius = 1.65;
-  body.rotation.y = Math.PI / 2 - v.h;
+  body.rotation.y = Math.PI / 2 - shown.h;
   body.scale.setScalar(scale);
   const period = distanceSquared > 65 ** 2 ? 1 / 12 : distanceSquared > 32 ** 2 ? 1 / 24 : 0;
   if (body.userData.personId === v.id && time >= slot.poseTime && time - slot.poseTime < period) {

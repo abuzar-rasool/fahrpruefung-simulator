@@ -2503,7 +2503,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     const lift = sidewalk ? WALK_Y : 0;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
     if (visible && !visible(v, vehicleHeight(v, profiles, v.x, v.z) + lift, dist2)) return;
-    shown = trafficPose(v, clock, lead);
+    shown = sidewalk ? v : trafficPose(v, clock, lead);
     baseY = vehicleHeight(v, profiles, shown.x, shown.z) + lift;
     pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY, shown);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
@@ -2673,9 +2673,9 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       }
     } else if (v.type === 'ball' || v.ball) {
       const r = Math.max(0.11, (v.len || 0.24) * 0.55);
-      if (v._bx != null) v._roll = ((v._roll || 0) + Math.hypot(v.x - v._bx, v.z - v._bz) / r) % (Math.PI * 2);
-      v._bx = v.x;
-      v._bz = v.z;
+      if (v._bx != null) v._roll = ((v._roll || 0) + Math.hypot(shown.x - v._bx, shown.z - v._bz) / r) % (Math.PI * 2);
+      v._bx = shown.x;
+      v._bz = shown.z;
       put('ball', v, 0, r, 0, r, r, r, v.color == null ? 0xd83a2a : v.color, 0, -(v._roll || 0));
     } else {
       if (!v._pk) {
@@ -2684,8 +2684,8 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       }
       const k = v.child ? 0.68 : 1;
       if (VR.parts.coat) {
-        if (!v.child && drawAdult(v, baseY, time, dist2)) return;
-        articulate(v, put, time);
+        if (!v.child && drawAdult(v, baseY, time, dist2, shown)) return;
+        articulate(v, put, time, shown.distance);
         return;
       }
       const sw = Math.sin(time * (v.child ? 12 : 8.5) + (v.id || 0)) * 0.42 * (v.v > 0.3 ? 1 : 0);
@@ -2708,7 +2708,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       walkerNear(v);
       one(v, true);
     };
-    if (TR.bus && (TR.bus.x - px) ** 2 + (TR.bus.z - pz) ** 2 < 95 ** 2) busPassengers(TR.bus, sidewalk);
+    if (TR.bus && (TR.bus.x - px) ** 2 + (TR.bus.z - pz) ** 2 < 95 ** 2) busPassengers(TR.bus, sidewalk, lead);
     pavementWalkers(MAP, TR.parkBubble.edges, eye, time, sidewalk, {
       cond: SIM.cond,
       car: P,

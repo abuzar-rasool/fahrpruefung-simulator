@@ -169,13 +169,13 @@ export function peopleMeshes(add) {
   part('sneaker', shoe, false);
 }
 
-export function articulate(v, put, time) {
+export function articulate(v, put, time, distance = v.distance) {
   const style = ['pedA', 'pedB', 'pedC', 'pedD'].indexOf(v._pk);
   const k = v.child ? 0.68 : 0.93 + (v.id % 11) * 0.012;
   const speed = clamp(v.v / k, 0, 2.4);
   const moving = smooth01(speed / 0.85);
   const stride = 1.36 + 0.1 * (v.id % 3);
-  const phase = ((v.distance ?? time * v.v) / (stride * k) + v.id * 0.317) % 1;
+  const phase = ((distance ?? time * v.v) / (stride * k) + v.id * 0.317) % 1;
   const wave = Math.cos(phase * TAU) * moving;
   const hip = 0.918 - 0.058 * wave * wave;
   const swivel = 0.1 * wave;

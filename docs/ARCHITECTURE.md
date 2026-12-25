@@ -96,7 +96,10 @@ app/main.js  frame(now)
 ```
 
 The screen can be faster than 60 pictures a second. `js/render/motion.js` therefore draws the car and traffic a little ahead, by the time
-left in `SIM.acc`. Only the picture uses this, never the simulation.
+left in `SIM.acc`. People, the look of the driver and the steering wheel stay between the last two steps. Draw everything that moves with
+`leadPose`, `trafficPose` or `driverNow`, never from the raw position. Only the picture uses this, never the simulation.
+
+On a 60 Hz screen each picture gets exactly one step: `pictureClock` (`js/core/picture-clock.js`) ignores small time differences there.
 
 ### An accident
 
@@ -568,8 +571,9 @@ Then run `npm start` and open the address that is printed, on port 8765. The pre
   `activity=street|crossing|cycle|bus|signal` and `spot=<number>`. Keys 1 to 4 choose day, sunset, night and rain.
 - **A model:** `/dev/models.html#leon`. It also opens your own GLB files.
 - **The city without the game:** `dev/city.html`. Measure it with `node tools/citybench.js`; the game with `node tools/citybench.js game-bench`.
-- **Slower than the last release?** `npm run test:speed` builds both versions and lets them take turns on your computer: start, driving, and the
-  mirrors on a slow computer. Close other programs first. `-- drive` measures only one part, `-- against=<tag, commit or dist folder>` takes
+- **Slower than the last release?** `npm run test:speed` builds both versions and lets them take turns on your computer: start, driving, even
+  movement, and the mirrors on a slow computer. Close other programs first. `-- even visible` opens a window: only there you see how
+  unevenly the game moves on a real screen. `-- drive` measures only one part, `-- against=<tag, commit or dist folder>` takes
   another version. It needs a real graphics card, so it does not run on GitHub. The limits are in `LIMITS` (`tools/speed_test.js`).
 
 ### Build models again
