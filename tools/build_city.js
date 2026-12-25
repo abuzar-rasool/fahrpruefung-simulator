@@ -30,7 +30,7 @@ import {
   signCacheComplete,
 } from './mapillary_signs.js';
 import { streetFurniture } from './city_crossings.js';
-import { bumpKind, edgeSurfaces, speedBumps } from './city_surfaces.js';
+import { bumpKind, edgeLights, edgeSurfaces, speedBumps } from './city_surfaces.js';
 import { edgeLimits, isTownSign } from './city_limits.js';
 import { advisoryLanes, cityMarkings } from './city_markings.js';
 import { spreadPairs } from './city_pairs.js';
@@ -155,9 +155,9 @@ export async function overpassCached(query, file, log = console.log, offset = 0,
   throw new Error('The OpenStreetMap servers did not answer. Run the same command again, finished downloads are kept');
 }
 
-export function rings(relation, proj) {
+export function rings(relation, proj, inner = false) {
   const ways = relation.members
-    .filter((m) => m.type === 'way' && m.role !== 'inner' && m.geometry)
+    .filter((m) => m.type === 'way' && (m.role === 'inner') === inner && m.geometry)
     .map((m) => m.geometry.map((g) => proj(g.lat, g.lon)));
   const out = [];
   const key = (p) => p.x.toFixed(2) + ',' + p.z.toFixed(2);
@@ -1492,6 +1492,7 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     markings: cityMarkings(read.ways, oriented),
     limits: edgeLimits(read.ways, read.townSigns, oriented),
     surfaces: edgeSurfaces(read.ways, oriented),
+    lit: edgeLights(read.ways, oriented),
     bumps: speedBumps(read.ways, oriented, at),
     turns: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];

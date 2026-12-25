@@ -81,9 +81,14 @@ export function publish(from, to, previous) {
   return old.length ? previous : null;
 }
 
+const LOOKS = new Set(['lit']);
+
 async function onlyGraph(record, dir, offline) {
-  const { added, changed } = await buildGraph(record, dir, { offline });
-  console.log(`graph: new ${added.join(', ') || 'nothing'}; changed ${changed.join(', ') || 'nothing'}`);
+  const { added, changed, rivers } = await buildGraph(record, dir, { offline });
+  console.log(
+    `graph: new ${added.join(', ') || 'nothing'}; changed ${changed.join(', ') || 'nothing'}; water and bridges new in ${rivers} tiles`,
+  );
+  if ([...added, ...changed].every((key) => LOOKS.has(key))) return;
   if (changed.length) {
     console.log('facts');
     await buildFacts(record, dir, { offline });

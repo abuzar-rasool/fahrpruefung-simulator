@@ -28,8 +28,7 @@ let clean = 0;
 for (let seed = a; seed <= b; seed++) {
   errs = [];
   await page.goto(srv.url + GAME + '?nointro&mute&seed=' + seed + town);
-  await waitFor(page, () => !!window.renderer, 60000);
-  await page.waitForTimeout(1000);
+  await waitFor(page, () => document.documentElement.dataset.street === 'complete', 120000);
   let r;
   try {
     r = await page.evaluate(

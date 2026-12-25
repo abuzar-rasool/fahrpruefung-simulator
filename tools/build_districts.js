@@ -17,6 +17,7 @@ import { startFrom } from '../js/core/starts.js';
 import { packOutlines } from '../js/core/pavement-houses.js';
 import { storefrontsOf } from './city_shops.js';
 import { landmarksIn, skylineOf, towersOf } from './build_skyline.js';
+import { withKnownTowers } from './known_towers.js';
 import { cityLimits } from './limit_signs.js';
 import { droppedAreas } from './city_check.js';
 import {
@@ -48,6 +49,7 @@ import { MAP, START, buildMap, buildPieceMap, setCityGraph } from '../js/core/ma
 import { activitySites } from '../js/core/activities.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import {
   DRIVABLE,
@@ -72,7 +74,15 @@ import {
 } from './build_city_buildings.js';
 import { boxOf } from './build_buildings.js';
 import { writeHouseKinds } from './build_house_kinds.js';
-import { BUILDING_TILE, ON_ROAD, facadeFlags, facadeLevels, facadeColour } from '../js/core/tiles.js';
+import {
+  BUILDING_TILE,
+  ON_ROAD,
+  decodeBuildingTile,
+  facadeColour,
+  facadeFlags,
+  facadeLevels,
+  withGround,
+} from '../js/core/tiles.js';
 import { addAll } from '../js/core/util.js';
 
 const PLACES = /^(village|town|suburb|quarter|neighbourhood)$/;
@@ -457,16 +467,36 @@ export function takeOver(old, fresh) {
   return { graph, added: keys.filter((key) => !(key in old)), changed: keys.filter((key) => key in old && !same(key)) };
 }
 
+function riversAgain(dir, index, ground) {
+  let changed = 0;
+  for (const row of index.buildings.tiles) {
+    const [i, j] = row;
+    const file = path.join(dir, `t_${i}_${j}.bin`);
+    const bytes = new Uint8Array(fs.readFileSync(file));
+    const old = decodeBuildingTile(bytes).ground;
+    if (!old) continue;
+    const { water = [], decks } = ground.get(i + ',' + j)?.g || {};
+    const body = withGround(bytes, { ...old, water, decks });
+    if (Buffer.compare(body, bytes) === 0) continue;
+    fs.writeFileSync(file, body);
+    row.splice(3, 2, body.length, zlib.gzipSync(body, { level: 9 }).length);
+    changed++;
+  }
+  return changed;
+}
+
 export async function graphAgain(conf, dir, offline = false) {
   const file = path.join(dir, 'graph.json');
   const old = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const { graph, added, changed } = takeOver(old, (await cityGraph(conf, offline)).graph);
+  const fresh = await cityGraph(conf, offline);
+  const { graph, added, changed } = takeOver(old, fresh.graph);
   const indexFile = path.join(dir, 'index.json');
   const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+  const rivers = riversAgain(dir, index, tileGround(cityGround(fresh.data.elements, fresh.to)));
   fs.writeFileSync(file, JSON.stringify(graph) + '\n');
   index.graph = graphFile(dir);
   fs.writeFileSync(indexFile, JSON.stringify(index) + '\n');
-  return { added, changed };
+  return { added, changed, rivers };
 }
 
 export async function district(conf, target, offline = false) {
@@ -503,7 +533,9 @@ export async function district(conf, target, offline = false) {
   const stands = (g) => g && keep(g.c) && !outdated(g.c);
   const footprints = data.elements.map((w) => osmPart(w, to)).filter(stands);
   const official = files.length ? await cityParts(files, to, near, undefined, utmZone) : [];
-  const fused = combineBuildings(footprints, official.filter(stands), { fillGaps: !apart });
+  const fused = combineBuildings(footprints, withKnownTowers(official.filter(stands), to, region.inside), {
+    fillGaps: !apart,
+  });
   const missing = apart ? gapsNearRoads(fused.missing, sim.edgeList) : null;
   if (missing)
     console.log(

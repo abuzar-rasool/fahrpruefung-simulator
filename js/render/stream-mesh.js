@@ -2,7 +2,7 @@ import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
 import { stonesOf } from '../core/paving.js';
 import { isLit } from '../core/town-limits.js';
-import { riverMeshes, riverPieces } from './river.js';
+import { bridgeDecks, riverMeshes, riverPieces } from './river.js';
 import { bridgeFaces, bridgeSections, embankments, flatBridges } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
@@ -553,6 +553,7 @@ export function meshTile(job) {
         roads: streetsNear(roads, keys),
         onRoad,
         inTile,
+        decks: bridgeDecks(decoded, roads, [ox, oz, ox + size, oz + size]),
       })
     : [];
   for (const { mat, g, order } of water) if (g.n) meshes.push({ mat, order, shadow: false, ...pack(g, ox, oz) });

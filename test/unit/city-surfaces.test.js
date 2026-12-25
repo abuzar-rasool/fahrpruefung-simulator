@@ -6,7 +6,7 @@ import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { readCity } from '../../tools/build_city.js';
 import { describeSurfaces } from '../../tools/city_check.js';
 import { packDir } from '../../tools/city_sources.js';
-import { edgeSurfaces, speedBumps, surfaceName } from '../../tools/city_surfaces.js';
+import { edgeLights, edgeSurfaces, speedBumps, surfaceName } from '../../tools/city_surfaces.js';
 import { wantedNode } from '../../tools/osm_pbf.js';
 
 const line = (...xs) => xs.map((x) => ({ id: 'o' + x, x, z: 0 }));
@@ -35,6 +35,21 @@ test('a street takes the surface of more than half of its length, and none when 
     { pts: line(0, 100) },
   ];
   assert.deepEqual(edgeSurfaces(ways, edges), { cobbles: [0] });
+});
+
+test('a street knows if it is lit only when the map says it for more than half of its length', () => {
+  const ways = [
+    { id: 1, nodes: line(0, 70), tags: { lit: 'yes' } },
+    { id: 2, nodes: line(70, 100), tags: { lit: 'no' } },
+    { id: 3, nodes: line(100, 200), tags: { lit: 'unknown' } },
+  ];
+  const edges = [
+    { ways: [1, 2], pts: line(0, 100) },
+    { ways: [2], pts: line(70, 100) },
+    { ways: [2, 3], pts: line(70, 200) },
+    { ways: [3], pts: line(100, 200) },
+  ];
+  assert.deepEqual(edgeLights(ways, edges), { yes: [0], no: [1] });
 });
 
 test('speed bumps come from points on the road and from short raised stretches, each once', () => {

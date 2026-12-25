@@ -1,6 +1,6 @@
 {
   "name": "fahrpruefung-simulator",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "private": true,
   "description": "Browser simulator for the German practical driving test (Klasse B), with head tracking for mirror and shoulder checks.",
   "license": "UNLICENSED",

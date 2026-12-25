@@ -143,15 +143,21 @@ const kind = (url) => {
   return 'other';
 };
 
+export const streetComplete = () =>
+  !globalThis.completeStreet || document.documentElement.dataset.street === 'complete';
+
 export async function openAndStart(page, address) {
   await page.goto(address);
   await page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, {
     timeout: 600000,
     polling: 50,
   });
-  return page.evaluate(async () => {
-    const ready = performance.now();
+  const ready = await page.evaluate(() => {
     document.getElementById('consentNo')?.click();
+    return performance.now();
+  });
+  await page.waitForFunction(streetComplete, null, { timeout: 600000, polling: 50 });
+  return page.evaluate(async (ready) => {
     const t0 = performance.now();
     globalThis.startDrive('exam');
     const t1 = performance.now();
@@ -162,6 +168,7 @@ export async function openAndStart(page, address) {
     const nav = performance.getEntriesByType('navigation')[0];
     return {
       ready,
+      canStart: t0,
       startPressed: t0,
       startDriveDone: t1,
       firstFrame: t2,
@@ -169,7 +176,7 @@ export async function openAndStart(page, address) {
       measures: m,
       timeOrigin: performance.timeOrigin,
     };
-  });
+  }, ready);
 }
 
 async function run(chrome, server, page, query, cold) {
@@ -237,7 +244,7 @@ async function run(chrome, server, page, query, cold) {
   await cdp.detach();
   const toUs = (ms) => doc * 1e6 + ms * 1000;
   const phases = [
-    ['page to ready', 0, marks.ready],
+    ['page until a drive can start', 0, marks.canStart],
     ['Start to first drive frame', marks.startPressed, marks.firstFrame],
     ['first 30 s of driving', marks.firstFrame, marks.firstFrame + 30000],
   ];
@@ -247,7 +254,7 @@ async function run(chrome, server, page, query, cold) {
   for (const l of SENT.splice(0)) {
     const at = navMs(l);
     if (at < 0) continue;
-    const k = at <= marks.ready ? 0 : at <= marks.firstFrame ? 1 : 2;
+    const k = at <= marks.canStart ? 0 : at <= marks.firstFrame ? 1 : 2;
     bytes[k].total += l.bytes;
     const kk = kind(l.url);
     bytes[k].by[kk] = (bytes[k].by[kk] || 0) + l.bytes;
