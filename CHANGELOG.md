@@ -19,6 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Passing a cyclist.** It is a mistake when you move back in too early and the cyclist must brake hard.
 - **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
 - **Car lights on bridges.** At night headlights, tail lights and brake lights now also shine on bridges, ramps and in underpasses. Your own headlights light the road there.
+- **Lamps in tunnels.** No street lamp stands inside a tunnel or comes up through the bridge above the street any more.
 - **Clear view at night.** White railings, lane markings and wet roads near the car no longer put a grey fog over the dashboard and bonnet.
 - **Endless traffic jams.** Cars no longer turn back round a traffic island into their queue. They keep junctions free, and one starts when all wait for each other.
 - **Queue behind a junction.** It now also moves on when you wait further back, for example before tram tracks.
@@ -45,6 +46,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.
+- **Laternen im Tunnel.** Keine Laterne steht mehr in einer Unterführung oder ragt durch die Brücke darüber.
 - **Klare Sicht bei Nacht.** Weiße Geländer, Markierungen und nasse Straßen nah am Auto legen keinen grauen Nebel mehr über Armaturenbrett und Motorhaube.
 - **Fußgängerbrücken.** Viele Fußgängerbrücken über Flüsse sind jetzt da, mit Geländer auf beiden Seiten. Auch Zufahrten über Wasser haben Geländer.
 - **Geländer an breiten Brücken.** Das Geländer steht am Rand der Brücke, nicht mitten darauf.

@@ -11,6 +11,8 @@ import { BRIDGE } from './bridges.js';
 
 const DECK_EDGE = 0.6;
 const OTHER_LEVEL = 2;
+const COVERED = new Set(['tunnel', 'over']);
+const COVER_EDGE = 2;
 const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
 const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
 const BALCONY_COLOURS = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
@@ -417,14 +419,18 @@ function streetHeight(e, s) {
   return a + (b - a) * t;
 }
 
+const inTunnel = (e, s) => e.sections.some(({ kind, s0, s1 }) => COVERED.has(kind) && s >= s0 && s <= s1);
+
 export function lampFits(streets, name, x, z, foot = 0) {
   return !streets.some((e) => {
-    const reach = e.hw + (e.sw || 0) + DECK_EDGE;
+    const edge = e.hw + (e.sw || 0);
+    const reach = edge + COVER_EDGE;
     if (x < e.bb[0] - reach || x > e.bb[1] + reach || z < e.bb[2] - reach || z > e.bb[3] + reach) return false;
     const at = e.poly.project(x, z);
     if (at.dist > reach) return false;
     const deck = streetHeight(e, at.s);
-    return deck > foot + OTHER_LEVEL && deck - BRIDGE.deck < foot + LAMP_TOPS[name];
+    if (Math.abs(deck - foot) < OTHER_LEVEL && inTunnel(e, at.s)) return true;
+    return at.dist <= edge + DECK_EDGE && deck > foot + OTHER_LEVEL && deck - BRIDGE.deck < foot + LAMP_TOPS[name];
   });
 }
 
