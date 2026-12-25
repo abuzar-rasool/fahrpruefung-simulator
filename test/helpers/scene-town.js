@@ -234,7 +234,7 @@ const GIVEN = {
 };
 
 export const streetId = (name) => {
-  const id = GIVEN[name]?.() || TOWN.index.get(name);
+  const id = MAP.town === SCENE_TOWN ? GIVEN[name]?.() || TOWN.index.get(name) : name;
   if (!id) throw new Error('No street called ' + name + ' in the test town');
   return id;
 };
