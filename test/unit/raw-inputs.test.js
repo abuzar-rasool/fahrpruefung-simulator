@@ -423,3 +423,13 @@ test('a tool that stops gives its own reason and not only the command', (t) => {
   runTool(path.join(dir, 'good.mjs'));
   assert.throws(() => runTool(path.join(dir, 'bad.mjs')), /^Error: bad\.mjs: AssertionError.*: 8,7 worker roads$/);
 });
+
+test('the dated copy takes a file that differs only in the time of the answer, and stores it without the time', async (t) => {
+  const dir = folder(t);
+  const [cache, home, to] = ['cache', 'home', 'copy'].map((name) => path.join(dir, name));
+  put(cache, 'borders.json', '{"count":1,"timeStamp":"2026-12-24T10:42:51.486Z","name":"Ulm"}');
+  const body = '{"count":1,"name":"Ulm"}';
+  const files = [{ name: 'borders.json', sha256: createHash('sha256').update(body).digest('hex') }];
+  assert.deepEqual(await copyRaw(files, to, [cache], home), { kept: 1, missing: [], other: [] });
+  assert.equal(fs.readFileSync(path.join(to, 'borders.json'), 'utf8'), body);
+});

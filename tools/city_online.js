@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -82,6 +83,7 @@ const cachesOfAllWorktrees = () =>
 
 export async function copyRaw(files, to, caches, home) {
   const { inputName, isSame, rawFile } = await import('./raw_inputs.js');
+  const { withoutTime } = await import('./build_street_facts.js');
   const found = { kept: 0, missing: [], other: [] };
   for (const { name, sha256 } of files) {
     const plain = name.replace(/\.gz$/, '');
@@ -90,10 +92,13 @@ export async function copyRaw(files, to, caches, home) {
       const file = [plain, plain + '.gz'].map((known) => rawFile(known, { cache, home })).find(fs.existsSync);
       if (!file) continue;
       state = 'other';
-      if (!(await isSame({ name, sha256 }, { cache, home }))) continue;
+      const same = await isSame({ name, sha256 }, { cache, home });
+      const plainBody = !same && file.endsWith('.json') ? withoutTime(fs.readFileSync(file)) : null;
+      if (!same && (!plainBody || createHash('sha256').update(plainBody).digest('hex') !== sha256)) continue;
       const copy = path.join(to, inputName(file, { cache, home }));
       fs.mkdirSync(path.dirname(copy), { recursive: true });
-      fs.copyFileSync(file, copy, fs.constants.COPYFILE_FICLONE);
+      if (same) fs.copyFileSync(file, copy, fs.constants.COPYFILE_FICLONE);
+      else fs.writeFileSync(copy, plainBody);
       state = 'kept';
       break;
     }
