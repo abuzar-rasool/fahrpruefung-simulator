@@ -256,6 +256,9 @@ test('the short result says if the city is ready, what was made and what changed
     'Raw data loaded: 2026-12-25',
     'No raw data changed since the build before.',
   ]);
+  const looks = [{ what: 'A guess', todo: 'Ask', places: [] }];
+  const text = resultText({ ...found, looks, notes: ['A guess. Ask', 'few trees'] }, reports, [], []).join('\n');
+  assert.equal(text.split('A guess').length, 2, 'a point to look at is not said again as a note');
   const faults = [{ what: 'a trap', todo: 'open it', places: [] }];
   const bad = resultText({ ...found, ready: false, faults }, reports, [], ['a.pbf']);
   assert.deepEqual(

@@ -183,9 +183,10 @@ const list = (names) => names.join(', ') || 'nothing';
 
 export function resultText(found, reports, loaded, changed) {
   const again = reports.filter(({ why }) => why);
+  const said = (found.looks || []).map(({ what, todo }) => `${what}. ${todo}`);
   return [
     ...describeResult({ ...found, published: true }),
-    ...found.notes.map((text) => `  note     ${text}`),
+    ...found.notes.filter((text) => !said.includes(text)).map((text) => `  note     ${text}`),
     `Made now: ${list(again.map(({ name, why, seconds }) => `${name} (${why}, ${seconds} s)`))}`,
     `Not changed: ${list(reports.filter(({ why }) => !why).map(({ name }) => name))}`,
     `Raw data loaded: ${list(loaded)}`,
