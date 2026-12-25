@@ -354,6 +354,29 @@ test('no mistake: the learner moves back with room, and the cyclist slows down g
   }
 });
 
+for (const [to, expected, what] of [
+  ['yield.south', ['rowH'], 'one mistake: who turns right, right after passing a cyclist who goes straight on'],
+  ['yield.east', [], 'no mistake: who only drives straight on, and the passed cyclist moves over by itself'],
+])
+  test(what, () => {
+    let rider;
+    const passes = { ...PASSED, to, stopShort: 90, until: (D) => D.t > 30 };
+    const act = (D) => {
+      if (D.front > 107 && rider.lo < 1.2) rider.lo += 0.05;
+    };
+    const { faults, hardest } = meet(
+      { ...passes, act },
+      () => (rider = cyclist({ on: 'yield.west', to: 'yield.east', metres: 86, kmh: 16 })),
+      {
+        keepsBack: false,
+        kmh: (D) => (D.front > 111 ? 7 : 28),
+        moves: [{ at: 5, by: -2.6, over: 20, side: 0 }],
+      },
+    );
+    assert.ok(hardest < -4, 'the cyclist brakes hard');
+    assert.deepEqual(aboutTheRider(faults), expected);
+  });
+
 test('no mistake: a cyclist follows the learner, who never passed it, and brakes softly', () => {
   const behind = () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 145, kmh: 16 });
   const { faults, forUs, hardest } = meet(PASSED, behind, { kmh: (D) => (D.front > 30 ? 6 : 16) });

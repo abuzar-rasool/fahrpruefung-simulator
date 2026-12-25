@@ -2514,6 +2514,12 @@ function fairBikeGap(P, w, b) {
   if (EX.t - b.stoodT < BIKE_FAIR.moveOff) return Math.min(need, b.stoodGap - BIKE_FAIR.closer);
   return EX.t - b.changedT < BIKE_FAIR.react ? Math.min(need, BIKE_GAP.lane) : need;
 }
+const PASS_ENDS = 5;
+function noteBikePassed(P, b) {
+  if (EX.t - b.passedT > PASS_ENDS || b.street !== P.e || P.lat < b.lat) Object.assign(b, { street: P.e, lat: P.lat });
+  Object.assign(b, { passedT: EX.t, inFrontT: null });
+}
+const movedBack = (P, b) => (b.street === P.e ? P.lat - b.lat : 0);
 const TOO_CLOSE = {
   rural: [
     'Unterschreitung des Sicherheitsabstands zur Seite beim Überholen eines Radfahrers (außerorts mindestens 2 m, § 5 Abs. 4 StVO)',
@@ -2749,7 +2755,7 @@ export function followCheck(dt) {
       const gap = sideGap(P, w, dy);
       const b = rememberBike(P, w, beside, gap, dx);
       if (beside && P.sv > w.v + 0.2) {
-        Object.assign(b, { passedT: EX.t, inFrontT: null });
+        noteBikePassed(P, b);
         bikePass(P, w, gap, fairBikeGap(P, w, b));
       }
       if (w.lead === P) b.inFrontT ??= EX.t;
@@ -2922,7 +2928,7 @@ function takesWayOf(its, own) {
 const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W.forced.inside;
 export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
 const letsLearnerGo = (W) =>
-  !!EX.rowStill?.since.has(W.id) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
+  !!EX.rowStill?.since.has(W.id) || waitsForOthers(W) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
 function cutIn(W) {
   if (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb()) return false;
   exFault(
@@ -2935,11 +2941,15 @@ function cutIn(W) {
   );
   return true;
 }
-const CUT_BACK = { passed: 15, inFront: 2, tooClose: 10 };
-function cutBack(W) {
+const CUT_BACK = { passed: 15, inFront: 2, tooClose: 10, over: 0.5 };
+function justPassed(W) {
   const b = EX.bikesNear.get(W);
-  if (!b || EX.t - b.passedT > CUT_BACK.passed || EX.t - b.tooCloseT < CUT_BACK.tooClose) return null;
-  if (EX.t - (b.inFrontT ?? EX.t) > CUT_BACK.inFront) return null;
+  return b && EX.t - b.passedT < CUT_BACK.passed && EX.t - b.tooCloseT > CUT_BACK.tooClose ? b : null;
+}
+const passedBeforeTurn = (W) => !!turnsInFrontOf(W) && !!justPassed(W);
+function cutBack(W) {
+  const b = justPassed(W);
+  if (!b || EX.t - (b.inFrontT ?? EX.t) > CUT_BACK.inFront || movedBack(EX.P, b) < CUT_BACK.over) return null;
   return exFault(
     'bikecut',
     2,
@@ -2969,7 +2979,7 @@ function forcedBrakes() {
       continue;
     }
     const at = priorityOver(W);
-    if (!at || !forcedByLearner(W, at.its, at.conn)) {
+    if (!at || !(forcedByLearner(W, at.its, at.conn) || passedBeforeTurn(W))) {
       const slight = cutBack(W);
       if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
       continue;
