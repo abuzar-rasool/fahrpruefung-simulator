@@ -45,6 +45,18 @@ const turns = (n) =>
 const arms = (n) => n.arms.map((a) => [a.e.id, a.ang, a.trim, a.appr, a.leads]);
 const lights = (rows) =>
   rows.map(({ n, left, heads }) => [n.id, left, heads.map(({ e, arrow, ...q }) => ({ ...q, e: e.id, arrow }))]);
+const wrong = [];
+const compare = (found, expected, name) => {
+  try {
+    assert.deepEqual(found, expected, name);
+  } catch {
+    wrong.push(name);
+  }
+};
+const compareRows = (found, expected, name) => {
+  compare(found.length, expected.length, name + ' count');
+  expected.forEach((row, k) => compare(found[k], row, name + ' ' + (row.i ?? k)));
+};
 const net = tramways(MAP, cityFacts());
 const byId = new Map(net.lines.map((line) => [line.id, line]));
 const meets = (line) =>
@@ -60,9 +72,10 @@ for (const key of [...world.keys].reverse()) {
   if (details.has(key)) {
     const worker = workerDetail(key, source, world.revision);
     const expected = details.get(key);
-    for (const field of ['roads', 'nodes', 'lamps', 'frontages'])
-      assert.deepEqual(worker[field], expected[field], key + ' worker ' + field);
-    assert.deepEqual(Array.from(worker.trees), expected.trees, key + ' worker trees');
+    for (const field of ['roads', 'nodes', 'lamps'])
+      compareRows(worker[field], expected[field], key + ' worker ' + field);
+    compare(worker.frontages, expected.frontages, key + ' worker frontages');
+    compare(Array.from(worker.trees), expected.trees, key + ' worker trees');
   }
   const previous = view;
   view = finish(prepareView(world, view, new Map([[key, fresh]])))();
@@ -150,6 +163,7 @@ for (const key of [...world.keys].reverse()) {
     assert.deepEqual(view.world.props[field], props[field].filter(inside), key + ' ' + field);
   assert.deepEqual(lights(view.world.props.lights), lights(props.lights.filter((q) => inside(q.n))), key + ' lights');
 }
+assert.equal(wrong.length, 0, wrong.length + ' differences in the cells:\n' + wrong.join('\n'));
 assert.equal(edges.size, MAP.edgeList.length);
 assert.equal(trams.size, net.lines.length);
 assert.equal(nodes.size, MAP.nodeList.length);
