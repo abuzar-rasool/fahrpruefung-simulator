@@ -11,6 +11,8 @@ import {
   filletCorners,
   flip,
   laneSpec,
+  openWays,
+  UNKNOWN,
   leftApproaches,
   limitOf,
   markLefts,
@@ -1498,8 +1500,9 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     turns: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
       const t = f.tu || [];
-      const ok = (k) => t[k] && t[k].length === Math.max(1, nl[k]);
-      return ok(0) || ok(1) ? [[i, ok(0) ? t[0].join('|') : '', f.ow || !ok(1) ? '' : t[1].join('|')]] : [];
+      const known = (k) => t[k]?.length === Math.max(1, nl[k]) && t[k].some((lane) => lane !== UNKNOWN);
+      const [ahead, back] = [0, 1].map((k) => (known(k) && !(k && f.ow) ? openWays(t[k]).join('|') : ''));
+      return ahead || back ? [[i, ahead, back]] : [];
     }),
     ways: read.levels
       .filter((w) => w.nodes.some((p) => region.inside(p.x, p.z)))
