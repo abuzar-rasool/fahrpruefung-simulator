@@ -19,7 +19,7 @@ export function faceSeen(ht, now) {
   if (ht.on && ht.face) return 'ok';
   if (ht.on) {
     const dt = now - ht.seen;
-    if ((ht.dsh || Math.abs(ht.rel?.ya ?? 0) > 0.3) && dt <= FACE_TURNED_MS) return 'turned';
+    if ((ht.dsh || ht.dAhead || Math.abs(ht.rel?.ya ?? 0) > 0.3) && dt <= FACE_TURNED_MS) return 'turned';
     return dt > FACE_LOST_MS ? 'lost' : 'ok';
   }
   return ht.starting ? 'wait' : 'off';

@@ -49,6 +49,8 @@ export const HT = {
   eyeShift: { y: 0, p: 0 },
   dOut: null,
   dTimeout: false,
+  dAhead: false,
+  dLeast: 0,
 };
 export const HT_CFG = {
   mode: 'direct',
@@ -209,6 +211,7 @@ export function htStop() {
   HT.dOut = null;
   HT.dLock = 0;
   HT.dTimeout = false;
+  HT.dAhead = false;
   HT.dHold = 0;
   HT.dCen = 0;
   HT.rel = null;
@@ -243,6 +246,7 @@ export function htCalibrate() {
   HT.dOut = null;
   HT.dLock = 0;
   HT.dTimeout = false;
+  HT.dAhead = false;
   HT.dHold = 0;
   HT.dCen = 0;
   HT.gaze = null;
@@ -308,6 +312,8 @@ export const HT_TGT = {
   shL: [1.85, 0],
   shR: [-1.85, 0],
 };
+export const SHORT_LOOK = { yaw: (105 * Math.PI) / 180, seconds: 0.56, slowest: 5 / 3.6, onwards: 4 };
+export const drivingForwards = () => P.gear !== 'R' && P.sv > SHORT_LOOK.slowest;
 const HT_DIR = {
   enter: 23.5,
   fast: 27,
@@ -408,6 +414,40 @@ function htRecentre(s, dt) {
   z.w += (s.w - z.w) * k * 0.5;
 }
 const htLean = (v, dead) => Math.sign(v) * Math.max(0, Math.abs(v) - dead);
+const lookTarget = (S) =>
+  S.short ? S.side * SHORT_LOOK.yaw : (S.side * (S.side > 0 ? HT_DIR.viewL : HT_DIR.viewR)) / 57.3;
+function lookBegins(side, now) {
+  HT.dOut = null;
+  HT.dAhead = false;
+  HT.dsh = { side, t0: now, below: 0, from: HT.yaw || 0, short: drivingForwards(), driven: 0 };
+}
+function lookIsOver(S, dt) {
+  if (drivingForwards()) S.driven += dt;
+  return S.driven > SHORT_LOOK.seconds;
+}
+function viewGoesAhead(S, now) {
+  HT.dOut = { from: HT.yaw || 0, t0: now, ms: HT_DIR.outMs };
+  HT.dLock = S.side;
+  HT.dTimeout = true;
+  HT.dAhead = true;
+  HT.dLeast = Infinity;
+  HT.dsh = null;
+  HT.dHold = 0;
+}
+function viewStaysAhead(aDeg) {
+  if (!HT.dAhead) return false;
+  HT.dLeast = Math.min(HT.dLeast, aDeg);
+  const looksAgain = !HT.dTimeout && aDeg > HT.dLeast + SHORT_LOOK.onwards;
+  if (HT.rest || looksAgain) HT.dAhead = false;
+  return HT.dAhead;
+}
+function comingBack(now) {
+  const out = HT.dOut;
+  if (!out) return 0;
+  const u = clamp((now - out.t0) / out.ms, 0, 1);
+  if (u >= 1) HT.dOut = null;
+  return out.from * (1 - u * u * (3 - 2 * u));
+}
 function htDirect(ya, pa, dt, now) {
   const D = HT_DIR;
   const g = (SIM.opt.htGain || 4) / 4;
@@ -421,14 +461,12 @@ function htDirect(ya, pa, dt, now) {
   }
   let S = HT.dsh;
   if (S) {
-    const timedOut = now - S.t0 > D.maxMs;
+    const over = lookIsOver(S, dt) || now - S.t0 > D.maxMs;
     S.below = side === S.side && aDeg >= D.exit ? 0 : S.below + 1;
-    if (S.below >= 2 || timedOut) {
-      HT.dOut = { from: HT.yaw || 0, t0: now, ms: D.outMs };
-      HT.dLock = S.side;
-      if (timedOut) HT.dTimeout = true;
-      HT.dsh = S = null;
-      HT.dHold = 0;
+    if (S.below >= 2 || over) {
+      viewGoesAhead(S, now);
+      if (!over) HT.dTimeout = HT.dAhead = false;
+      S = null;
     }
   }
   const free = !HT.dTimeout && (!HT.dLock || HT.dLock === side);
@@ -436,8 +474,8 @@ function htDirect(ya, pa, dt, now) {
   if (!S) {
     HT.dHold = free && up && aDeg >= D.enter ? (HT.dHold || 0) + dt * 1000 : 0;
     if (free && up && (HT.dHold >= D.holdMs || aDeg >= D.fast)) {
-      HT.dOut = null;
-      HT.dsh = S = { side, t0: now, below: 0, from: HT.yaw || 0 };
+      lookBegins(side, now);
+      S = HT.dsh;
     }
   }
   const jawPad = clamp(((HT.jaw || 0) - 0.12) * 0.08, 0, 0.02) * clamp((0.15 - Math.abs(pa)) / 0.06, 0, 1);
@@ -449,22 +487,17 @@ function htDirect(ya, pa, dt, now) {
     HT.eyeCand = null;
     es.y += (0 - es.y) * eyeK;
     es.p += (0 - es.p) * eyeK;
-    const target = (S.side * (S.side > 0 ? D.viewL : D.viewR)) / 57.3;
+    const target = lookTarget(S);
     const u = clamp((now - S.t0) / D.inMs, 0, 1);
     const ease = u * u * (3 - 2 * u);
     return { yaw: S.from + (target - S.from) * ease, pitch: 0 };
   }
-  if (!free) {
+  const ahead = viewStaysAhead(aDeg);
+  if (!free || ahead) {
     HT.eyeCand = null;
     es.y += (0 - es.y) * eyeK;
     es.p += (0 - es.p) * eyeK;
-    const out = HT.dOut;
-    if (out) {
-      const u = clamp((now - out.t0) / out.ms, 0, 1);
-      if (u >= 1) HT.dOut = null;
-      else return { yaw: out.from * (1 - u * u * (3 - 2 * u)), pitch: rawPitch };
-    }
-    return { yaw: 0, pitch: rawPitch };
+    return { yaw: comingBack(now), pitch: rawPitch };
   }
   const baseYaw = (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3;
   const cand = HT.dOut ? null : eyeCandidate(baseYaw);
@@ -719,20 +752,18 @@ function htTickRun() {
           side * r.vy > 0.1 &&
           r.pa >= HT_CFG.pitchMin
         )
-          HT.dsh = { side, t0: now, below: 0, from: HT.yaw || 0 };
+          lookBegins(side, now);
       }
       if (HT.dsh) {
-        if (lost < HT_DIR.lostMs) {
-          const target = (HT.dsh.side * (HT.dsh.side > 0 ? HT_DIR.viewL : HT_DIR.viewR)) / 57.3;
-          HT.yaw += (target - HT.yaw) * 0.45;
+        if (lost < HT_DIR.lostMs && !lookIsOver(HT.dsh, dt)) {
+          HT.yaw += (lookTarget(HT.dsh) - HT.yaw) * 0.45;
           HT.pitch *= 0.6;
           HT.face = true;
           return;
         }
-        HT.dLock = HT.dsh.side;
-        HT.dTimeout = true;
-        HT.dsh = null;
+        viewGoesAhead(HT.dsh, now);
       }
+      if (HT.dAhead) HT.yaw = comingBack(now);
     }
     if (now - HT.seen > 450) {
       HT.face = false;
