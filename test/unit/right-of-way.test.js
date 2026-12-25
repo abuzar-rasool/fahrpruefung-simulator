@@ -312,3 +312,52 @@ test('a hard braking counts as long as the other one still slows down for the le
     Object.assign(TR, kept);
   }
 });
+
+const PASSED = { from: 'yield.west', to: 'yield.east', back: 130, until: (D) => D.t > 25 };
+const slowRider = () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 105, kmh: 16 });
+const passesAndMovesBack = ({ at, over, slowsAfter = 0, kmh = 28 }) => ({
+  keepsBack: false,
+  kmh: (D) => (D.front > at + slowsAfter ? kmh : 28),
+  moves: [
+    { at: 5, by: -2.9, over: 20 },
+    { at, by: 2.9, over },
+  ],
+});
+const aboutTheRider = (codes) => codes.filter((code) => /^(row|rowH|bikecut|bikegap|crash)$/.test(code));
+
+for (const [how, habits] of [
+  ['and slows down', { at: 67, over: 12, slowsAfter: 4, kmh: 6 }],
+  ['while still partly beside it', { at: 67, over: 12, kmh: 6 }],
+  ['a long time after passing', { at: 90, over: 20, kmh: 6 }],
+])
+  test(`one mistake: the learner moves back right in front of a cyclist ${how}`, () => {
+    const { faults, hardest, times } = meet(PASSED, slowRider, passesAndMovesBack(habits));
+    assert.ok(hardest < -4, 'the cyclist brakes hard');
+    assert.deepEqual(aboutTheRider(faults), ['bikecut']);
+    assert.equal(times('bikecut'), 1);
+  });
+
+test('one mistake: who passes a cyclist too closely gets no second mistake for moving back early', () => {
+  const { faults, hardest } = meet(PASSED, slowRider, passesAndMovesBack({ at: 55, over: 12 }));
+  assert.ok(hardest < -4, 'the cyclist brakes hard');
+  assert.deepEqual(aboutTheRider(faults), ['bikegap']);
+});
+
+test('no mistake: the learner moves back with room, and the cyclist slows down gently', () => {
+  for (const habits of [
+    { at: 70, over: 12 },
+    { at: 80, over: 12, slowsAfter: 4, kmh: 6 },
+  ]) {
+    const { faults, forUs } = meet(PASSED, slowRider, passesAndMovesBack(habits));
+    assert.deepEqual(aboutTheRider(faults), []);
+    assert.equal(forUs, habits.kmh === 6, 'it slows down only when the learner does');
+  }
+});
+
+test('no mistake: a cyclist follows the learner, who never passed it, and brakes softly', () => {
+  const behind = () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 145, kmh: 16 });
+  const { faults, forUs, hardest } = meet(PASSED, behind, { kmh: (D) => (D.front > 30 ? 6 : 16) });
+  assert.equal(forUs, true, 'it slows down for the learner');
+  assert.ok(hardest > -4, 'but not hard');
+  assert.deepEqual(aboutTheRider(faults), []);
+});

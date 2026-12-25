@@ -115,6 +115,10 @@ const TIPS = {
     'Radfahrer nur mit ausreichendem Seitenabstand überholen: innerorts mindestens 1,5 m, außerorts mindestens 2 m (§ 5 Abs. 4 StVO). Das gilt auch neben einem Schutzstreifen (gestrichelte Linie). Reicht der Platz nicht, dahinter bleiben – Warten ist kein Fehler.',
     'Pass cyclists only with enough side clearance: at least 1.5 m in town and 2 m outside town. This also applies beside an advisory cycle lane (dashed line). If there is no room, stay behind – waiting is never a fault.',
   ],
+  bikecut: [
+    'Nach dem Überholen erst wieder einordnen, wenn du den Radfahrer ganz im Innenspiegel siehst. Dabei nicht bremsen. Kurz vor einer Kreuzung lieber hinter ihm bleiben.',
+    'After passing, move back in only when you see the whole cyclist in the inside mirror. Do not brake while you do it. Close to a junction it is better to stay behind.',
+  ],
   bikecross: [
     'Bevor du auf oder über einen Radstreifen fährst (z. B. zum Anhalten am Rand), erst in den Spiegel und dann über die rechte Schulter schauen. Radfahrer kommen oft schnell von hinten.',
     'Before you move onto or across the cycle lane (for example to stop at the kerb), check the mirror and then look over your right shoulder. Cyclists often come up fast from behind.',

@@ -269,7 +269,7 @@ export const SITUATIONS = [
     id: 'bikeAhead',
     kind: 'rider',
     inOurLane: true,
-    faults: ['row', 'rowH', 'sh', 'bikegap', 'bikefollow'],
+    faults: ['row', 'rowH', 'sh', 'bikegap', 'bikecut', 'bikefollow'],
     who(c) {
       const conn = straightOn(c);
       return conn ? [{ arm: c.ai, conn, type: 'bike', late: 0.5 }] : null;
