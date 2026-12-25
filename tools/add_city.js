@@ -11,7 +11,7 @@ import { buildFacts } from './build_street_facts.js';
 import { checkDrives, checkPack, report } from './city_check.js';
 import { CACHE, RECORDS, ROOT, cityRecord, fallbacks, packDir, TILE, isPackFile } from './city_sources.js';
 import { buildGraph } from './generate_city.js';
-import { addressesOf, changedInputs, listFile, listInputs, readList, writeList } from './raw_inputs.js';
+import { addressesOf, changedInputs, listFile, listInputs, readList, sumOf, writeList } from './raw_inputs.js';
 import { describeCity } from './register_city.js';
 
 function checkInputs(record, work, raw, same) {
@@ -71,13 +71,46 @@ async function onlyGraph(record, dir, offline) {
   writeBays(dir, record.id);
 }
 
+export function readOnline(from) {
+  const wrong = fs
+    .readFileSync(path.join(from, 'checksums.txt'), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split('  '))
+    .filter(([sha256, name]) => sumOf(path.join(from, 'city', name)) !== sha256)
+    .map(([, name]) => name);
+  if (wrong.length) throw new Error(`The download is not complete: ${wrong.slice(0, 5).join(', ')}`);
+  const { problems } = readList(path.join(from, 'check.json'));
+  if (problems.length) throw new Error(`The city is not ready: ${problems.join('; ')}`);
+  return { dir: path.join(from, 'city'), inputs: readList(path.join(from, 'inputs.json')) };
+}
+
+function publishCity(record, dir, inputs, manifest) {
+  const { id } = record;
+  const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+  const kept = publish(dir, packDir(id), path.join(CACHE, 'previous', `${id}-${stamp}`));
+  console.log(`Published ${path.relative(ROOT, packDir(id))}${kept ? `, the old files are in ${kept}` : ''}`);
+  if (inputs) writeList(listFile(id), inputs);
+  buildSkyline();
+  const other = manifest === RECORDS ? [] : ['--manifest=' + path.resolve(manifest)];
+  const tool = (name) => [path.join(ROOT, 'tools', name), id, ...other];
+  execFileSync(process.execPath, tool('register_city.js'), { stdio: 'inherit' });
+  const result = spawnSync(process.execPath, tool('city_result.js'), { stdio: 'inherit' });
+  console.log(`Now look at the city: npm run city:pictures -- ${id}`);
+  return result.status === 0;
+}
+
 export async function addCity(
   id,
-  { manifest = RECORDS, out, offline = false, fresh = false, graph = false, same = false } = {},
+  { manifest = RECORDS, out, offline = false, fresh = false, graph = false, same = false, from } = {},
 ) {
   const record = cityRecord(id, manifest);
   if (record.cities && !out)
     throw new Error(`${id} joins several cities, and the game cannot load it yet. Build it with --out=folder`);
+  if (from) {
+    const online = readOnline(path.resolve(from));
+    return publishCity(record, online.dir, online.inputs, manifest);
+  }
   for (const text of fallbacks(record)) console.log(`  note     ${text}`);
   const work = out ? path.resolve(out) : path.join(CACHE, 'build', id);
   const dir = path.join(work, id);
@@ -104,31 +137,7 @@ export async function addCity(
     console.log(`Trial run only, nothing was published. The build is in ${dir}`);
     return true;
   }
-  const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
-  const kept = publish(dir, packDir(id), path.join(CACHE, 'previous', `${id}-${stamp}`));
-  console.log(`Published ${path.relative(ROOT, packDir(id))}${kept ? `, the old files are in ${kept}` : ''}`);
-  if (inputs) writeList(listFile(id), inputs);
-  buildSkyline();
-  execFileSync(
-    process.execPath,
-    [
-      path.join(ROOT, 'tools', 'register_city.js'),
-      id,
-      ...(manifest === RECORDS ? [] : ['--manifest=' + path.resolve(manifest)]),
-    ],
-    { stdio: 'inherit' },
-  );
-  const result = spawnSync(
-    process.execPath,
-    [
-      path.join(ROOT, 'tools', 'city_result.js'),
-      id,
-      ...(manifest === RECORDS ? [] : ['--manifest=' + path.resolve(manifest)]),
-    ],
-    { stdio: 'inherit' },
-  );
-  console.log(`Now look at the city: npm run city:pictures -- ${id}`);
-  return result.status === 0;
+  return publishCity(record, dir, inputs, manifest);
 }
 
 if (import.meta.url === 'file://' + process.argv[1]) {
@@ -141,11 +150,12 @@ if (import.meta.url === 'file://' + process.argv[1]) {
       fresh: { type: 'boolean' },
       graph: { type: 'boolean' },
       same: { type: 'boolean' },
+      from: { type: 'string' },
     },
   });
   if (positionals.length !== 1)
     throw new Error(
-      'Usage: npm run city:add -- <id> [--offline] [--fresh] [--graph] [--same] [--manifest=file.json] [--out=folder]',
+      'Usage: npm run city:add -- <id> [--offline] [--fresh] [--graph] [--same] [--manifest=file.json] [--out=folder] [--from=folder]',
     );
   if (!(await addCity(positionals[0], values))) process.exitCode = 1;
 }
