@@ -4,6 +4,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
+- **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
+
+### Kurz auf Deutsch
+- **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
+- **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
+
 ## 2.6.0 (2026-12-26)
 
 [FaazAbidi](https://github.com/FaazAbidi) made the short shoulder check, the check of every pull-out, the lights on bridges and paved streets, the tunnels without lamps and the new railings. Thank you!
@@ -39,8 +47,6 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Right before left.** Where streets meet at a flat angle, two cars no longer both wait. You no longer get a mistake there although you may go first.
 - **Cars at a side street.** They no longer stand in your lane where two streets run together. They also do not start and stop again when you come.
 - **Trams in Frankfurt.** A tram keeps the junction free when you or another car wait on its track at red. Before, a drive could stop there for good.
-- **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
-- **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
 - **Right of way.** You get a mistake only when somebody with priority must brake hard because of you, not because of a queue, a red light or a person. The report says who had to brake, and from which street.
 - **Demo drive.** Before a right turn it stays behind a cyclist. Before, it could pass them just before the junction, and they had to brake hard.
 - **Trams above a tunnel.** You no longer get a mistake for a tram or car on the street above you.
@@ -82,8 +88,6 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Fußgängerbrücken.** Viele Fußgängerbrücken über Flüsse sind jetzt da, mit Geländer auf beiden Seiten. Auch Zufahrten über Wasser haben Geländer.
 - **Geländer an breiten Brücken.** Das Geländer steht am Rand der Brücke, nicht mitten darauf.
 - **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide. Wartet auf allen vier Seiten jemand, fährt jetzt einer los.
-- **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
-- **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
 - **Linksabbieger an der Ampel.** Andere Autos warten jetzt in der Kreuzung und räumen sie bei Gelb. Vorher stand manchmal eines minutenlang an der Linie, und du dahinter.
 - **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
 - **Straßenbahn über dem Tunnel.** Du bekommst keinen Fehler mehr für Fahrzeuge auf der Straße über dir.
