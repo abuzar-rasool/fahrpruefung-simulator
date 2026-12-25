@@ -1,4 +1,4 @@
-import { canDrive, connected, openWorld, prepareStart, workOnWorld } from './connected.js';
+import { canDrive, connected, openWorld, prepareStart, preparing, workOnWorld } from './connected.js';
 import { busEmit, busOn } from '../core/events.js';
 import {
   MAP,
@@ -78,12 +78,14 @@ export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
   whenStreetComplete(() => startNow(mode, practice, wanted));
 }
+let asked = 0;
 function startNow(mode, practice, wanted) {
   const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
   if (connected()) {
+    const turn = ++asked;
     prepareStart(mode, spot)
       .then((result) => {
-        if (!result) return;
+        if (!result || turn !== asked) return;
         if (mode === 'free' && !wanted) SIM.freeSpot = result.spot;
         beginDrive(mode, practice, wanted, result.spot);
       })
@@ -319,7 +321,7 @@ export function frame(now) {
   } else padSettle();
   audioUpdate(real);
   followFacts({ x: P.x, z: P.z });
-  drawFrame(now, startedAt);
+  if (!preparing()) drawFrame(now, startedAt);
 }
 
 const CITY_LABEL = { de: 'Der Stadtplan wird geladen', en: 'Loading the city map' };
@@ -437,7 +439,10 @@ function boot() {
       }
       if (resumeDrive(startDrive)) togglePause();
       else if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
-      busOn('menu', () => menuDemoStart(true));
+      busOn('menu', () => {
+        asked++;
+        menuDemoStart(true);
+      });
       requestAnimationFrame(frame);
     })
     .catch((error) => {

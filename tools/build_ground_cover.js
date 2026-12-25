@@ -3,7 +3,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { decodeBuildingTile, tileOf, withGround } from '../js/core/tiles.js';
 import { FROM_PHOTO, decodeCover, encodeCover, treeKey } from '../js/core/cover.js';
+import { gridAdd, gridNear, makeGrid } from '../js/core/grid.js';
 import { MAP, buildPieceMap, setCityGraph } from '../js/core/map.js';
+import { carriedOver } from '../js/core/starts.js';
 import { boundsOf, mulberry32, setRng } from '../js/core/util.js';
 import { graphRoads } from '../js/render/stream-mesh.js';
 import { projector } from './build_city.js';
@@ -21,6 +23,7 @@ const CORRIDOR = 75;
 const VEGETATION = 0.12;
 const SKIRT = 1.5;
 const BLANK_SHARE = 0.2;
+const SAME_TREE = 2;
 
 export function decodePng(file) {
   let at = 8;
@@ -170,6 +173,40 @@ export function withoutTrees(ground, keys) {
   return { ...ground, trees };
 }
 
+export function photoTreesOf({ trees }, from, into) {
+  const found = [];
+  for (let k = 0; k < trees.length; k += 5)
+    if (trees[k + 2] >= FROM_PHOTO) {
+      const [x, z] = carriedOver([trees[k] / 10, trees[k + 1] / 10], from, into).map((v) => Math.round(v * 10) / 10);
+      found.push({ x, z, size: { kind: trees[k + 2], height: trees[k + 3], crown: trees[k + 4] } });
+    }
+  return found;
+}
+
+export function plantApart(found, tiles) {
+  const at = new Map(tiles.map((tile) => [tile.i + ',' + tile.j, tile]));
+  const standing = makeGrid();
+  const stand = (x, z) => gridAdd(standing, { x, z }, x, z);
+  for (const { ground } of tiles)
+    for (let k = 0; ground && k + 1 < ground.trees.length; k += 2) stand(ground.trees[k], ground.trees[k + 1]);
+  return found.filter(({ x, z }) => {
+    const ground = at.get(tileOf(x, z).join())?.ground;
+    const taken = gridNear(standing, x, z, SAME_TREE).some(
+      (k) => Math.hypot(standing.items[k].x - x, standing.items[k].z - z) < SAME_TREE,
+    );
+    if (!ground || taken) return false;
+    ground.trees.push(x, z);
+    stand(x, z);
+    return true;
+  });
+}
+
+const smallCovers = ({ starts = [] }) =>
+  starts.flatMap(({ pack, geo }) => {
+    const file = pack && path.join(packDir(pack), 'cover.bin');
+    return geo && fs.existsSync(file) ? [{ geo, cover: decodeCover(new Uint8Array(fs.readFileSync(file))) }] : [];
+  });
+
 export async function groundCover(dir, record, offline = false) {
   const { id } = record;
   const sources = sourcesOf(record);
@@ -264,7 +301,9 @@ export async function groundCover(dir, record, offline = false) {
   const files = index.buildings.tiles.map(([i, j]) => path.join(dir, `t_${i}_${j}.bin`));
   const tiles = files.map((file) => decodeBuildingTile(new Uint8Array(fs.readFileSync(file))));
   const old = path.join(dir, 'cover.bin');
-  if (!register && fs.existsSync(old)) {
+  const carried = smallCovers(graph).flatMap(({ cover, geo }) => photoTreesOf(cover, geo, graph.geo));
+  const replants = !register || carried.length > 0;
+  if (replants && fs.existsSync(old)) {
     const { trees } = decodeCover(new Uint8Array(fs.readFileSync(old)));
     const keys = new Set();
     for (let k = 0; k < trees.length; k += 5) if (trees[k + 2] >= FROM_PHOTO) keys.add(trees[k] + ',' + trees[k + 1]);
@@ -291,6 +330,9 @@ export async function groundCover(dir, record, offline = false) {
     }
     console.log(`  ${id}: ${species.size} street trees from the aerial photographs, left out:`, found.left);
   }
+  const planted = plantApart(carried, tiles);
+  for (const { x, z, size } of planted) species.set(treeKey(x, z), size);
+  if (planted.length) console.log(`  ${id}: ${planted.length} street trees taken over from the small maps`);
   const trees = [];
   for (const { ground } of tiles)
     for (let k = 0; ground && k + 1 < ground.trees.length; k += 2) {
@@ -305,7 +347,7 @@ export async function groundCover(dir, record, offline = false) {
   trees.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const bytes = encodeCover({ cell: CELL, x0, z0, w, h, green, trees });
   fs.writeFileSync(old, bytes);
-  if (!register)
+  if (replants)
     tiles.forEach((tile, t) => {
       if (!tile.ground) return;
       const body = withGround(new Uint8Array(fs.readFileSync(files[t])), tile.ground);

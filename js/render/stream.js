@@ -497,7 +497,7 @@ export async function streamInit(scene, opts) {
 function placeRoads(key, made, samples, parent) {
   const group = staticGroup(key, parent);
   const { roads } = STREAM.statics.get(key);
-  for (const { name, geometry: geo, material, poles, boxes } of made) {
+  for (const { name, geometry: geo, material, poles, boxes, order } of made) {
     const sample = samples.getObjectByName(name);
     const mesh = poles
       ? poleMesh(poles, sample)
@@ -506,6 +506,7 @@ function placeRoads(key, made, samples, parent) {
         : new THREE.Mesh(geo, material || sample.material);
     const geometry = mesh.geometry;
     if (material) mesh.userData.ownMaterial = true;
+    if (order) Object.assign(mesh, { renderOrder: order, castShadow: false });
     geometry.userData.bytes = geometryBytes(geometry);
     STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + geometry.userData.bytes;
     if (geo) fixedFrustum(mesh, geometry.boundingBox);

@@ -157,6 +157,8 @@ const rim = () => ({
   conns: [],
   connMap: {},
   bconnMap: {},
+  prio: [],
+  stop: [],
   fits: null,
   rim: true,
 });

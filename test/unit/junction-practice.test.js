@@ -81,6 +81,16 @@ test('the first two visits differ where the junction allows it, and the third br
   }
 });
 
+test('an exercise that names a street leads into it, also where the map calls the turn straight on', () => {
+  openCity('frankfurt-rebstock');
+  const wald = () => visit(0).find(({ id }) => id === 'junction-waldschul')?.scene;
+  const { node, from, out } = wald();
+  assert.equal(MAP.edges[out].street, 'Mainzer Landstraße');
+  const way = MAP.nodes[node].connMap[from].find((c) => !c.bike && c.out.id === out);
+  way.turn = way.turn === 'straight' ? 'right' : 'straight';
+  assert.equal(wald()?.out, out);
+});
+
 test('people who want to cross wait beside the road and not in the lane of the other direction', () => {
   for (const { id } of CITIES) {
     openCity(id);

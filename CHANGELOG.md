@@ -4,9 +4,20 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
+
+### Kurz auf Deutsch
+- **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
+
+## 2.6.0 (2026-12-26)
+
+[FaazAbidi](https://github.com/FaazAbidi) made the short shoulder check, the check of every pull-out, the lights on bridges and paved streets, the tunnels without lamps and the new railings. Thank you!
+
 ### New
 - **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
 - **Version on the loading screen.** A small number at the bottom shows which version you play. This helps when you report a fault.
+- **Frankfurt and Offenbach are one map.** Drive from one city to the other. The map loads while you drive. To practise in Frankfurt, you choose one of three areas.
 
 ### Better
 - **Short shoulder check.** While you drive, the view comes back by itself after about half a second. For a new look, look ahead or press again.
@@ -14,7 +25,6 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Even movement.** The steering wheel, the tyre lines on the road and people who cross no longer jerk. This helps on screens with 60, 120 and 144 Hz.
 - **Menu comes earlier.** On computers with WebGPU you see the menu about 5 seconds sooner. The game prepares the street behind it. If you start at once, you see how far it is.
-- **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
 - **Cyclists beside you at a red light.** They come up beside you while you wait, where there is room. Let them go first when you turn right.
 - **Turning right in front of a cyclist.** The examiner now also sees it when the cyclist waited beside you at the light.
@@ -29,6 +39,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Clear view at night.** White railings, lane markings and wet roads near the car no longer put a grey fog over the dashboard and bonnet.
 - **Endless traffic jams.** Cars no longer turn back round a traffic island into their queue. They keep junctions free, and one starts when all wait for each other.
 - **Queue behind a junction.** It now also moves on when you wait further back, for example before tram tracks.
+- **Turning left at a light.** Other cars now wait inside the junction and clear it at yellow. Before, one could stand at its line for minutes, and you behind it.
 - **Waiting on all four sides.** Where somebody waits in each street, one of them now starts, also with more cars or cyclists behind. Before, nobody could drive any more.
 - **People at a red light.** They also wait when you stand on the stop line, and cross when your light turns green.
 - **Right before left.** Where streets meet at a flat angle, two cars no longer both wait. You no longer get a mistake there although you may go first.
@@ -45,13 +56,27 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Tram tracks.** Cars and the demo drive wait before the tracks until there is room behind them.
 - **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too. When it must stop while it overtakes, it goes back into its lane.
 - **Pulling out near a junction.** A car that comes out of another street no longer counts as "pulled out in front of traffic". There only the right of way counts.
+- **Indicator.** If it jumps to the wrong side for a moment, the examiner still counts it from its start.
+- **Turning left into the same street.** An oncoming car no longer brakes when you wait in the junction for it, and you get no wrong mistake.
+- **Demo drive at red.** It waits for the next green when it still stands before the junction. Before, it could start on red to turn left.
+- **Amber at the stop line.** You get no mistake when amber comes too late to stop and you then wait just over the line.
+- **Reverse parking.** The parking space is always on a straight part of the street. In a bend it was too short, and the demo drive hit a parked car.
+- **Oncoming cars keep going.** At a junction they no longer stop for you while you wait in your own lane. Before, some stopped, started again with you and had to brake hard.
+- **Police car beside you.** When it cannot pass you before a junction, it now brakes and drives behind you. Before, it could drive into your lane and hit you.
+- **Overtaking cyclists.** On long roads outside town, cars and the demo drive pass a cyclist again, also when there is a bridge further on.
+- **Two cyclists in a row.** Other cars and the demo drive now overtake both in one go. Before, they stayed behind them for minutes.
+- **Right lane that turns off suddenly.** Mock tests avoid streets where the right lane leads off only on its last few metres.
+- **Practice junctions.** No street at a practice junction is closed by chance any more. Before, the lesson could not happen then.
+- **Turns into short streets.** These turns are now real curves with enough room. Two cars that turn past each other no longer touch.
+- **Square parking bays in Frankfurt.** Every drive now has a place to practise them. Before, some drives had none.
 
 ### Kurz auf Deutsch
+- **Frankfurt und Offenbach sind eine Karte.** Fahr von einer Stadt in die andere. Die Karte lädt während der Fahrt.
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
+- **Kurzer Schulterblick.** Während der Fahrt kommt der Blick nach etwa einer halben Sekunde von selbst zurück. Mit Tasten bleibt das Lenkrad in der Kurve ruhig, solange du zur Seite schaust.
 - **Radfahrer überholen.** Es ist ein Fehler, wenn du zu früh wieder einscherst und der Radfahrer stark bremsen muss.
 - **Gleichmäßige Bewegung.** Lenkrad, Reifenlinien auf der Straße und Fußgänger auf der Fahrbahn ruckeln nicht mehr. Das hilft bei Bildschirmen mit 60, 120 und 144 Hz.
 - **Früher im Menü.** Auf Computern mit WebGPU erscheint das Menü rund 5 Sekunden früher. Das Spiel bereitet die Straße dahinter vor. Startest du sofort, siehst du, wie weit es ist.
-- **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
 - **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Version im Ladebildschirm.** Unten steht klein, welche Version du spielst. Das hilft, wenn du einen Fehler meldest.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
@@ -61,6 +86,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Fußgängerbrücken.** Viele Fußgängerbrücken über Flüsse sind jetzt da, mit Geländer auf beiden Seiten. Auch Zufahrten über Wasser haben Geländer.
 - **Geländer an breiten Brücken.** Das Geländer steht am Rand der Brücke, nicht mitten darauf.
 - **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide. Wartet auf allen vier Seiten jemand, fährt jetzt einer los.
+- **Linksabbieger an der Ampel.** Andere Autos warten jetzt in der Kreuzung und räumen sie bei Gelb. Vorher stand manchmal eines minutenlang an der Linie, und du dahinter.
 - **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
 - **Straßenbahn über dem Tunnel.** Du bekommst keinen Fehler mehr für Fahrzeuge auf der Straße über dir.
 - **Langsames Auto vor dir.** Ein parkendes Auto, das vor dir ausfährt, fährt danach normal schnell weiter.
@@ -68,6 +94,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Enge Kurven.** Autos bremsen nur noch vor der Kurve, nicht mehr auf der ganzen Straße.
 - **Radfahrende neben dir.** An einer roten Ampel fahren sie neben dir vor, wo Platz ist. Lass sie zuerst fahren, wenn du rechts abbiegst.
 - **Radfahrende gegen die Einbahnstraße.** Wo ein Schild es erlaubt, kommen sie dir entgegen. Fahr rechts und langsam.
+- **Zwei Radfahrende hintereinander.** Andere Autos und die Vorführfahrt überholen sie jetzt in einem Zug. Vorher blieben sie minutenlang dahinter.
 - **Warten an deiner Linie.** An einigen Kreuzungen berührte dich dort ein anderes Auto. Jetzt hält es an, wenn der Platz nicht reicht.
 - **Straßenbahngleise.** Autos warten davor, bis dahinter Platz ist.
 - **Anfahren kurz vor einer Kreuzung.** Ein Auto aus einer anderen Straße zählt dabei nicht mehr als Fehler. Dort gilt nur die Vorfahrt.

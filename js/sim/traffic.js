@@ -825,6 +825,10 @@ function rollsOn(W) {
   return W.acc < 0 ? (W.v * W.v) / (-2 * W.acc) : Infinity;
 }
 const learnerStandsShortOfPath = (W, r) => W.s + W.len / 2 + rollsOn(W) < r[0];
+function waitsToTurn(W, c) {
+  const r = c.node.cr[c.id + '|' + W.conn.id];
+  return !!r && yieldsTo(W.conn, c) && (W.isPlayer ? learnerStandsShortOfPath(W, r) : !!W.inside);
+}
 
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
@@ -841,6 +845,7 @@ function exitRoomFrom(c, W, ln, held) {
     if (W.jx) {
       const pc = W.conn;
       if (!pc || pc.node !== c.node || pc.out !== c.out || pc.outIdx !== c.outIdx) return 1e9;
+      if (waitsToTurn(W, c)) return 1e9;
       return W.s - pc.poly.len - half + W.v;
     }
     if (W.e !== c.out || W.dir !== c.outIdx || W.es == null) return 1e9;
@@ -848,7 +853,8 @@ function exitRoomFrom(c, W, ln, held) {
   }
   if (W.conn) {
     const wc = W.conn;
-    if (wc.node !== c.node || wc.out !== c.out || wc.outIdx !== c.outIdx) return 1e9;
+    if (turnsLeftOutOf(W, c)) return ln.len + W.s - half + W.v;
+    if (wc.node !== c.node || wc.out !== c.out || wc.outIdx !== c.outIdx || waitsToTurn(W, c)) return 1e9;
     return W.s - wc.poly.len - half + W.v;
   }
   if (W.e !== c.out || W.idx !== c.outIdx) return 1e9;
@@ -875,12 +881,14 @@ function turnsLeftAtPair(W, c) {
   const [idx, next] = inOrInto(W, c.out) || [];
   return idx === c.outIdx && next?.turn === 'left';
 }
+const turnsLeftOutOf = ({ conn }, { out, outIdx }) =>
+  !!out.pairLink && conn?.in === out && conn.inIdx === outIdx && conn.turn === 'left';
 function exitRoom(c, v, learner) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   const mayStop = (W) => comesToRest(W, v) || (!v?.isPlayer && turnsLeftAtPair(W, c));
   const P = learner === v || v.isGhost ? null : learner;
-  const others = TR.veh.filter((W) => W !== v && (W.conn ? W.conn.out : W.e) === c.out);
+  const others = TR.veh.filter((W) => W !== v && ((W.conn ? W.conn.out : W.e) === c.out || turnsLeftOutOf(W, c)));
   let room = P ? exitRoomFrom(c, P, ln, held) : 1e9;
   for (const W of others) room = Math.min(room, exitRoomFrom(c, W, ln, held || mayStop(W)));
   if (room > 1e8 || v.isPlayer) return room;
@@ -1008,7 +1016,7 @@ function roadUserHasWay(n, pc, v) {
     if (W === v) continue;
     if (W.jn === n && W.conn) {
       const r = n.cr[pc.id + '|' + W.conn.id];
-      if (r && W.s - W.len / 2 < r[1] && !stuckInside(W)) return true;
+      if (r && W.s - W.len / 2 < r[1] && !stuckInside(W) && !waitsToTurn(W, pc)) return true;
     } else if (W.apNode === n && W.apConn && comesSoon(W) && yieldsTo(pc, W.apConn)) return true;
   }
   return false;
@@ -1057,26 +1065,41 @@ export function waitingPoint(c) {
   const n = c.node;
   let point = 0;
   if (MAP.info.city && n.type === 'light' && c.turn === 'left' && !c.bike && !c.in.pairLink && !c.out.pairLink) {
-    const oncoming = n.conns.filter((o) => o.in !== c.in && !!n.cr[o.id + '|' + c.id] && yieldsTo(c, o));
-    const first = Math.min(...oncoming.map((o) => n.cr[o.id + '|' + c.id][0]));
+    const crossing = n.conns.filter((o) => o.in !== c.in && !!n.cr[o.id + '|' + c.id]);
+    const oncoming = crossing.filter((o) => yieldsTo(c, o)).map((o) => o.in);
+    const first = Math.min(...crossing.filter((o) => oncoming.includes(o.in)).map((o) => n.cr[o.id + '|' + c.id][0]));
     if (oncoming.length)
       point = clearOfTracks(tramways(MAP, cityFacts()), c.poly, clamp(first - INSIDE.before, 0, INSIDE.most));
   }
   waitingPoints.set(c, point);
   return point;
 }
-const crossingComes = (v, n, c) =>
-  TR.veh.some(
-    (W) =>
-      W.apNode === n &&
-      W.apConn &&
-      W.v > 1 &&
-      W.apDist < W.v * 3.5 &&
-      !!n.cr[c.id + '|' + W.apConn.id] &&
-      sigState(n, W.apConn.in.id, TR.time, W.apConn.sigTurn || W.apConn.turn) === 'g',
-  );
+const ROLLS_IN_AFTER = 5;
+function rollsIn(v, n, c) {
+  if (!waitingPoint(c) || (!v.isGhost && (v.type !== 'car' || v.waitT < ROLLS_IN_AFTER))) return false;
+  const standsThere = (W) => {
+    const o = (W.isPlayer ? W.jn === n : W !== v && W.inside) && learnerConnAt(W, n);
+    return !!o && !!n.cr[c.id + '|' + o.id] && !yieldsTo(c, o);
+  };
+  return !TR.veh.some(standsThere) && (v.isGhost || !TR.player || !standsThere(TR.player));
+}
+function crossingComes(v, n, c) {
+  const comes = (W) =>
+    W.apNode === n &&
+    !!W.apConn &&
+    W.v > 1 &&
+    W.apDist < W.v * 3.5 &&
+    !!n.cr[c.id + '|' + W.apConn.id] &&
+    sigState(n, W.apConn.in.id, TR.time, W.apConn.sigTurn || W.apConn.turn) === 'g';
+  return TR.veh.some(comes) || (!v.isGhost && !!TR.player && comes(TR.player));
+}
+const OVER_LINE = { wheels: 0.8, brake: 6, yellow: 1.5 };
+const shortStop = ({ v }) => (v * v) / (2 * OVER_LINE.brake);
+const stillYellow = (n, c) => sigState(n, c.in.id, TR.time + OVER_LINE.yellow, c.sigTurn || c.turn) === 'y';
+const mayClear = (v, n, c, front) =>
+  !!v.conn || (front + OVER_LINE.wheels < shortStop(v) && (stillYellow(n, c) || front + v.len / 2 < shortStop(v)));
 const leftTurnerClears = (v, n, c, front) =>
-  v.inside && front < 0
+  v.inside && mayClear(v, n, c, front)
     ? sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) !== 'g' && !crossingComes(v, n, c)
     : clearsFromLine(v, n, c, front);
 const clearsFromLine = (v, n, c, front) =>
@@ -1229,19 +1252,33 @@ function frontSwingsInto(c, { len, wid }, { x, z, h }) {
   const learner = { x, z, h, len: len + SWINGS_OUT.spare, wid: wid + SWINGS_OUT.spare };
   return outlineOf(c).some((car) => contactTime(car, learner) < Infinity);
 }
+function learnerOnLine(W) {
+  const { apConn: c, len, wid } = W;
+  const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+  const beside = lane.at(lane.project(W.x, W.z).s);
+  const line = c.poly.at(0);
+  return {
+    x: line.x - (line.dx * len) / 2 + W.x - beside.x,
+    z: line.z - (line.dz * len) / 2 + W.z - beside.z,
+    h: Math.atan2(line.dz, line.dx),
+    len,
+    wid,
+  };
+}
 const ROLLS_UP = 4;
 function learnerAtLineOnPath(v, n, c, front) {
   const W = TR.player;
   if (!MAP.info.city || v.isGhost || !W || W.jn || W.apNode !== n || !W.apConn || W.apConn.in === c.in) return false;
   if (W.apDist > 8 || W.x == null) return false;
   const stands = TR.time - W.movedAt > ROLLS_UP;
-  const ext = stands || cannotStop(v, front) ? 0 : Math.max(0, W.apDist);
+  const rollsUpToLine = W.apDist > 0 && !stands && !cannotStop(v, front);
+  const places = rollsUpToLine ? [W, learnerOnLine(W)] : [W];
   for (let s = 0; s <= c.poly.len; s += 0.5) {
     const p = c.poly.at(s);
-    if (boxGap(W, p.x, p.z, ext) < STOP_ROOM) return true;
+    if (places.some((place) => boxGap(place, p.x, p.z) < STOP_ROOM)) return true;
   }
   if (v.type === 'bike') return false;
-  const learner = ext ? learnerAtLine(W, v) : W.apDist < SWINGS_OUT.near && W;
+  const learner = rollsUpToLine ? learnerAtLine(W, v) : W.apDist < SWINGS_OUT.near && W;
   return !!learner && frontSwingsInto(c, W, learner);
 }
 const leftsCross = (c, o, v) =>
@@ -1349,6 +1386,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (W.jn === n) {
       if (!W.conn) return false;
       if (stuckInside(W) && v.v < 0.3) return false;
+      if (waitsToTurn(W, c)) return false;
       if (convergingLanes(c, W.conn)) return W.isPlayer || v.isGhost || !pastConverging(c, W);
       if (W.isPlayer && sameExit(c, W.conn)) return roomBehind(v, c, W) < BESIDE.letsIn;
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
@@ -1477,9 +1515,10 @@ function speedBeforeRedBeyond(v, last, toEnd) {
 }
 const GIVE_WAY = { atLine: 30, ease: 2.6, merging: 50 };
 const slowsTo = (squared, metres, ease = 3) => Math.sqrt(squared + ease * Math.max(0, metres));
+const givesWayAt = (n, e) =>
+  n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
 function giveWayPace(n, e, metres) {
-  const gives = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
-  if (!gives || (metres >= GIVE_WAY.merging && fastMerge(n, e))) return Infinity;
+  if (!givesWayAt(n, e) || (metres >= GIVE_WAY.merging && fastMerge(n, e))) return Infinity;
   return slowsTo(GIVE_WAY.atLine, metres, GIVE_WAY.ease);
 }
 function redPace(v, n, c, metres) {
@@ -1489,6 +1528,12 @@ function redPace(v, n, c, metres) {
 function onlyWay(n, e) {
   const ways = n.type === 'pass' ? (n.connMap[e.id] || []).filter((way) => !way.bike) : [];
   return ways.length === 1 ? ways[0] : null;
+}
+const SHORT_STREET = { brake: 4, spare: 0.4, least: 1 };
+function paceIntoShortStreet(v, n, e, lane, metres) {
+  if (!givesWayAt(n, e)) return Infinity;
+  const room = Math.max(SHORT_STREET.least, lane.len - v.len / 2 - SHORT_STREET.spare);
+  return slowsTo(2 * SHORT_STREET.brake * room, metres + v.len / 2);
 }
 function paceBeyondNext(v) {
   let c = v.conn || v.next;
@@ -1500,6 +1545,7 @@ function paceBeyondNext(v) {
     const n = endNode(e, idx);
     const lane = laneOf(v, e, idx);
     pace = Math.min(pace, paceBeforeBends(lane, 0, v.isGhost ? BEND.careful : BEND.car, metres));
+    pace = Math.min(pace, paceIntoShortStreet(v, n, e, lane, metres));
     metres += lane.len;
     if (metres > look) break;
     pace = Math.min(pace, giveWayPace(n, e, metres));
@@ -1709,9 +1755,9 @@ export function stepVeh(v, dt) {
               (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike')
                 ? clamp(v.poly.len - v.len - TAIL_ROOM, 0.4, WAITS_BEFORE + (c.back || 0))
                 : 0.4);
-            if (v.isGhost && waitingPoint(c) > 0 && (why === 2 || v.inside)) {
+            if (v.inside || (why === 2 && rollsIn(v, n, c))) {
               v.inside = true;
-              stopGap = front + waitingPoint(c);
+              stopGap = why === 1 ? (v.v < 0.5 ? 0 : shortStop(v)) : front + waitingPoint(c);
             }
             v.waiting = true;
             v.waitedAt = TR.time;
@@ -1816,13 +1862,14 @@ export function stepVeh(v, dt) {
     acc = Math.min(acc, -4.6);
     v.brakesFor = v.cutOff ? TR.player : null;
   }
+  if (v.siren && v.v > v.sirenCap) acc = Math.min(acc, Math.max(-DROPS_BACK.brake, v.sirenCap - v.v));
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   const pastStop = MAP.info.city && v.waiting && !v.conn && stopGap <= 0;
   v.v = pastStop && (v.isGhost || v.v <= FULL_BRAKE * dt) ? 0 : Math.max(0, v.v + acc * dt);
   if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
-  const wantsOn = v0 > 0 && (v.conn || (inNarrow(v, e) && stopGap > 1e8));
+  const wantsOn = v0 > 0 && !v.inside && (v.conn || (inNarrow(v, e) && stopGap > 1e8));
   v.stuckT = wantsOn && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
   while (v.s >= v.poly.len) {
     v.s -= v.poly.len;
@@ -2554,6 +2601,13 @@ export function sirenAlongside(v, P) {
   const half = (v.len + P.len) / 2;
   return side < 5.5 && along > -half - 2 && along < half + 3;
 }
+const DROPS_BACK = { slower: 3, steady: 1, sideways: 1.7, spare: 1, least: 0.5, room: 3, brake: 6 };
+function dropsBackBy(v, P) {
+  const behind = (P.x - v.x) * Math.cos(v.h) + (P.z - v.z) * Math.sin(v.h) - (v.len + P.len) / 2;
+  const seconds = v.apDist / Math.max(v.v, 1) - v.lo / DROPS_BACK.sideways - DROPS_BACK.spare;
+  const needed = (2 * Math.max(0, DROPS_BACK.room - behind)) / Math.max(DROPS_BACK.least, seconds);
+  return Math.max(DROPS_BACK.slower, needed);
+}
 const OVERTAKES = { clear: 160, seconds: 6, spare: 140, firm: 4, gap: 3 };
 function oncomingClear(v, e, seconds) {
   for (const W of TR.veh)
@@ -2568,6 +2622,7 @@ function sirenStep(v, P, dt) {
   const e = v.e;
   const out = v.lo > 0.5;
   let want = 0;
+  let behind = false;
   let tooClose = false;
   v.sirenCap = Infinity;
   if (P && !v.conn && P.e === e && !P.jx && P.dir === v.idx) {
@@ -2576,6 +2631,7 @@ function sirenStep(v, P, dt) {
     const pullIn = half + 1.8 * P.v + 8;
     const faster = Math.max(0, v.v - P.v);
     v.outT = out ? (v.outT || 0) + dt : 0;
+    behind = ds > half;
     tooClose = ds > 0 && ds - half < OVERTAKES.gap + (faster * faster) / (2 * OVERTAKES.firm);
     if (ds > -pullIn && ds < 45) {
       const canFinish = v.apDist > ds + pullIn + 30 && v.outT < 12;
@@ -2585,9 +2641,9 @@ function sirenStep(v, P, dt) {
   }
   if (want === 0 && out && P && (tooClose || sirenAlongside(v, P))) {
     want = v.conn ? v.lo : e.lw;
-    v.sirenCap = Math.max(0, P.v - 3);
-  }
-  const rate = 1.7 * clamp(v.v / 4, 0, 1) * dt;
+    v.sirenCap = Math.max(0, P.v - dropsBackBy(v, P));
+  } else if (want === 0 && out && behind) v.sirenCap = Math.max(0, P.v - DROPS_BACK.steady);
+  const rate = DROPS_BACK.sideways * clamp(v.v / 4, 0, 1) * dt;
   const d = clamp(want - (v.lo || 0), -rate, rate);
   v.lo = (v.lo || 0) + d;
   v.loH = Math.atan2(-d, Math.max(v.v * dt, 1e-3)) * 0.6;

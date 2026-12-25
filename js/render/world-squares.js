@@ -2,6 +2,8 @@ import { gridBox, mapGrids } from '../core/grid.js';
 import { namePlate, worldKey } from '../core/world-format.js';
 import { roadBuilder } from './road-tiles.js';
 import { roadWorks } from './road-works.js';
+import { pierFootings } from './bridges.js';
+import { RIVER_ORDER } from './river.js';
 import { NAME_BACK, backOnly, nameBuilder, plateBuilder } from './sign-tiles.js';
 import { placeOf, SQUARE, squareAt } from './squares.js';
 import { addAll } from '../core/util.js';
@@ -77,6 +79,8 @@ export function worldSquares(M, { art, plateAt, uv }) {
       const local = world.cells.get(worldKey(x, z))?.local;
       const boxes = local?.supports?.filter(([x, , z]) => squareAt(x, z) === key);
       if (boxes?.length) made.push({ name: 'bridgeSupports', boxes });
+      const below = pierFootings(boxes || []);
+      if (below.length) made.push({ name: 'bridgeSupports', boxes: below, order: RIVER_ORDER.bed });
       const poles = local?.poles.map(([, p]) => p).filter((p) => p.lamp == null && squareAt(p.x, p.z) === key);
       if (poles?.length) made.push({ name: 'signPoles', poles });
       return made;

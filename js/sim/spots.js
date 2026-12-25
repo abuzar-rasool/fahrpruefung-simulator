@@ -411,9 +411,7 @@ function approachTo(map, nodeIds, street) {
 }
 
 const wayOut = (node, e, { go, to }) =>
-  (node.connMap[e.id] || []).find(
-    (c) => !c.bike && !c.closed && !c.far && c.turn === go && (!to || c.out.street === to),
-  );
+  (node.connMap[e.id] || []).find((c) => !c.bike && !c.closed && !c.far && (to ? c.out.street === to : c.turn === go));
 
 function sceneFor(map, { hint, ways }, way, nodes, visit) {
   const kind = VISITS[visit % VISITS.length];
