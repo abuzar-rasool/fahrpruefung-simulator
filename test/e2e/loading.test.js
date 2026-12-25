@@ -188,14 +188,14 @@ describe('a place in another city loads that city and starts the chosen drive th
   });
 });
 
-async function visit(cache, before = async (page) => {}) {
+async function visit(cache, query = '?town=offenbach&city=1&mute', before = async (page) => {}) {
   const srv = await serve(undefined, cache);
   const br = await browser({ picture: false });
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
   page.setDefaultTimeout(POLL.timeout);
   await page.addInitScript(visitor);
   await before(page);
-  await page.goto(srv.url + GAME + '?town=offenbach&city=1&mute');
+  await page.goto(srv.url + GAME + query);
   await page.waitForFunction(() => document.getElementById('boot').hidden, null, POLL);
   const close = async () => {
     await br.close();
@@ -210,7 +210,7 @@ test(
   async () => {
     let release;
     const held = new Promise((ok) => (release = ok));
-    const { page, close } = await visit('no-store', (page) =>
+    const { page, close } = await visit('no-store', '?world=rhein-main&place=tuev-offenbach&mute', (page) =>
       page.route(/lara-[^/]+\.glb/, async (route) => {
         await held;
         await route.continue();
@@ -379,12 +379,12 @@ test(
       page.setDefaultTimeout(POLL.timeout);
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
-      await page.addInitScript(visitor);
       const learnt = skipOnboarding(defaultProgress());
       learnt.skills['junction-taunusring'] = { attempts: 2, completed: 2, clean: 2, needsReview: false };
       await page.addInitScript((progress) => {
         if (!localStorage.getItem('fahrsimLearn')) localStorage.setItem('fahrsimLearn', JSON.stringify(progress));
       }, learnt);
+      await page.addInitScript(visitor);
       const opened = (key, id) =>
         page.waitForFunction(
           ([k, v]) => new URLSearchParams(location.search).get(k) === v && document.getElementById('boot')?.hidden,

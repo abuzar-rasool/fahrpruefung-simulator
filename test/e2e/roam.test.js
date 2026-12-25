@@ -123,6 +123,7 @@ test('who brakes again while standing sees the key for reverse, and once more in
   await g.page.click('#consentNo');
   await g.page.evaluate(() => APP.openStart('roam'));
   await g.page.click('#bStartGo');
+  await driving(g.page);
   const shown = await g.page.evaluate(() => {
     const hint = document.getElementById('hint');
     const hold = (keys, seconds) => {
