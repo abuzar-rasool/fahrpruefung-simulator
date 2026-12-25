@@ -13,6 +13,9 @@ description: Run big Glowlane jobs on GitHub's free computers. Load before a ful
 | Check of every city | `npm run test:online -- cities` |
 | City builds, speed, real pictures | on your computer: they need local data or a graphics card |
 
+With an open pull request its checks are enough: they are the same tests as `npm run test:online`. For map, traffic, examiner or
+car physics always run `-- deep` too.
+
 1. Finish the work, run the quick checks and commit.
 2. Take in the newest `main`: `git fetch origin && git merge origin/main`. In a fork, press **Sync fork** first.
 3. Start the command in the background. It uploads one snapshot without history, waits, shows the result and removes the branch.

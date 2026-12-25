@@ -40,7 +40,8 @@ Load [skills/easy-writing/SKILL.md](skills/easy-writing/SKILL.md) before you wri
 Before you hand back a change:
 
 1. Run `npm run format && npm run lint && npm run typecheck` and the test files of your change.
-2. Commit, then run `npm run test:online`. For map, traffic, examiner or car physics also `npm run test:online -- deep`.
+2. Commit, then run `npm run test:online`. With an open pull request its checks are enough: they are the same tests. For map,
+   traffic, examiner or car physics always run `npm run test:online -- deep` too.
    Without write access it uses your fork. Steps: [skills/heavy-work/SKILL.md](skills/heavy-work/SKILL.md).
 3. No GitHub access? Run `npm test`, `npm run test:city` and `npm run fidelity` on your computer. Say what you did not run.
 
