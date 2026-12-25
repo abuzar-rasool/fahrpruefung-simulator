@@ -253,6 +253,41 @@ test('a mistake: a car that rolls slowly must stop for a learner who takes its w
   assert.deepEqual(blamed, ['rowH']);
 });
 
+const INTO_ITS_EXIT = { from: 'rightBeforeLeft.south', to: 'rightBeforeLeft.west', back: 20 };
+const wantsTheSameExit = (metres) => () =>
+  car({ on: 'rightBeforeLeft.east', to: 'rightBeforeLeft.west', metres, kmh: 28 });
+test('a mistake: a car must brake hard because the learner rolls slowly into its exit', () => {
+  const { blamed, texts } = meet(INTO_ITS_EXIT, wantsTheSameExit(60), { kmh: 8 });
+  assert.deepEqual(blamed, ['rowH']);
+  assert.match(texts[0][0], /Ein Auto von rechts/);
+});
+
+test('one mistake, not two: the car still waits for the slow learner long after the first mistake', () => {
+  const sameExit = { from: 'yield.south', to: 'yield.east', back: 20 };
+  const { texts } = meet(sameExit, () => car({ on: 'yield.west', to: 'yield.east', metres: 75, kmh: 28 }), { kmh: 6 });
+  assert.equal(texts.length, 1);
+});
+
+test('no mistake: a car slows down gently because the learner rolls slowly into its exit', () => {
+  const { blamed, forUs } = meet(INTO_ITS_EXIT, wantsTheSameExit(75), { kmh: 8 });
+  assert.deepEqual(blamed, []);
+  assert.equal(forUs, true, 'it slows down for the learner');
+});
+
+test('no mistake: a car waits because a standing car fills its exit, not the learner', () => {
+  const { blamed, hardest, forUs } = meet(
+    INTO_ITS_EXIT,
+    () => {
+      standingCar({ on: 'rightBeforeLeft.west', dir: 1, at: 7 });
+      return wantsTheSameExit(60)();
+    },
+    { kmh: 8 },
+  );
+  assert.deepEqual(blamed, []);
+  assert.ok(hardest < -1, 'it brakes');
+  assert.equal(forUs, false, 'not for the learner');
+});
+
 test('a hard braking counts as long as the other one still slows down for the learner', () => {
   const kept = { veh: TR.veh, time: TR.time };
   const learner = { v: 4, jx: {} };
