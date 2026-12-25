@@ -2929,6 +2929,12 @@ const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W
 export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
 const letsLearnerGo = (W) =>
   !!EX.rowStill?.since.has(W.id) || waitsForOthers(W) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
+function stopsForPriority(P, W) {
+  const { jx, apNode: n, apConn: own } = P;
+  if (jx || !own) return false;
+  const its = W.jn === n ? W.conn : W.apNode === n ? W.apConn : null;
+  return !!its && its.in !== own.in && !takesWayOf(its, own);
+}
 function cutIn(W) {
   if (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb()) return false;
   exFault(
@@ -2971,7 +2977,7 @@ function forcedBrakes() {
       8,
     );
   const hazard = onTheRoadAhead(P);
-  noteForced(P, (W) => hazard || letsLearnerGo(W));
+  noteForced(P, (W) => hazard || letsLearnerGo(W) || stopsForPriority(P, W));
   for (const W of TR.veh) {
     if ((brakesHardFor(W, P) && cutIn(W)) || !hadToBrake(W)) continue;
     if (rowTaken(W)) {
