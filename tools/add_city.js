@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -160,7 +160,17 @@ export async function addCity(id, { manifest = RECORDS, out, offline = false, fr
     ],
     { stdio: 'inherit' },
   );
-  return true;
+  const result = spawnSync(
+    process.execPath,
+    [
+      path.join(ROOT, 'tools', 'city_result.js'),
+      id,
+      ...(manifest === RECORDS ? [] : ['--manifest=' + path.resolve(manifest)]),
+    ],
+    { stdio: 'inherit' },
+  );
+  console.log(`Now look at the city: npm run city:pictures -- ${id}`);
+  return result.status === 0;
 }
 
 if (import.meta.url === 'file://' + process.argv[1]) {
