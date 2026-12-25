@@ -4,11 +4,15 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
+
 ### Fixed
 - **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
 - **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
 
 ### Kurz auf Deutsch
+- **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
 

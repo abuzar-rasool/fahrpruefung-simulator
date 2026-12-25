@@ -18,7 +18,8 @@ const mayStay = () => P.sv > STEADY.slowest && P.gear !== 'R' && !EX.task && !EX
 export function wheelStays(ctl, dt) {
   const hidden = roadHidden();
   P.steadyT = hidden ? P.steadyT + dt : 0;
-  if (!hidden) P.steadyLeft = Math.max(0, P.steadyLeft - dt);
-  else P.steadyLeft = P.steadyT <= STEADY.longest ? STEADY.after : 0;
+  if (P.steadyT > STEADY.longest) P.steadyLeft = 0;
+  else if (hidden && !P.lookAgain) P.steadyLeft = STEADY.after;
+  else P.steadyLeft = Math.max(0, P.steadyLeft - dt);
   return !!ctl.keySteer && !ctl.left && !ctl.right && P.steadyLeft > 0 && turning() && mayStay();
 }

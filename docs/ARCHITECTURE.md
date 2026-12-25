@@ -247,6 +247,9 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
 - **For a new look** the key must be pressed again, or the head must come back to less than 10°. Until the head is in the middle, or turns out again,
   the view stays ahead (`HT.dAhead`).
 - **Standing and in reverse** the view stays as long as the head or the key.
+- **When the car gets slower than 7 km/h** and the head or the key is still turned from the same look, the view goes to that side again
+  (`viewComesAgain`). It then stays until the car is faster than 9 km/h for `SHORT_LOOK.seconds`, so it does not go to and fro while the car
+  rolls. It is still the same look (`P.lookAgain`): it gives no second look and does not hold the wheel again.
 - The examiner watches the head, not the view: a look lasts as long as the head or the key stays (`HT.dStays`, `P.lookHeld`), at most 8 s. So the
   same looks count as with a view that stays. The demo driver has its own looks (`P.apLook`).
 

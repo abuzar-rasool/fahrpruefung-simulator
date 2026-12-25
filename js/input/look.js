@@ -1,11 +1,12 @@
 import { EX } from '../sim/examiner.js';
 import { INPUT, down } from './controls.js';
 import { P } from '../sim/player.js';
-import { HT_CFG, SHORT_LOOK, drivingForwards, htMode, htSnapView } from './headtrack.js';
+import { HT_CFG, SHORT_LOOK, htMode, htSnapView, newLook, viewMayStay, viewWasAhead } from './headtrack.js';
 
 const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
 const BACK_YAW = -2.9;
 const BACK_HOLD = 0.5;
+const NEARLY_AHEAD = 0.5;
 function backStep(key, dt) {
   const pressed = key === 'shR';
   if (P.gear !== 'R' || key === 'shL') P.lookBack = false;
@@ -18,18 +19,18 @@ function backStep(key, dt) {
 }
 const isShoulder = (key) => key === 'shL' || key === 'shR';
 function untilLookIsOver(key, dt) {
-  if (key !== P.lookHeld || INPUT.tap === key) {
-    P.lookShown = 0;
-    P.lookShort = drivingForwards();
-  }
+  if (key !== P.lookHeld || INPUT.tap === key) Object.assign(P, newLook());
   P.lookHeld = key;
-  if (!isShoulder(key)) return key;
-  if (drivingForwards()) P.lookShown += dt;
-  return P.lookShown > SHORT_LOOK.seconds ? null : key;
+  return !isShoulder(key) || viewMayStay(P, dt) ? key : null;
+}
+function noteSameLook(key, ht) {
+  const look = ht?.on && ht.dsh ? ht.dsh : isShoulder(key) ? P : null;
+  if (look) P.lookAgain = viewWasAhead(look);
+  else if (!isShoulder(P.lookKey) && Math.abs(P.lookYaw) < NEARLY_AHEAD) P.lookAgain = false;
 }
 function stillLooking(ht) {
   if (ht?.on && ht.dStays) return ht.dStays.side > 0 ? 'shL' : 'shR';
-  return isShoulder(P.lookHeld) && P.lookShown <= SHORT_LOOK.longest ? P.lookHeld : null;
+  return isShoulder(P.lookHeld) && P.lookLasts <= SHORT_LOOK.longest ? P.lookHeld : null;
 }
 export function lookStep(dt, ht) {
   let ty = 0;
@@ -91,6 +92,7 @@ export function lookStep(dt, ht) {
     P.lookYaw += Math.max(-14.5 * dt, Math.min(14.5 * dt, change));
   } else P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast);
   P.lookPitch += (tp - P.lookPitch) * Math.min(1, dt * fast);
+  noteSameLook(keyP, ht);
   const y = P.lookYaw;
   const p = P.lookPitch;
   const out = [];
@@ -126,7 +128,8 @@ export function lookStep(dt, ht) {
   const still = stillLooking(ht);
   if (still && !out.includes(still)) out.push(still);
   const tNow = performance.now();
-  if (P.lookAt && P.lookAt !== P.lookEvPrev && !(P.lookAt === P.lookEvLast && tNow - P.lookEvT < 1000)) {
+  const sameLook = P.lookAgain && isShoulder(P.lookAt);
+  if (P.lookAt && P.lookAt !== P.lookEvPrev && !sameLook && !(P.lookAt === P.lookEvLast && tNow - P.lookEvT < 1000)) {
     const k = P.lookAt;
     const src = keyP ? 'key' : snapNow ? 'snap' : P.apLook ? 'auto' : htOn ? 'head' : 'pad';
     const ev = {
