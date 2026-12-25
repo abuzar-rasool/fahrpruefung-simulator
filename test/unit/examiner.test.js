@@ -378,9 +378,9 @@ test('priority: a fault right after the other car stood still is marked as cause
 });
 
 test('priority: a car that stood until just now and has to brake for the learner gives no fault either', () => {
-  const braked = (waitedAt, stillAt) => {
+  const braked = (waitedAt, stillAt, now = {}) => {
     const { P, W } = rowScene();
-    Object.assign(W, { s: -8, v: 3.2, acc: -5, brakesFor: P, waitedAt, stillAt });
+    Object.assign(W, { s: -8, v: 3.2, acc: -5, brakesFor: P, waitedAt, stillAt, ...now });
     P.v = 1;
     exStep(DT);
     return rowFaults().map((f) => f.code);
@@ -389,6 +389,9 @@ test('priority: a car that stood until just now and has to brake for the learner
   assert.deepEqual(braked(longAgo, longAgo), ['rowH']);
   assert.deepEqual(braked(justNow, justNow), []);
   assert.deepEqual(braked(justNow, longAgo), ['rowH'], 'rolling towards a red light is not standing');
+  const slow = { v: 1.8, waiting: true };
+  assert.deepEqual(braked(TR.time, longAgo, slow), [], 'it still waits for somebody else');
+  assert.deepEqual(braked(TR.time, longAgo, { ...slow, waitsForLearner: true, acc: -6 }), ['rowH']);
 });
 
 function approach(node, edge, distance, speed, indicator = 0) {
