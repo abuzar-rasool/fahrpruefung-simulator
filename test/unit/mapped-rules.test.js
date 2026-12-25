@@ -241,7 +241,14 @@ test('the mapped town limit wins over the motorroad rule, a mapped rural limit i
   assert.equal(cityLimit({ highway: 'residential', 'maxspeed:type': 'DE:zone30' }, 'zone'), 30);
   assert.equal(cityLimit({ highway: 'primary', maxspeed: '40', 'maxspeed:type': 'DE:urban' }, 'main'), 40);
   const slow = (maxspeed) => cityLimit({ highway: 'residential', maxspeed }, 'zone');
-  assert.deepEqual(['5', '6', '7', '10', '15', '20', '25'].map(slow), [5, 5, 7, 10, 10, 20, 25]);
+  assert.deepEqual(['5', '6', '7', '10', '15', '20', '25'].map(slow), [5, 5, 7, 10, 10, 20, 20]);
+});
+
+test('a limit without a German sign becomes the nearest limit with one, the lower of two', () => {
+  const limit = (tags) => cityLimit({ highway: 'service', ...tags }, 'zone');
+  const wanted = { 25: 20, 26: 30, 33: 30, 45: 40, 75: 70, 200: 130, 120: 120 };
+  for (const [maxspeed, sign] of Object.entries(wanted)) assert.equal(limit({ maxspeed }), sign, maxspeed);
+  assert.equal(limit({ 'maxspeed:forward': '25', 'maxspeed:backward': '50' }), 20);
 });
 
 test('Innenstadt has no street at 100 and the Theatertunnel allows 50', () => {
