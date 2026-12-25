@@ -853,6 +853,7 @@ function exitRoomFrom(c, W, ln, held) {
   }
   if (W.conn) {
     const wc = W.conn;
+    if (turnsLeftOutOf(W, c)) return ln.len + W.s - half + W.v;
     if (wc.node !== c.node || wc.out !== c.out || wc.outIdx !== c.outIdx) return 1e9;
     return W.s - wc.poly.len - half + W.v;
   }
@@ -880,12 +881,14 @@ function turnsLeftAtPair(W, c) {
   const [idx, next] = inOrInto(W, c.out) || [];
   return idx === c.outIdx && next?.turn === 'left';
 }
+const turnsLeftOutOf = ({ conn }, { out, outIdx }) =>
+  !!out.pairLink && conn?.in === out && conn.inIdx === outIdx && conn.turn === 'left';
 function exitRoom(c, v, learner) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   const mayStop = (W) => comesToRest(W, v) || (!v?.isPlayer && turnsLeftAtPair(W, c));
   const P = learner === v || v.isGhost ? null : learner;
-  const others = TR.veh.filter((W) => W !== v && (W.conn ? W.conn.out : W.e) === c.out);
+  const others = TR.veh.filter((W) => W !== v && ((W.conn ? W.conn.out : W.e) === c.out || turnsLeftOutOf(W, c)));
   let room = P ? exitRoomFrom(c, P, ln, held) : 1e9;
   for (const W of others) room = Math.min(room, exitRoomFrom(c, W, ln, held || mayStop(W)));
   if (room > 1e8 || v.isPlayer) return room;
