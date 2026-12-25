@@ -34,7 +34,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Waiting at your line.** At some junctions another car touched you there. Now it stops when there is not enough room.
 - **End of a cycle lane.** A cyclist no longer brakes hard behind you when their lane ends before a red light.
 - **Tram tracks.** Cars and the demo drive wait before the tracks until there is room behind them.
-- **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too.
+- **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too. When it must stop while it overtakes, it goes back into its lane.
 - **Pulling out near a junction.** A car that comes out of another street no longer counts as "pulled out in front of traffic". There only the right of way counts.
 
 ### Kurz auf Deutsch
