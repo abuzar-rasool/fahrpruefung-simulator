@@ -272,6 +272,11 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **Numbers for city traffic** are in `js/sim/local-traffic.js`: `carsPerKm` (counted cars, else the class of street), `roadPull`, `throughput`, `RIDERS`
   (cyclists) and `serveStops`. A city has one bus at a time; it moves to the next stop ahead.
 - **Room beyond a junction.** Every car waits before a junction until there is room for it (`exitFull` in `js/sim/traffic.js`).
+- **A car with priority drives on** while the learner can still stop before its way, at every junction and before parked cars. `metresToStop`
+  (`js/sim/traffic.js`) works out where the learner will stand: with the braking of this moment, or with 1 second to react and 2 m/s². The car
+  drives on when the learner stands at least 1.2 m from the middle of its way there (`ROLL.beside`), which is 0.3 m beside a car. Else it
+  brakes. Roundabouts have their own rule. `node tools/priority_meetings.js [town]` counts how often the others brake, and whether they still
+  brake when the learner takes their way.
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
 - **Cyclists on the road.** A car overtakes them only when the whole way is clear (`js/sim/overtaking.js`). `rehearse` works out how long the pass
@@ -531,6 +536,7 @@ A scene in `test/helpers/examiner-scenes.js` names the expected fault, the start
 - `scene-driver.js` drives with the pedals and the wheel. `CAREFUL` lists the habits that a scene can change.
 - `scene-tasks.js` parks, reverses and turns round.
 - `scene-traffic.js` places the other road users.
+- `meetings.js` lets the learner meet a car with priority at many arrival times and compares it with a drive without the learner.
 - `also` names faults that come with the mistake.
 
 `js/dev/debug.js` makes the modules available in the browser console with `?debug`. The generated towns and the small towns are hidden and have no

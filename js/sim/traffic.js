@@ -464,13 +464,17 @@ function apartFrom(v, W) {
 const LEARNER_NEXT = { seconds: [1, 2], least: 0.8 };
 const learnerTurnsInto = (P, v) =>
   MAP.info.city && !!P.jx && !!P.conn && !v.conn && P.conn.out === v.e && P.v >= LEARNER_NEXT.least;
-function learnerSoon(P, seconds) {
-  const c = P.conn;
-  const now = c.poly.at(clamp(P.s, 0, c.poly.len));
-  const then = c.poly.at(clamp(P.s + P.v * seconds, 0, c.poly.len));
-  const turned = Math.atan2(then.dz, then.dx) - Math.atan2(now.dz, now.dx);
-  return { x: P.x + then.x - now.x, z: P.z + then.z - now.z, h: P.h + turned };
+function learnerAfter(P, metres) {
+  const { x, z, h, len, wid, conn: c } = P;
+  if (!c) return { x: x + Math.cos(h) * metres, z: z + Math.sin(h) * metres, h, len, wid };
+  const from = clamp(P.s, 0, c.poly.len);
+  const to = clamp(P.s + metres, 0, c.poly.len);
+  const [now, then] = [c.poly.at(from), c.poly.at(to)];
+  const most = metres / (TIGHTEST_TURN * len);
+  const turned = clamp(c.poly.turn(from, to), -most, most);
+  return { x: x + then.x - now.x, z: z + then.z - now.z, h: h + turned, len, wid };
 }
+const learnerSoon = (P, seconds) => learnerAfter(P, P.v * seconds);
 const BACKING_NEXT = { seconds: [1.5, 3], rearAxle: 1.3 };
 function learnerBackedBy(P, seconds) {
   const turned = P.yawRate * seconds;
@@ -598,7 +602,7 @@ function queueBeside(v, W) {
     s -= line?.len ?? 0;
   }
 }
-const SWING = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.5, 1, 1.5], close: [0, 0.4, 0.8], room: 0.2, near: 18 };
+const SWING = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.5, 1, 1.5], close: [0, 0.4, 0.8], room: 0.2, near: 18, late: 3 };
 const comesOutOf = (P, c) =>
   (P.e === c.out && !P.jx && P.dir !== c.outIdx) || (P.conn?.out === c.out && P.conn.outIdx !== c.outIdx);
 function swingsAtLearner(v, P) {
@@ -606,13 +610,9 @@ function swingsAtLearner(v, P) {
   if (hyp(P.x - v.x, P.z - v.z) > SWING.near) return false;
   const seconds = comesOutOf(P, v.conn) ? SWING.seconds : P.jx ? SWING.close : null;
   if (!seconds) return false;
-  const path = seconds.map((t) => ({
-    h: P.h,
-    len: P.len,
-    wid: P.wid,
-    x: P.x + Math.cos(P.h) * P.v * t,
-    z: P.z + Math.sin(P.h) * P.v * t,
-  }));
+  const metres = metresToStop(P);
+  const most = !P.jx && metres < P.apDist + SWING.late ? metres : Infinity;
+  const path = seconds.map((t) => learnerAfter({ ...P, conn: null }, Math.min(P.v * t, most)));
   return SWING.ahead.some((ds) => {
     const q = v.poly.at(Math.min(v.s + ds, v.poly.len));
     return [-1, 0, 1].some((side) => {
@@ -752,6 +752,7 @@ function narrowGap(v, e) {
   const chk = (W, widx, wes) => {
     if (widx === v.idx) return;
     if (inside(wes)) {
+      if (W.isPlayer && waitsBeforeNarrow(W, e)) return;
       if (v.idx === bi || W.v > 0.5 || (wes > nw.s0 - 3 && wes < nw.s1 + 3)) wait = true;
       return;
     }
@@ -817,14 +818,35 @@ const taskSite = (x, z) =>
     return hyp(x - n.x, z - n.z) < 38;
   });
 
-const ROLL = { slow: 2.5, push: 1 };
-function rollsOn(W) {
-  if (W.v < 1) return W.v * 2;
-  if (W.conn.turn !== 'left' || W.conn.node.type !== 'light') return Infinity;
-  if (W.v < ROLL.slow && W.acc < ROLL.push) return W.v + (W.v * W.v) / 4;
-  return W.acc < 0 ? (W.v * W.v) / (-2 * W.acc) : Infinity;
+const ROLL = { slow: 1, push: 1, reacts: 1, brakes: 2, eases: 1.15, spare: 0.1, creeps: 2, beside: 1.2 };
+function metresToStop({ v, acc }) {
+  const calmly = acc < ROLL.push ? v * ROLL.reacts + (v * v) / (2 * ROLL.brakes) : Infinity;
+  const asNow = acc < 0 ? (v * v) / (-2 * acc) : Infinity;
+  return Math.min(v < ROLL.slow ? v * 2 : calmly, asNow * ROLL.eases + v * ROLL.spare);
 }
-const learnerStandsShortOfPath = (W, r) => W.s + W.len / 2 + rollsOn(W) < r[0];
+function staysBeside(body, poly) {
+  for (let s = 0; s <= poly.len; s += 0.5) {
+    const p = poly.at(s);
+    if (boxGap(body, p.x, p.z) < ROLL.beside) return false;
+  }
+  return true;
+}
+function learnerStopsShortOfPath(P, c, r) {
+  const room = r[0] - P.s - P.len / 2;
+  const gives = yieldsTo(P.conn, c);
+  if (!gives && P.v < ROLL.slow) return P.v * 2 < room;
+  if (!gives && (P.conn.turn !== 'left' || P.conn.node.type !== 'light')) return false;
+  const metres = metresToStop(P);
+  if (metres < room) return true;
+  return gives && metres < room + P.len / 2 && staysBeside(learnerAfter(P, metres), c.poly);
+}
+export function waitsBeforeNarrow(P, e) {
+  const { s0, s1, side } = e.narrow;
+  if (P.dir !== (side < 0 ? 1 : 0)) return false;
+  const room = (P.dir === 0 ? s0 - P.es : P.es - s1) - P.len / 2;
+  const metres = metresToStop(P);
+  return metres < Math.max(-1, room) + ROLL.creeps && staysBeside(learnerAfter(P, metres), e.lane[1 - P.dir]);
+}
 
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
@@ -1356,7 +1378,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       const r = n.cr[c.id + '|' + W.conn.id];
       if (!r || W.s - W.len / 2 > r[1])
         return (v.isGhost || W.isPlayer) && splitPair(c, W.conn) && W.s < lastTouch(W.conn, c);
-      if (W.isPlayer && learnerStandsShortOfPath(W, r)) return false;
+      if (W.isPlayer && learnerStopsShortOfPath(W, c, r)) return false;
       if (n.type === 'roundabout' && comesRoundLater(v, W, r[0] - W.s)) return false;
       return true;
     }

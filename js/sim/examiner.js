@@ -86,6 +86,7 @@ import {
   spawnSiren,
   turnsAcross,
   unseen,
+  waitsBeforeNarrow,
   zebraHidden,
 } from './traffic.js';
 import { brakesHardFor, hadToBrake, noteForced, whoAndWhere } from './right-of-way.js';
@@ -2323,7 +2324,10 @@ function specialChecks(dt) {
     const b = nw.s1 + 8;
     const inside = P.es > a && P.es < b;
     const pulled =
-      inside && P.dir === bi && (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
+      inside &&
+      P.dir === bi &&
+      !waitsBeforeNarrow(P, e) &&
+      (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
     if (pulled && !EX.nwIn && P.v > 0.5) {
       EX.seen.narrow = true;
       EX.narrowId++;
