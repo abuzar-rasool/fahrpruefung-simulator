@@ -26,7 +26,11 @@ test('mirrors include local plates, supports and sign poles until their square i
       ];
     },
   };
+  const lit = [];
+  STREAM.opts = { patch: (m) => lit.push(m) };
   streamSquares([builder], samples, { x: 100, z: 100 });
+  STREAM.opts = null;
+  assert.deepEqual(lit, [material], 'street lamps and headlights light the names of the square');
   const st = STREAM.statics.get('0,0');
   assert.equal(st.roads.length, 3);
   const detail = new THREE.Group();
