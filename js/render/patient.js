@@ -1,3 +1,5 @@
+const STEP_MS = 8;
+
 export function patientPipelines(backend) {
   const create = backend.createRenderPipeline;
   const waiting = new Set();
@@ -49,4 +51,16 @@ export function drawnInShares(renderer) {
   };
 }
 export const rest = () => new Promise((ok) => setTimeout(ok, 0));
+export async function measured(scene, pause = rest) {
+  const geometries = new Set();
+  scene.traverse(({ geometry }) => geometry?.attributes?.position && geometries.add(geometry));
+  let from = performance.now();
+  for (const geometry of geometries) {
+    if (geometry.boundingSphere) continue;
+    geometry.computeBoundingSphere();
+    if (performance.now() - from < STEP_MS) continue;
+    await pause();
+    from = performance.now();
+  }
+}
 export const impatient = { draw: (picture) => picture() };

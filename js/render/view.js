@@ -23,7 +23,7 @@ import {
 } from './quality.js';
 import { graphicsClock, pictureWork } from './graphics-clock.js';
 import { stillPicture } from './still.js';
-import { drawnInShares, impatient, patientPipelines, rest, wholeShaders } from './patient.js';
+import { drawnInShares, impatient, measured, patientPipelines, rest, wholeShaders } from './patient.js';
 import * as THREE from 'three';
 import { loadCrowd, residents, warmCrowd } from './crowd.js';
 import { STREET } from './street-parts.js';
@@ -484,8 +484,9 @@ export async function cityReady(limit = 90000, near = false) {
   const t0 = performance.now();
   while (performance.now() - t0 < limit) {
     streamUpdate(camera.parent ? cameraAt() : camera, 0, 8, 2e7);
-    if (streamIdle(near ? STREAM_RANGE.detail : undefined) && !STREAM.trees?.next) return true;
-    await new Promise((r) => setTimeout(r, 25));
+    const idle = streamIdle(near ? STREAM_RANGE.detail : undefined) && !STREAM.trees?.next;
+    await new Promise((r) => setTimeout(r, idle ? 0 : 25));
+    if (idle) return true;
   }
   return false;
 }
@@ -614,6 +615,7 @@ async function warmNative(onStep) {
   };
   upTo(1);
   const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
+  await measured(scene);
   const clear = warmStandIns(scene);
   let mirror;
   try {
@@ -628,7 +630,9 @@ async function warmNative(onStep) {
   }
   await mirror;
   const driverView = async () => {
-    for (const part of ['mirrors', 'windscreen'])
+    dashDraw(cockpit.dash, false);
+    await rest();
+    for (const part of [...cockpit.mirrors, 'windscreen'])
       for (let share = 0; share < SHARES; share++) {
         await pipelines.drawUntilReady(() => {
           SIM.sun.shadow.needsUpdate = true;
@@ -997,13 +1001,14 @@ function drawPicture(street, shownAt, driverPart) {
   camera.updateMatrix();
   localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
   mirrorFrustum.setFromProjectionMatrix(localViewProjection, camera.coordinateSystem);
-  if (driverPart !== 'windscreen') drawMirrors(shownAt, driverPart === 'mirrors');
-  if (driverPart === 'mirrors') return;
+  const mirror = cockpit.mirrors.includes(driverPart) ? driverPart : null;
+  if (driverPart !== 'windscreen') drawMirrors(shownAt, mirror);
+  if (mirror) return;
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   pipelines.draw(() => drawMain());
 }
-function drawMirrors(shownAt, every = false) {
+function drawMirrors(shownAt, only = null) {
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
   const opening = cockpit.strip.show(checking);
   const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
@@ -1013,9 +1018,9 @@ function drawMirrors(shownAt, every = false) {
     renderer,
     glow: envMirror,
     pace: mirrorTurns,
-    visible: (m, i) => every || checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
+    visible: (m, i) => (only ? m === only : checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds)),
     due: (m, i) =>
-      every ||
+      only ||
       opening ||
       P.lookAt === m.key ||
       P.lookTgt === m.key ||

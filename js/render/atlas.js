@@ -1,6 +1,7 @@
 import { CITY_PICTURES } from './city-pictures.js';
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 import { mulberry32 } from '../core/util.js';
+import { rest } from './patient.js';
 
 function drawCell(g, image, i, x, y, size) {
   const w = image.width / 2;
@@ -74,7 +75,7 @@ export function fabrics() {
 export function foliage(leaf) {
   const image = new Image();
   image.src = CITY_PICTURES.foliage;
-  return image.decode().then(() => {
+  return image.decode().then(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 2048;
     canvas.height = 1024;
@@ -85,8 +86,10 @@ export function foliage(leaf) {
       [2, 0],
       [3, 0],
       [3, 512],
-    ])
+    ]) {
+      await rest();
       smallLeaves(g, (to, size) => drawCell(to, image, i, 0, 0, size), i * 512, y, 512, LEAF_SCALE[i]);
+    }
     const atlas = new CanvasTexture(canvas);
     atlas.colorSpace = SRGBColorSpace;
     atlas.anisotropy = 4;

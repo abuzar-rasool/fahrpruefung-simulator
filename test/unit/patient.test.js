@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawnInShares, patientPipelines, wholeShaders } from '../../js/render/patient.js';
+import { drawnInShares, measured, patientPipelines, wholeShaders } from '../../js/render/patient.js';
 
 const graphicsCard = () => {
   const made = [];
@@ -129,4 +129,24 @@ test('all shares together draw every object one time, and then pictures are whol
   drawn.length = 0;
   picture('whole')();
   assert.equal(drawn.length, 7);
+});
+
+test('many shapes are measured in small steps, each one time', async () => {
+  let made = 0;
+  const shape = (known = null) => ({
+    attributes: { position: {} },
+    boundingSphere: known,
+    computeBoundingSphere() {
+      const end = performance.now() + 5;
+      while (performance.now() < end);
+      made++;
+      this.boundingSphere = {};
+    },
+  });
+  const shapes = Array.from({ length: 6 }, () => shape());
+  const objects = [...shapes, shapes[0], shape({}), undefined].map((geometry) => ({ geometry }));
+  const steps = [];
+  await measured({ traverse: (visit) => objects.forEach(visit) }, async () => steps.push(made));
+  assert.equal(made, 6);
+  assert.ok(steps.length >= 3, `${steps.length} pauses`);
 });
