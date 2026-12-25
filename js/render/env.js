@@ -795,10 +795,15 @@ function envReflect() {
 export function envTexturesReady() {
   return Promise.all([loadPictures(), ENV.missingSky && loadSky(ENV.missingSky)]);
 }
-function surfaceData(m, keepsShader = false) {
+function surfaceData(m) {
   const data = { ...m.userData };
-  if (renderer.gpuEnv || !keepsShader) delete data.envP;
+  delete data.envP;
   return data;
+}
+function takeShader(n, m) {
+  n.onBeforeCompile = m.onBeforeCompile;
+  n.customProgramCacheKey = m.customProgramCacheKey;
+  n.userData = renderer.gpuEnv ? surfaceData(m) : { ...m.userData };
 }
 const STONE_PHOTOS = {
   gutter: {
@@ -930,9 +935,7 @@ function envSurfaces() {
           polygonOffsetUnits: m.polygonOffsetUnits,
         });
         if (MAP.info?.city && m.map.macro === 0.1) n.color.multiplyScalar(0.72);
-        n.onBeforeCompile = m.onBeforeCompile;
-        if (m.customProgramCacheKey) n.customProgramCacheKey = m.customProgramCacheKey;
-        n.userData = surfaceData(m, true);
+        takeShader(n, m);
         n.map.macro = m.map.macro;
         envPatina(n, S.tone);
         if (finish && m.userData.roadKind != null) finish(n, m.userData.roadKind);
@@ -1116,9 +1119,7 @@ function envDetail() {
       if (!n) {
         n = mk(m);
         if (!n) return;
-        n.onBeforeCompile = m.onBeforeCompile;
-        n.customProgramCacheKey = m.customProgramCacheKey;
-        n.userData = surfaceData(m);
+        takeShader(n, m);
         made.set(m, n);
       }
       o.material = n;
