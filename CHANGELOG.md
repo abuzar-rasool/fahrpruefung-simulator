@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
+
+### Kurz auf Deutsch
+- **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
+
 ## 2.5.0 (2026-12-25)
 
 The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https://github.com/FaazAbidi). So is a new test that compares the speed of the game with the last release. Thank you!
