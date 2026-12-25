@@ -5,7 +5,8 @@ import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
 import { signalHousingGeometry } from './street-detail.js';
-import { ENV_TEX, loadPictures, roadFinish } from './surfaces.js';
+import { pictureTexture } from './pictures.js';
+import { ENV_TEX, loadPictures, photoPending, roadFinish } from './surfaces.js';
 import { TEXTURE_SCALE } from './road-geom.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -836,7 +837,8 @@ function envSurfaces() {
       return t;
     };
     const webTex = (href, srgb, repeat) => {
-      const t = new THREE.TextureLoader().load(href);
+      const { texture: t, ready } = pictureTexture(href);
+      photoPending(ready);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = aniso;
       t.repeat.set(repeat, repeat);
@@ -846,14 +848,14 @@ function envSurfaces() {
     if (!ENV_TEX.img.asph_d || !ENV_TEX.img.asph_d.width) return;
     const set = {
       0.16: {
-        d: tex('asph_d', 1, 2.1),
+        d: MAP.info?.city ? webTex(CITY_PICTURES.asphalt, true, 1 / (TEXTURE_SCALE * 2.1)) : tex('asph_d', 1, 2.1),
         n: MAP.info?.city ? webTex(CITY_PICTURES.asphaltNormal, false, 1 / 0.55) : tex('asph_n', 0, 2.1),
         ns: 1.35,
         rough: 0.84,
         tone: [0.37, 2.4],
       },
       0.1: {
-        d: tex('pave_d', 1, 1.8),
+        d: MAP.info?.city ? webTex(CITY_PICTURES.pavement, true, 1 / (TEXTURE_SCALE * 1.8)) : tex('pave_d', 1, 1.8),
         n: MAP.info?.city ? webTex(CITY_PICTURES.paversNormal, false, 1 / 0.42) : tex('pave_n', 0, 1.8),
         ns: 1.35,
         rough: 0.9,
@@ -1587,14 +1589,16 @@ export function envInit() {
   ENV.skyU = envSkyUniforms();
   if (renderer.gpuEnv) scene.fogNode = renderer.gpuEnv.airFog(scene.fog, ENV.skyU);
   if (MAP.info?.city) {
-    new THREE.TextureLoader().load(CITY_PICTURES.daySky, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.generateMipmaps = false;
-      tex.minFilter = THREE.LinearFilter;
-      ENV.daySky = tex;
-      if (ENV.cur?.def) envSkyBake();
-    });
+    pictureTexture(CITY_PICTURES.daySky)
+      .ready.then((tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.generateMipmaps = false;
+        tex.minFilter = THREE.LinearFilter;
+        ENV.daySky = tex;
+        if (ENV.cur?.def) envSkyBake();
+      })
+      .catch((error) => console.warn('Sky picture unavailable', error));
   }
   envPoolBake();
   ENV.skyMat = envSkyMaterial(ENV.skyU, true);
