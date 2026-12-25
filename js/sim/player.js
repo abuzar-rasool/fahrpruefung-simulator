@@ -11,6 +11,11 @@ const IND_TURNED = (20 * Math.PI) / 180;
 const UNDERSTEER = 0.0028;
 const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 12, calmSpeed: 6.4, rampTime: 0.26, unwind: 4, counter: 4.5 };
+const KEY_AGILE = { from: 4.2, full: 7.2, fades: 17, gone: 27, start: 0.7, unwind: 4, counter: 3 };
+const KEY_COUNTER = { from: 3.33, within: 0.8, nearLock: 7, nearLockWithin: 2 };
+const awayFromWalkingPace = (sp) => smooth01((sp - KEY_AGILE.from) / (KEY_AGILE.full - KEY_AGILE.from));
+const agileAt = (sp) =>
+  awayFromWalkingPace(sp) * (1 - smooth01((sp - KEY_AGILE.fades) / (KEY_AGILE.gone - KEY_AGILE.fades)));
 const REVERSE_TOP = { key: 2.2, pedal: 5.5 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
@@ -39,6 +44,23 @@ function wheelThatLeavesTheKerb(guard) {
   const error = wrapPi(guard.heading - P.h);
   const limit = wheelForLateral(GUARD.lateral, P.sv);
   return clamp(wheelForCurvature(error / (P.sv * GUARD.settleTime), P.sv), -limit, limit);
+}
+
+function wheelReturnRate(turned, sp, keepLock) {
+  const moving = keepLock ? 0 : clamp((sp - 0.15) / 0.85, 0, 1);
+  const k = clamp(sp * (keepLock ? 0.35 : 0.5), 0, 5.5);
+  const share = 0.7 * moving + (keepLock ? 1 : 0.3) * clamp((sp - 1.2) / 2.3, 0, 1);
+  const unwind = KEY_STEER.unwind + (keepLock ? 0 : KEY_AGILE.unwind * agileAt(sp));
+  return Math.abs(turned) * k + Math.min(sp, 3) * 0.25 + unwind * share;
+}
+
+function oppositeKeyRate(plain, sp, sens) {
+  const calm = plain / Math.min(1, sens);
+  const turned = Math.abs(P.wheel);
+  const quick = wheelReturnRate(turned, sp, false) + KEY_AGILE.counter * agileAt(sp);
+  const nearLock = Math.max(0, turned - KEY_COUNTER.nearLock) / KEY_COUNTER.nearLockWithin;
+  const share = smooth01((sp - KEY_COUNTER.from) / KEY_COUNTER.within + nearLock);
+  return calm + Math.max(0, quick - calm) * share;
 }
 
 export const P = withFields(PLAYER_FIELDS, { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] });
@@ -90,6 +112,7 @@ export function playerReset(x, z, h, v) {
     acc: 0,
     thrEff: 0,
     steerT: 0,
+    steerAhead: 0,
     steerDir: 0,
     lookYaw: P.lookYaw || 0,
     lookPitch: P.lookPitch || 0,
@@ -387,27 +410,38 @@ export function playerStep(dt, opt, ctl) {
   }
   if (direct != null) {
     P.wheel = clamp(direct * (opt.sens || 1), -WHEEL_MAX, WHEEL_MAX);
-    P.steerT = 0;
+    P.steerT = P.steerAhead = 0;
   } else if (analog != null) {
     const tgt = clamp(analog * (opt.sens || 1), -1, 1) * wheelForLateral(stickLateral(sp), sp, load);
     P.wheel += clamp(tgt - P.wheel, -11 * dt, 11 * dt);
-    P.steerT = 0;
+    P.steerT = P.steerAhead = 0;
   } else {
     const lim = wheelForLateral(KEY_STEER.lateral, sp, load);
+    const keepLock = P.gear === 'R' || !!opt.inTask;
     if (steerIn) {
-      P.steerT = P.steerDir === steerIn ? (P.steerT || 0) + dt : 0;
+      if (P.steerDir !== steerIn) P.steerT = P.steerAhead = 0;
+      else P.steerT = (P.steerT || 0) + dt;
       P.steerDir = steerIn;
       P.steerCoolT = 0;
-      const start = (opt.speedHelp && sp > 5 ? 0.26 : 0.36) + 0.14 * (1 - smooth01((sp - 3) / 3));
+      const calm = (opt.speedHelp && sp > 5 ? 0.26 : 0.36) + 0.14 * (1 - smooth01((sp - 3) / 3));
+      const start = keepLock ? calm : calm + (KEY_AGILE.start - calm) * agileAt(sp);
       const ramp = start + (1 - start) * Math.min(1, P.steerT / KEY_STEER.rampTime);
-      const against = P.wheel * steerIn < -0.04;
-      const rate = (0.6 + KEY_STEER.rate / (1 + (sp / KEY_STEER.calmSpeed) ** 2)) * ramp * (opt.sens || 1);
-      if (against) {
-        const counter = Math.max(rate, (KEY_STEER.counter + sp * 0.25) * (opt.sens || 1)) * dt;
-        if (Math.abs(P.wheel) <= counter) {
-          P.wheel = steerIn * Math.min(rate * dt, counter - Math.abs(P.wheel));
-          P.steerT = 0;
-        } else P.wheel += steerIn * counter;
+      const sens = opt.sens || 1;
+      const rate = (0.6 + KEY_STEER.rate / (1 + (sp / KEY_STEER.calmSpeed) ** 2)) * ramp * sens;
+      const plain = Math.max(rate, (KEY_STEER.counter + sp * 0.25) * sens);
+      if (P.wheel * steerIn < -0.04) {
+        const counter = keepLock ? plain : oppositeKeyRate(plain, sp, sens);
+        P.steerAhead += (counter - plain) * (1 - awayFromWalkingPace(sp)) * dt;
+        const beyond = counter * dt - Math.abs(P.wheel);
+        if (beyond < 0) P.wheel += steerIn * counter * dt;
+        else {
+          P.wheel = P.steerAhead > 0 ? 0 : steerIn * Math.min(rate * dt, beyond);
+          if (P.steerAhead <= 0) P.steerT = 0;
+        }
+      } else if (P.steerAhead > 0) {
+        P.steerAhead -= plain * dt;
+        P.wheel = 0;
+        if (P.steerAhead <= 0) P.steerT = 0;
       } else {
         P.wheel += steerIn * Math.min(rate * dt, Math.max(0, lim - Math.abs(P.wheel)));
         if (Math.abs(P.wheel) > lim) P.wheel -= Math.sign(P.wheel) * Math.min(Math.abs(P.wheel) - lim, 9 * dt);
@@ -416,17 +450,13 @@ export function playerStep(dt, opt, ctl) {
       P.steerT = 0;
       P.steerDir = 0;
       P.steerCoolT = Math.min(10, (P.steerCoolT || 0) + dt);
-      const keepLock = P.gear === 'R' || !!opt.inTask;
-      const moving = keepLock ? 0 : clamp((sp - 0.15) / 0.85, 0, 1);
-      const k = clamp(sp * (keepLock ? 0.35 : 0.5), 0, 5.5);
-      const unwind = KEY_STEER.unwind * (0.7 * moving + (keepLock ? 1 : 0.3) * clamp((sp - 1.2) / 2.3, 0, 1));
       const rest = opt.kerbGuard
         ? wheelThatLeavesTheKerb(opt.kerbGuard)
         : opt.laneCurvature != null
           ? clamp(wheelForCurvature(opt.laneCurvature, sp, load), -lim, lim)
           : wheelThatHoldsTheLaneHeading(opt.laneHeading);
       const off = P.wheel - rest;
-      const back = (Math.abs(off) * k + Math.min(sp, 3) * 0.25 + unwind) * dt;
+      const back = wheelReturnRate(off, sp, keepLock) * dt;
       P.wheel = Math.abs(off) <= back ? rest : P.wheel - Math.sign(off) * back;
     }
   }
