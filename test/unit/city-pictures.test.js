@@ -7,12 +7,15 @@ import { compareWithModel, describeLimit, pageOf } from '../../tools/city_pictur
 import { packDir } from '../../tools/city_sources.js';
 import { spotsOf } from '../../tools/city_spots.js';
 
-const MODEL = { menu: 4, download: 20, picture: 10 };
+const MODEL = { menu: 4, download: 20, picture: 10, memory: 200 };
 
 test('a city may need at most one and a half times as much as the model city', () => {
-  assert.ok(compareWithModel({ menu: 6, download: 30, picture: 15 }, MODEL).every(({ ok }) => ok));
-  const [menu, download, picture] = compareWithModel({ menu: 6.1, download: 12, picture: 16 }, MODEL);
-  assert.deepEqual([menu.ok, download.ok, picture.ok], [false, true, false]);
+  assert.ok(compareWithModel({ menu: 6, download: 30, picture: 15, memory: 300 }, MODEL).every(({ ok }) => ok));
+  const [menu, download, picture, memory] = compareWithModel(
+    { menu: 6.1, download: 12, picture: 16, memory: 301 },
+    MODEL,
+  );
+  assert.deepEqual([menu.ok, download.ok, picture.ok, memory.ok], [false, true, false, false]);
   assert.match(describeLimit(menu), /^TOO MUCH .*6\.1 s, at most 6\.0/);
 });
 

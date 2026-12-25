@@ -22,6 +22,7 @@ export const LIMITS = {
   menu: { name: 'time until the menu is ready', unit: 's', ratio: 1.5 },
   download: { name: 'first download', unit: 'MB', ratio: 1.5 },
   picture: { name: 'time for one picture', unit: 'ms', ratio: 1.5 },
+  memory: { name: 'memory of the game', unit: 'MB', ratio: 1.5 },
 };
 
 const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
@@ -96,6 +97,13 @@ async function packedSize(page) {
   return size / 1e6;
 }
 
+async function memoryOf(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('HeapProfiler.collectGarbage');
+  const { usedSize, embedderHeapUsedSize = 0, backingStorageSize = 0 } = await session.send('Runtime.getHeapUsage');
+  return (usedSize + embedderHeapUsedSize + backingStorageSize) / 1e6;
+}
+
 async function pictureTime() {
   const { renderer, render } = globalThis;
   const queue = renderer.backend?.device?.queue;
@@ -128,6 +136,7 @@ async function visit(chrome, url, address, { shot, measured = true }) {
     Object.assign(result, {
       download: await packedSize(page),
       picture: await page.evaluate(pictureTime),
+      memory: await memoryOf(page),
     });
   if (shot) await page.screenshot({ path: shot, type: 'jpeg', quality: 75 });
   await page.context().close();
@@ -138,6 +147,7 @@ const best = (visits) => ({
   menu: Math.min(...visits.map(({ menu }) => menu)),
   download: Math.max(...visits.map(({ download }) => download)),
   picture: middle(visits.map(({ picture }) => picture)),
+  memory: Math.max(...visits.map(({ memory }) => memory)),
 });
 
 export async function takePictures(id, { dir = packDir(id), cells, out, looks = LOOKS }) {
