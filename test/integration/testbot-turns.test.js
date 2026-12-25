@@ -5,6 +5,7 @@ import { MAP, sigState } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { INPUT, inputLoadMap } from '../../js/input/controls.js';
+import { boxWay, startBox } from '../../js/sim/box-task.js';
 import { startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
@@ -172,4 +173,49 @@ test('the test bot stays behind a cyclist before it turns right', () => {
     }
   }
   assert.ok(driven >= 9, `only ${driven} places`);
+});
+
+const TO_THE_BAY = { runUp: 45, look: 5, seconds: 150 };
+
+function bayOn(e) {
+  const idx = e.bay.side > 0 ? 0 : 1;
+  const lane = e.lane[idx];
+  const start = boxWay(e).at(0);
+  const { s } = lane.project(start.x, start.z);
+  const from = Math.max(3, s - TO_THE_BAY.runUp);
+  const besideStraightLine = (at) => {
+    const q = lane.at(at);
+    return (q.z - start.z) * Math.cos(start.h) - (q.x - start.x) * Math.sin(start.h);
+  };
+  let bend = 0;
+  for (let at = from; at < s; at += TO_THE_BAY.look)
+    bend = Math.max(bend, Math.abs(besideStraightLine(at) - besideStraightLine(s)));
+  return { e, idx, from, bend };
+}
+
+function parkInBay({ e, idx, from }) {
+  const bot = gameBot();
+  inputLoadMap(null);
+  INPUT.held.clear();
+  SIM.lesson = null;
+  SIM.cond.dens = '0';
+  SIM.state = 'drive';
+  setRng(mulberry32(1));
+  startSimDrive('free', true, { edgeId: e.id, dir: idx, s: from });
+  P.hand = false;
+  startBox(e);
+  bot.run(() => {
+    Object.assign(TR, { veh: [], peds: [] });
+    return !!EX.crash || !EX.task;
+  }, TO_THE_BAY.seconds);
+  const mistakes = EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+  return EX.crash ? ['crash'] : EX.faults.some((f) => f.code === 'boxok') ? mistakes : ['not parked', ...mistakes];
+}
+
+test('the test bot follows a bend to a parking bay and touches neither the kerb nor a parked car', () => {
+  for (const { id } of CITIES) {
+    useTown(id, 1);
+    const bays = MAP.role.boxes.map((street) => bayOn(MAP.edges[street])).sort((a, b) => b.bend - a.bend);
+    assert.deepEqual(parkInBay(bays[0]), [], `${id} ${bays[0].e.id}`);
+  }
 });

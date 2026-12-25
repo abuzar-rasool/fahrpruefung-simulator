@@ -1037,7 +1037,7 @@ window.BOT = {
     const way = boxWay(P.e);
     const start = way.at(0);
     const dist = (start.x - P.x) * Math.cos(start.h) + (start.z - P.z) * Math.sin(start.h);
-    if (dist < 0 || dist > 35) return false;
+    if (dist < 0 || dist > 14) return false;
     this.bx = { way, ph: 'appr', t: 0, u: 0 };
     return true;
   },
