@@ -13,7 +13,7 @@ export function isSummer(date) {
 
 export const dateIn = (text, field) => new RegExp(`\\b${field} = '([^']*)'`).exec(text)?.[1] || '';
 
-export async function patiently(request, { tries = 5, pause = 10000, log = console.log } = {}) {
+export async function patiently(request, { tries = 9, pause = 10000, log = console.log } = {}) {
   for (let attempt = 1; ; attempt++)
     try {
       return await request();
