@@ -20,10 +20,10 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { GLOW_FROM } from './tone.js';
 
 export const richPicture = (graphics) => graphics < 2;
 
-const BRIGHT = 1.04;
 const SPREAD = 4.5;
 const TAPS = 9;
 
@@ -31,7 +31,7 @@ function brightParts(colour) {
   const reach = screenSize.reciprocal().mul(0.25);
   const corner = (x, y) => {
     const light = colour.sample(uv().add(reach.mul(vec2(x, y)))).rgb;
-    return light.mul(smoothstep(BRIGHT, BRIGHT + 0.01, dot(light, vec3(0.2126, 0.7152, 0.0722))));
+    return light.mul(smoothstep(GLOW_FROM, GLOW_FROM + 0.01, dot(light, vec3(0.2126, 0.7152, 0.0722))));
   };
   const sum = corner(-1, -1).add(corner(1, -1)).add(corner(-1, 1)).add(corner(1, 1));
   return rtt(vec4(sum.mul(0.25), 1), null, null, { depthBuffer: false, resolutionScale: 0.25 });

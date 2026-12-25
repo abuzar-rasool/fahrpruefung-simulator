@@ -29,7 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { LAMP_LIMIT } from './tone.js';
+import { LAMP_LIMIT, LIT_LIMIT } from './tone.js';
 
 const shared = new WeakMap();
 
@@ -99,6 +99,12 @@ function beam(point, source, aim) {
       .mul(smoothstep(0.2, 2.5, ahead))
       .mul(smoothstep(-2, -1.2, rise.add(0.08).mul(reach))),
   };
+}
+
+function withoutGlow(lit) {
+  const brightness = max(dot(lit, vec3(0.2126, 0.7152, 0.0722)), 0.001).toVar();
+  const over = max(brightness.sub(LIT_LIMIT.from), 0).toVar();
+  return lit.mul(over.mul(over).div(over.add(LIT_LIMIT.room).mul(brightness)).oneMinus());
 }
 
 export function streetGlow(environment, colour, gloss = null, puddles = null, waves = null) {
@@ -203,6 +209,7 @@ export function streetGlow(environment, colour, gloss = null, puddles = null, wa
         shine.addAssign(nodes.sky.mul(rim).mul(pond.mul(0.75).add(0.25)));
         sum.addAssign(shine.mul(film));
       }
+      sum.assign(withoutGlow(sum));
     });
     return sum;
   })();
