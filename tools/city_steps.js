@@ -223,7 +223,9 @@ export async function runSteps(steps, { log = console.log, ...ctx }) {
       }
       log(`${step.name} (${why})`);
       const known = doneIn(ctx.work, step.name)?.raw || [];
-      const seconds = await runStep(step, ctx, watch);
+      const seconds = await runStep(step, ctx, watch).catch((error) => {
+        throw Object.assign(error, { step: step.name, ran });
+      });
       const gb = (process.resourceUsage().maxRSS / 1e6).toFixed(1);
       log(`${step.name}: ${seconds} s, peak memory so far ${gb} GB`);
       ran.push({ name: step.name, why, seconds, known });

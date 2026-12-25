@@ -100,12 +100,15 @@ runs:
         node tools/city_builds.js run "$CITY" "$STEPS" 2>&1 |
           while IFS= read -r line; do echo "$(date +%T) $line"; done
     - name: Give this part to the others
+      if: ${{ !cancelled() }}
+      id: give
       shell: bash
       env:
         CITY: ${{ inputs.city }}
         STEPS: ${{ inputs.steps }}
       run: node tools/city_builds.js give "$CITY" "$STEPS" city-steps
     - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
       with:
         name: part-${{ inputs.city }}-${{ inputs.copy }}-${{ inputs.part }}
         path: city-steps
@@ -113,7 +116,7 @@ runs:
         overwrite: true
         if-no-files-found: ignore
     - name: Keep this part for the next run
-      if: steps.see.outputs.due == 'true' && inputs.copy == '1'
+      if: ${{ !cancelled() && steps.see.outputs.due == 'true' && steps.give.outputs.given == 'true' && inputs.copy == '1' }}
       uses: actions/cache/save@v5
       with:
         path: city-steps

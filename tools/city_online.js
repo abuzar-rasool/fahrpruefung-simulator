@@ -13,7 +13,7 @@ const OWN_CACHE = /^(city-(?:step|data)-.+?)-\d+-\d+$/;
 
 const USAGE = `npm run city:keep -- <city> [folder]
   Keeps a dated copy of the raw data of the last build that "npm run city:online" brought back. The files come from this
-  computer, also from the other worktrees. Each one must have the checksum that GitHub noted. The folder is ${COPY}, outside the repository.`;
+  computer, also from the other worktrees, and a missing map or accident file from its server. Each one must have the checksum that GitHub noted. The folder is ${COPY}, outside the repository.`;
 
 const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
@@ -38,6 +38,10 @@ export function bringBack(gh, target, run) {
     return;
   }
   for (const name of fs.readdirSync(stage).sort()) {
+    if (name.startsWith('city-') && !fs.existsSync(path.join(stage, name, 'checksums.txt'))) {
+      console.log(`\n${fs.readFileSync(path.join(stage, name, 'result.txt'), 'utf8').trim()}`);
+      continue;
+    }
     const [, kind, id, copy = '1'] = name.match(/^(city|cells)-(.+?)(?:-(\d+))?$/);
     const to = path.join(ONLINE, kind === 'cells' ? `${id}-cells` : copy === '1' ? id : `${id}-${copy}`);
     const change = kind === 'city' && copy === '1' ? newFiles(to, path.join(stage, name)) : null;
@@ -99,6 +103,28 @@ export async function copyRaw(files, to, caches, home) {
   return found;
 }
 
+async function loadAgain(id, names, files, to) {
+  const { SHARED, cityRecord, extractFile } = await import('./city_sources.js');
+  const { download } = await import('./lod2_bulk.js');
+  const { addressesOf, rawEntries } = await import('./raw_inputs.js');
+  const record = cityRecord(id);
+  const addresses = {
+    [path.basename(extractFile(record))]: `${addressesOf(record).streets}-${record.extractDate || 'latest'}.osm.pbf`,
+    'all-years.zip': SHARED.accidentsCopy,
+  };
+  const loaded = [];
+  for (const name of names) {
+    const address = addresses[path.basename(name)];
+    if (!address) continue;
+    const file = path.join(to, name);
+    await download(address, file);
+    const [{ sha256 }] = await rawEntries([file], { cache: to, home: to });
+    if (sha256 === files.find((entry) => entry.name === name).sha256) loaded.push(name);
+    else fs.rmSync(file);
+  }
+  return loaded;
+}
+
 async function keep(id, folder = COPY) {
   const from = path.join(ONLINE, id);
   if (!fs.existsSync(from)) throw new Error(`No build of ${id} in ${path.relative(ROOT, from)}`);
@@ -110,6 +136,9 @@ async function keep(id, folder = COPY) {
   const { bavail, bsize } = fs.statfsSync(to);
   if (bavail * bsize - need < FREE_BYTES) throw new Error(`Less than ${FREE_BYTES / 1e9} GB would stay free`);
   const found = await copyRaw(files, to, cachesOfAllWorktrees());
+  const loaded = await loadAgain(id, [...found.missing, ...found.other], files, to);
+  found.kept += loaded.length;
+  for (const state of ['missing', 'other']) found[state] = found[state].filter((name) => !loaded.includes(name));
   for (const name of ['inputs.json', 'raw-files.json']) fs.copyFileSync(path.join(from, name), path.join(to, name));
   console.log(`${found.kept} of ${files.length} raw files are in ${to}`);
   if (found.missing.length) console.log(`Not on this computer: ${found.missing.join(', ')}`);
