@@ -8,25 +8,25 @@ import { writeBays } from './city_bays.js';
 import { groundCover } from './build_ground_cover.js';
 import { houseSources, writeFronts } from './build_house_fronts.js';
 import { buildFacts } from './build_street_facts.js';
-import { checkDrives, checkPack } from './city_check.js';
+import { resultOf } from './city_result.js';
 import { ROOT, isPackFile, sourcesOf } from './city_sources.js';
 import { buildPack } from './generate_city.js';
 import { isSame, rawEntries, rawFile, readList, sumOf, watchReads, writeList } from './raw_inputs.js';
 
 const NO_NEED = { startConfirmed: undefined, startSource: undefined, plates: undefined };
-const LATER_CHECKS = ['tools/city_check.js', 'tools/city_look.js', 'js/data/cities.js'];
+const LATER_CHECKS = ['tools/city_check.js', 'tools/city_result.js', 'tools/city_look.js', 'js/data/cities.js'];
 const TILES = /^t_-?\d+_-?\d+\.bin$/;
 const STREETS = /^graph\.json$/;
 const WITH_FACTS = /^(graph|facts[-_\d]*)\.json$/;
 const MAP_AND_TILES = new RegExp(`^(graph|index)\\.json$|${TILES.source}`);
 
 function checkCity({ dir, record }) {
-  const checks = [checkPack(dir, record)];
-  if (!checks[0].problems.length) checks.push(checkDrives(dir));
-  writeList(path.join(dir, 'check.json'), {
-    problems: checks.flatMap(({ problems }) => problems),
-    notes: checks.flatMap(({ notes }) => notes),
-  });
+  const cells = path.join(dir, 'cells');
+  const made = fs.existsSync(cells);
+  const result = resultOf(record.id, { dir, cells: made ? cells : undefined });
+  if (record.cities && !made) result.notes.push('the cells of the map are not in this check');
+  const problems = result.faults.map(({ what, todo }) => `${what}. ${todo}`);
+  writeList(path.join(dir, 'check.json'), { ...result, problems });
 }
 
 function makeCells({ dir }) {
@@ -88,19 +88,19 @@ export const STEPS = [
 const PACK_STEPS = STEPS.map(({ name }) => name);
 const AFTER_THE_BUILD = [
   {
-    name: 'check',
-    needs: PACK_STEPS,
-    code: ['tools/city_check.js'],
-    leaveOut: ['js/data/cities.js'],
-    wholeRecord: true,
-    run: checkCity,
-  },
-  {
     name: 'cells',
     needs: PACK_STEPS,
     code: ['tools/split_world.js', 'tools/check_world.js'],
     when: ({ cities }) => !!cities,
     run: makeCells,
+  },
+  {
+    name: 'check',
+    needs: [...PACK_STEPS, 'cells'],
+    code: ['tools/city_result.js'],
+    leaveOut: ['js/data/cities.js'],
+    wholeRecord: true,
+    run: checkCity,
   },
 ];
 
@@ -142,7 +142,7 @@ function copy(from, to) {
 
 function madeBy(work, names, reads = null) {
   const made = new Map();
-  for (const name of PACK_STEPS.filter((step) => names.includes(step)))
+  for (const name of [...PACK_STEPS, 'cells'].filter((step) => names.includes(step)))
     for (const [file, sha256] of Object.entries(doneIn(work, name)?.files || {}))
       if (!reads || reads.test(file)) made.set(file, { sha256, from: path.join(folderOf(work, name), 'files', file) });
   return made;

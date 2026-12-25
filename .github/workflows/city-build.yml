@@ -66,9 +66,36 @@ jobs:
           steps: ${{ matrix.steps }}
           fresh: ${{ inputs.fresh }}
 
+  cells:
+    name: Cells
+    needs: part
+    if: inputs.joined && inputs.copy == '1'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    concurrency:
+      group: ${{ fromJSON(inputs.lanes)[1] }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/city-part
+        with:
+          city: ${{ inputs.city }}
+          copy: ${{ inputs.copy }}
+          part: cells
+          steps: cells
+          fresh: ${{ inputs.fresh }}
+      - name: Keep the cells for three days
+        uses: actions/upload-artifact@v7
+        with:
+          name: cells-${{ inputs.city }}
+          path: city-steps/steps/cells/files/cells
+          retention-days: 3
+          overwrite: true
+
   check:
     name: Check
-    needs: part
+    needs: [part, cells]
+    if: ${{ !cancelled() && needs.part.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     concurrency:
@@ -98,31 +125,5 @@ jobs:
         with:
           name: city-${{ inputs.city }}-${{ inputs.copy }}
           path: ${{ runner.temp }}/result
-          retention-days: 3
-          overwrite: true
-
-  cells:
-    name: Cells
-    needs: part
-    if: inputs.joined && inputs.copy == '1'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 350
-    concurrency:
-      group: ${{ fromJSON(inputs.lanes)[1] }}
-      queue: max
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/city-part
-        with:
-          city: ${{ inputs.city }}
-          copy: ${{ inputs.copy }}
-          part: cells
-          steps: cells
-          fresh: ${{ inputs.fresh }}
-      - name: Keep the cells for three days
-        uses: actions/upload-artifact@v7
-        with:
-          name: cells-${{ inputs.city }}
-          path: city-steps/steps/cells/files/cells
           retention-days: 3
           overwrite: true

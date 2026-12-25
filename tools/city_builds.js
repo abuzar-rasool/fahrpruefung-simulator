@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { describeResult } from './city_result.js';
 import { CACHE, SHARED, cityRecord, cityRecords, isPackFile, sourcesOf } from './city_sources.js';
 import { assemble, doneIn, packSteps, rawOf, rawPaths, runSteps, stepsNamed, whyAgain } from './city_steps.js';
 import {
@@ -173,12 +174,11 @@ const cachesNow = () =>
 
 const list = (names) => names.join(', ') || 'nothing';
 
-export function resultText(record, { problems, notes }, reports, loaded, changed) {
+export function resultText(found, reports, loaded, changed) {
   const again = reports.filter(({ why }) => why);
   return [
-    problems.length ? `${record.name}: ${problems.length} problems` : `${record.name}: ready`,
-    ...problems.map((text) => `  PROBLEM  ${text}`),
-    ...notes.map((text) => `  note     ${text}`),
+    ...describeResult({ ...found, published: true }),
+    ...found.notes.map((text) => `  note     ${text}`),
     `Made now: ${list(again.map(({ name, why, seconds }) => `${name} (${why}, ${seconds} s)`))}`,
     `Not changed: ${list(reports.filter(({ why }) => !why).map(({ name }) => name))}`,
     `Raw data loaded: ${list(loaded)}`,
@@ -218,7 +218,7 @@ function writeResult(record, to) {
   const days = Object.values(inputs.files)
     .flatMap(({ loaded }) => loaded)
     .sort();
-  const text = resultText(record, found, reports, [span(days)], changed);
+  const text = resultText(found, reports, [span(days)], changed);
   fs.writeFileSync(path.join(to, 'result.txt'), text.join('\n') + '\n');
   console.log(text.join('\n'));
   console.log(`${files} files`);
