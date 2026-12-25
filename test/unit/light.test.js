@@ -6,6 +6,7 @@ import { streetLit } from '../../js/render/gpu-light.js';
 import { bakeCabinAO } from '../../js/render/cabin-detail.js';
 import { signalHousingGeometry } from '../../js/render/street-detail.js';
 import { finishedPicture, richPicture } from '../../js/render/gpu-finish.js';
+import { GLOW_FROM, LAMP_LIMIT, LIT_LIMIT } from '../../js/render/tone.js';
 
 test('sRGB paint enters the linear working space exactly once', () => {
   assert.ok(Math.abs(new THREE.Color(0x808080).r - 0.2158605) < 0.000001);
@@ -25,6 +26,13 @@ test('a lamp producing eleven lux and eleven lux of sky use the same night adapt
   assert.equal(illuminanceToScene(candela, adaptation) / metres ** 2, illuminanceToScene(11, adaptation));
   assert.equal(illuminanceToScene(0.2, adaptation), 0.2);
   assert.equal(illuminanceToScene(9.4, 1000), 0.94);
+});
+
+test('a white railing beside the headlights stays below the brightness where lamps start to glow', () => {
+  const moonlight = 0.05;
+  const whitePaint = 0.85;
+  assert.ok(LIT_LIMIT.from + LIT_LIMIT.room + moonlight < GLOW_FROM);
+  assert.ok(LAMP_LIMIT * whitePaint < LIT_LIMIT.from, 'street lamps light the road as before');
 });
 
 test('street lamps never borrow the unlit shader of other street furniture', () => {

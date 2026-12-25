@@ -14,6 +14,7 @@ import {
   materialColor,
   materialEmissive,
   max,
+  min,
   mix,
   normalWorldGeometry,
   positionWorld,
@@ -28,7 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { LAMP_LIMIT } from './tone.js';
+import { LAMP_LIMIT, LIT_LIMIT } from './tone.js';
 
 const shared = new WeakMap();
 
@@ -63,7 +64,7 @@ function lamps(environment) {
     lampColour: array(environment.envLC, 'vec3'),
     lampCount: environment.envL.value.length,
     beamAt: array(environment.envS, 'vec4'),
-    beamAim: array(environment.envSD, 'vec2'),
+    beamAim: array(environment.envSD, 'vec3'),
     beamCount: environment.envS.value.length,
   };
   shared.set(environment, nodes);
@@ -77,10 +78,10 @@ function pooled({ pool, poolAt, poolK }) {
 
 function beam(point, source, aim) {
   const away = point.sub(source.xyz).toVar();
-  const ahead = dot(away.xz, aim).toVar();
+  const ahead = dot(away.xz, aim.xy).toVar();
   const reach = max(ahead, 0.2);
   const across = dot(away.xz, vec2(aim.y.negate(), aim.x)).div(reach).toVar();
-  const rise = away.y.div(reach).toVar();
+  const rise = away.y.div(reach).sub(aim.z).toVar();
   const side = across.sub(0.04);
   const cut = smoothstep(0.02, 0.3, across).mul(0.045).sub(0.008);
   const spread = exp(side.mul(side).mul(-2.4))
@@ -95,8 +96,15 @@ function beam(point, source, aim) {
       .mul(below)
       .mul(steep)
       .mul(steep)
-      .mul(smoothstep(0.2, 2.5, ahead)),
+      .mul(smoothstep(0.2, 2.5, ahead))
+      .mul(smoothstep(-2, -1.2, rise.add(0.08).mul(reach))),
   };
+}
+
+function withoutGlow(lit) {
+  const brightness = max(dot(lit, vec3(0.2126, 0.7152, 0.0722)), 0.001).toVar();
+  const over = max(brightness.sub(LIT_LIMIT.from), 0).toVar();
+  return lit.mul(over.mul(over).div(over.add(LIT_LIMIT.room).mul(brightness)).oneMinus());
 }
 
 export function streetGlow(environment, colour, gloss = null, puddles = null, waves = null) {
@@ -183,11 +191,11 @@ export function streetGlow(environment, colour, gloss = null, puddles = null, wa
         const delta = positionWorld.sub(source.xyz);
         const r2 = dot(delta, delta).toVar();
         If(r2.lessThan(5625), () => {
-          const { away, energy } = beam(positionWorld, source, nodes.beamAim.element(i).xy);
+          const { away, energy } = beam(positionWorld, source, nodes.beamAim.element(i).xyz);
           const strong = energy.toVar();
           const towards = away.div(r2.add(0.0001).sqrt()).negate().toVar();
           const q = strong
-            .mul(max(dot(facing, towards), 0).add(0.035))
+            .mul(max(dot(facing, towards), 0).add(min(facing.y, 0).add(1).mul(0.035)))
             .div(r2.add(1))
             .toVar();
           light.addAssign(vec3(1, 0.94, 0.84).mul(q.div(q.mul(0.6).add(1))));
@@ -201,6 +209,7 @@ export function streetGlow(environment, colour, gloss = null, puddles = null, wa
         shine.addAssign(nodes.sky.mul(rim).mul(pond.mul(0.75).add(0.25)));
         sum.addAssign(shine.mul(film));
       }
+      sum.assign(withoutGlow(sum));
     });
     return sum;
   })();
@@ -282,7 +291,7 @@ function basicColour(environment, retro) {
           const { away, energy } = beam(
             positionWorld.sub(vec3(0, 1.2 * retro, 0)),
             source,
-            nodes.beamAim.element(i).xy,
+            nodes.beamAim.element(i).xyz,
           );
           const q = energy
             .div(dot(away, away).add(1))

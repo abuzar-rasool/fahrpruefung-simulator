@@ -15,11 +15,12 @@ import { STREET } from './street-parts.js';
 import { TR } from '../sim/traffic.js';
 import { MAP } from '../core/map.js';
 import { AP } from '../sim/autopilot.js';
-import { W3 } from './world.js';
+import { roadProfiles } from './road-height.js';
+import { W3, vehicleHeight, vehiclePitch } from './world.js';
 import { DECAL, SCENERY } from './scenery.js';
 import { P } from '../sim/player.js';
 import { saveOpt } from '../ui/settings.js';
-import { camera, carGroup, renderer, scene } from './view.js';
+import { camera, carGroup, ownRoad, renderer, scene } from './view.js';
 import { $ } from '../ui/dom.js';
 
 const ENV = {
@@ -218,7 +219,7 @@ function envUniforms() {
   }
   for (let i = 0; i < ENV.NS; i++) {
     U.envS.value.push(new THREE.Vector4());
-    U.envSD.value.push(new THREE.Vector2(1, 0));
+    U.envSD.value.push(new THREE.Vector3(1, 0, 0));
   }
 }
 export const envShared = () => ENV.U;
@@ -251,7 +252,7 @@ const ENV_GLSL = {
         ENV.NL +
         ']; uniform vec4 envS[' +
         ENV.NS +
-        ']; uniform vec2 envSD[' +
+        ']; uniform vec3 envSD[' +
         ENV.NS +
         '];',
       'uniform vec3 envSkyR; uniform vec3 envBas; uniform vec3 envWinOn;',
@@ -263,14 +264,14 @@ const ENV_GLSL = {
       '#endif',
       'float envH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
       'float envNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(envH(i), envH(i + vec2(1.0, 0.0)), f.x), mix(envH(i + vec2(0.0, 1.0)), envH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-      'float envSpot(vec3 P, vec4 S, vec2 f, out vec3 l, out float r2) {',
+      'float envSpot(vec3 P, vec4 S, vec3 f, out vec3 l, out float r2) {',
       '  vec3 d = P - S.xyz; r2 = dot(d, d); l = -d * inversesqrt(r2 + 0.0001);',
-      '  float fw = dot(d.xz, f); if (fw < 0.2) return 0.0;',
-      '  float lat = dot(d.xz, vec2(-f.y, f.x)) / fw, el = d.y / fw, side = lat - 0.04;',
+      '  float fw = dot(d.xz, f.xy); if (fw < 0.2) return 0.0;',
+      '  float lat = dot(d.xz, vec2(-f.y, f.x)) / fw, el = d.y / fw - f.z, side = lat - 0.04;',
       '  float cut = -0.008 + 0.045 * smoothstep(0.02, 0.3, lat);',
       '  float beam = (0.3 * exp(-side * side * 2.4) + 0.7 * exp(-side * side * 9.0)) * smoothstep(cut + 0.07, cut - 0.03, el);',
       '  float steep = 0.05 / max(-el, 0.05);',
-      '  return S.w * beam * steep * steep * smoothstep(0.2, 2.5, fw);',
+      '  return S.w * beam * steep * steep * smoothstep(0.2, 2.5, fw) * smoothstep(-2.0, -1.2, (el + 0.08) * fw);',
       '}',
       'void main() {',
     ].join('\n'),
@@ -321,7 +322,7 @@ const ENV_GLSL = {
       '  for (int i = 0; i < ' + ENV.NS + '; i++) {',
       '    vec4 S = envS[i]; if (S.w <= 0.0) continue;',
       '    vec3 l; float r2; float e = envSpot(vEnvW, S, envSD[i], l, r2); if (e <= 0.0) continue;',
-      '    float q = e * (0.035 + max(dot(eN, l), 0.0)) / (r2 + 1.0); eD += vec3(1.0, 0.94, 0.84) * (q / (1.0 + 0.6 * q));',
+      '    float q = e * (0.035 * (1.0 + min(eN.y, 0.0)) + max(dot(eN, l), 0.0)) / (r2 + 1.0); eD += vec3(1.0, 0.94, 0.84) * (q / (1.0 + 0.6 * q));',
       '    if (eFlat > 0.0) eSp += vec3(1.0, 0.95, 0.86) * (e * 0.0009 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh));',
       '  }',
       '  if (eFlat > 0.0) { float fr = 0.02 + 0.98 * pow(1.0 - max(dot(eN, eV), 0.0), 5.0); eSp *= 0.4 + 0.6 * envPud;',
@@ -1429,7 +1430,7 @@ function envRainBuild() {
     uCol: { value: new THREE.Vector3(0.8, 0.82, 0.85) },
     uA: { value: 0.4 },
     uHead: { value: new THREE.Vector4() },
-    uHD: { value: new THREE.Vector2(1, 0) },
+    uHD: { value: new THREE.Vector3(1, 0, 0) },
   };
   const m = renderer.gpuEnv
     ? renderer.gpuEnv.rain(uniforms)
@@ -1439,12 +1440,12 @@ function envRainBuild() {
         fog: false,
         uniforms,
         vertexShader: [
-          'uniform vec3 uCam, uVel; uniform float uT; uniform vec4 uHead; uniform vec2 uHD; attribute float aEnd, aSpd; varying float vA; varying float vL;',
+          'uniform vec3 uCam, uVel; uniform float uT; uniform vec4 uHead; uniform vec3 uHD; attribute float aEnd, aSpd; varying float vA; varying float vL;',
           'void main() {',
           '  vec3 B = vec3(30.0, 20.0, 30.0), fall = vec3(0.9, -9.5 * aSpd, 0.4);',
           '  vec3 p = uCam + mod(position + fall * uT - uCam, B) - B * 0.5; p.y += 4.0;',
           '  vec3 rel = p - uCam; float dh = length(rel.xz);',
-          '  vL = 0.0; if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float fw = dot(d.xz, uHD); if (fw > 0.5) { float lat = dot(d.xz, vec2(-uHD.y, uHD.x)) / fw; vL = smoothstep(0.6, 0.1, abs(lat)) * smoothstep(0.25, 0.0, d.y / fw) * 26.0 / (dot(d, d) * 0.05 + 6.0); } }',
+          '  vL = 0.0; if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float fw = dot(d.xz, uHD.xy); if (fw > 0.5) { float lat = dot(d.xz, vec2(-uHD.y, uHD.x)) / fw; vL = smoothstep(0.6, 0.1, abs(lat)) * smoothstep(0.25, 0.0, d.y / fw - uHD.z) * 26.0 / (dot(d, d) * 0.05 + 6.0); } }',
           '  p += (fall - uVel) * (0.028 * aEnd);',
           '  vA = smoothstep(2.0, 3.2, dh) * (1.0 - smoothstep(10.0, 15.0, dh));',
           '  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
@@ -1834,10 +1835,6 @@ export function envFrame() {
   const T = cur.T;
   const W = cur.W;
   const dark = T.dark;
-  const c = Math.cos(P.h);
-  const s = Math.sin(P.h);
-  const cx = carGroup.position.x;
-  const cz = carGroup.position.z;
   if (AP.on) {
     if (dark || W.rain || W.skyFog >= 1) P.lights = true;
     if (W.rain) P.wiper = true;
@@ -1846,8 +1843,8 @@ export function envFrame() {
   if (T.lamps > 0 && (ENV.frame % 20 === 0 || hyp(P.x - ENV.lx, P.z - ENV.lz) > 5)) {
     ENV.lx = P.x;
     ENV.lz = P.z;
-    const fx = P.x + c * 25;
-    const fz = P.z + s * 25;
+    const fx = P.x + Math.cos(P.h) * 25;
+    const fz = P.z + Math.sin(P.h) * 25;
     const L = ENV.lamps;
     const near = [];
     for (let i = 0; i < L.length; i++) {
@@ -1876,15 +1873,12 @@ export function envFrame() {
   const Sv = U.envS.value;
   const SD = U.envSD.value;
   const lit = dark || W.rain > 0 || W.skyFog >= 1;
-  const hk = dark ? 1 : 0.35;
-  if (P.lights)
-    for (const sd of [-1, 1]) {
-      Sv[ns].set(cx + c * 3.5 - s * 0.62 * sd, 0.66, cz + s * 3.5 + c * 0.62 * sd, 3400 * hk);
-      SD[ns++].set(c, s);
-    }
+  if (P.lights) ns = ownHeadlights(ownRoad, dark, Sv, SD);
   const rm = ENV.rain.material.uniforms;
-  rm.uHead.value.set(cx + c * 3.5, 0.66, cz + s * 3.5, P.lights && dark ? 1 : 0);
-  rm.uHD.value.set(c, s);
+  const { c, s, pitch } = ownRoad;
+  const head = lampAt(ownRoad, 3.5, 0.66, 0);
+  rm.uHead.value.set(head.x, head.y, head.z, P.lights && dark ? 1 : 0);
+  rm.uHD.value.set(c, s, Math.tan(pitch));
   const A = ENV.gA;
   const n0 = ENV.lamps.length;
   let gi = 0;
@@ -1924,7 +1918,25 @@ export function envFrame() {
   }
 }
 
+const LAMP = new THREE.Vector3();
+function lampAt({ x, y, z, pitch, c, s }, ahead, up, side) {
+  const along = ahead * Math.cos(pitch) - up * Math.sin(pitch);
+  const height = ahead * Math.sin(pitch) + up * Math.cos(pitch);
+  return LAMP.set(x + c * along - s * side, y + height, z + s * along + c * side);
+}
+
+export function ownHeadlights(road, dark, Sv, SD) {
+  const power = 3400 * (dark ? 1 : 0.35);
+  for (const i of [0, 1]) {
+    const lamp = lampAt(road, 3.5, 0.66, i ? 0.62 : -0.62);
+    Sv[i].set(lamp.x, lamp.y, lamp.z, power);
+    SD[i].set(road.c, road.s, Math.tan(road.pitch));
+  }
+  return 2;
+}
+
 export function trafficLights(cam, dark, A, Sv, SD, ns) {
+  const profiles = roadProfiles(MAP);
   const lead = frameLead();
   const hk = dark ? 1 : 0.35;
   const cand = [];
@@ -1938,6 +1950,8 @@ export function trafficLights(cam, dark, A, Sv, SD, ns) {
     const shown = trafficPose(v, TR.time, lead);
     const vc = Math.cos(shown.h);
     const vs = Math.sin(shown.h);
+    const y = vehicleHeight(v, profiles, shown.x, shown.z);
+    const at = { x: shown.x, y, z: shown.z, pitch: vehiclePitch(v, profiles, y, shown), c: vc, s: vs };
     const big = v.type === 'truck' || v.type === 'bus';
     const bike = v.type === 'bike';
     const hy = big ? 0.9 : bike ? 0.95 : 0.68;
@@ -1948,12 +1962,13 @@ export function trafficLights(cam, dark, A, Sv, SD, ns) {
     const tcz = cam.z - shown.z;
     const dl = Math.hypot(tcx, tcz) || 1;
     const face = (tcx * vc + tcz * vs) / dl;
-    if (d2 < 19600 && face > -0.2 && !bike) cand.push([d2, shown, vc, vs, hl, hy]);
+    if (d2 < 19600 && face > -0.2 && !bike) cand.push([d2, at, hl, hy]);
     for (const sd of bike ? [0] : [-1, 1]) {
       if (gi + 2 > 320) return;
       if (face > 0.05) {
         const k = Math.pow(face, 0.6) * (bike ? 0.5 : 1) * hk;
-        A.pos.setXYZ(gi, shown.x + vc * hl - vs * hw * sd, hy, shown.z + vs * hl + vc * hw * sd);
+        const lamp = lampAt(at, hl, hy, hw * sd);
+        A.pos.setXYZ(gi, lamp.x, lamp.y, lamp.z);
         A.col.setXYZ(gi, k, 0.95 * k, 0.82 * k);
         A.size.setX(gi++, dark ? 0.75 : 0.5);
       } else if (face < -0.05) {
@@ -1961,7 +1976,8 @@ export function trafficLights(cam, dark, A, Sv, SD, ns) {
         const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6) * far;
         const back = v._tailAt ? 0.04 - v._tailAt.x : hl;
         const side = (v._tailAt?.z ?? hw) * sd;
-        A.pos.setXYZ(gi, shown.x - vc * back - vs * side, v._tailAt?.y ?? ty, shown.z - vs * back + vc * side);
+        const lamp = lampAt(at, -back, v._tailAt?.y ?? ty, side);
+        A.pos.setXYZ(gi, lamp.x, lamp.y, lamp.z);
         A.col.setXYZ(gi, k, 0.06 * k, 0.03 * k);
         A.size.setX(gi++, v.brake ? 0.6 : 0.42);
       }
@@ -2005,11 +2021,11 @@ export function trafficLights(cam, dark, A, Sv, SD, ns) {
     }
   }
   cand.sort((a, b) => a[0] - b[0]);
-  for (const q of cand) {
+  for (const [, at, ahead, up] of cand) {
     if (ns >= Sv.length) break;
-    const shown = q[1];
-    Sv[ns].set(shown.x + q[2] * q[4], q[5], shown.z + q[3] * q[4], 4200 * hk);
-    SD[ns++].set(q[2], q[3]);
+    const lamp = lampAt(at, ahead, up, 0);
+    Sv[ns].set(lamp.x, lamp.y, lamp.z, 4200 * hk);
+    SD[ns++].set(at.c, at.s, Math.tan(at.pitch));
   }
   return { ns, gi };
 }

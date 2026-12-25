@@ -3,6 +3,8 @@ import * as THREE from 'three';
 export const LOOK = { saturation: 1.12, contrast: 0.04, lampFrom: 0.8, lampTo: 0.96 };
 
 export const LAMP_LIMIT = 0.65;
+export const GLOW_FROM = 1.04;
+export const LIT_LIMIT = { from: 0.6, room: 0.36 };
 
 const LAMP_GLSL = `vec3 CustomToneMapping( vec3 color ) {
 	vec3 toned = AgXToneMapping( color );
