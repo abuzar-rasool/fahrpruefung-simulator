@@ -320,7 +320,10 @@ export function checkSurroundings(M, pack, out) {
   const avenues = new Set();
   const wallsOn = [];
   for (const [i, j] of pack.index.buildings.tiles) {
-    const tile = decodeBuildingTile(new Uint8Array(fs.readFileSync(path.join(pack.dir, `t_${i}_${j}.bin`))));
+    const bytes = new Uint8Array(fs.readFileSync(path.join(pack.dir, `t_${i}_${j}.bin`)));
+    const tile = decodeBuildingTile(bytes);
+    const stored = tile.whole ? decodeBuildingTile(bytes, { looks: false }) : tile;
+    known += stored.parts.filter((part) => part[4]).length;
     const list = tile.ground?.trees || [];
     for (let k = 0; k + 1 < list.length; k += 2) {
       trees++;
@@ -331,7 +334,6 @@ export function checkSurroundings(M, pack, out) {
     }
     tile.parts.forEach((part, k) => {
       parts++;
-      if (part[4]) known++;
       if (tile.flags[k] & ON_ROAD) return;
       const hits = footSamples(part).filter(([x, z]) => road(x, z, ground).gap < -0.5).length;
       if (hits > 2) wallsOn.push(part[1].slice(0, 2).map(Math.round).join('/'));
@@ -467,7 +469,7 @@ export function checkStarts({ starts = [] }, out) {
   if (partial.length)
     out.bad(
       `No full mock test from ${some(partial.map(({ name }) => name))}`,
-      'Every test centre needs a light within 800 m, a road of 70 km/h or more and parts of town in reach: see docs/CITIES.md',
+      'Every test centre needs a light within 1.5 km by road, a road of 70 km/h or more and parts of town in reach: see docs/CITIES.md',
     );
 }
 
