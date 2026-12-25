@@ -42,7 +42,7 @@ function worker({ files, stores = new Map(), keep = true, broken = {}, online = 
     clients: { claim: async () => calls.push('claim') },
     registration: { unregister: async () => calls.push('unregister') },
     skipWaiting: () => calls.push('skipWaiting'),
-    addEventListener: (type, listener) => (listeners[type] = listener),
+    addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
   };
   const fetch = async ({ url }) => {
     asked.push(url);
@@ -59,7 +59,8 @@ function worker({ files, stores = new Map(), keep = true, broken = {}, online = 
   const run = async (type, event = {}) => {
     const waits = [];
     let answer = null;
-    listeners[type]?.({ ...event, waitUntil: (p) => waits.push(p), respondWith: (p) => (answer = p) });
+    for (const listener of listeners[type] ?? [])
+      listener({ ...event, waitUntil: (p) => waits.push(p), respondWith: (p) => (answer = p) });
     const response = await answer;
     await Promise.all(waits);
     return response;
@@ -111,7 +112,7 @@ test('blocked, hanging, broken or full storage never stops a download', async ()
       continue;
     }
     const request = { method: 'GET', headers: new Headers(), url: at('models-a1.bin') };
-    const response = await new Promise((ok) => w.listeners.fetch({ request, waitUntil() {}, respondWith: ok }));
+    const response = await new Promise((ok) => w.listeners.fetch[0]({ request, waitUntil() {}, respondWith: ok }));
     assert.equal(response.from, 'server');
   }
 });
@@ -129,7 +130,59 @@ test('one changed word in a release removes the worker and all kept files, and n
   assert.equal(stores.size, 0);
   assert.deepEqual(w.calls, ['skipWaiting', 'unregister']);
   await w.run('message', { data: [at('main-a1.js')] });
-  assert.deepEqual(w.calls.slice(2), ['unregister'], 'a page that registered the worker again removes it again');
+  assert.deepEqual(w.calls.slice(2), ['skipWaiting', 'unregister'], 'a page that registered it again removes it again');
   assert.equal(stores.size, 0);
   assert.equal(w.listeners.fetch, undefined);
+});
+
+async function complete({ installing = null, waiting = null, found = null, seconds = 60 }) {
+  const told = [];
+  const thread = (name) => ({ postMessage: (urls) => told.push([name, [...urls]]) });
+  const code = fs
+    .readFileSync(path.join(import.meta.dirname, '..', '..', 'js', 'app', 'keep-files.js'), 'utf8')
+    .replace('export ', '')
+    .replace('import.meta.env?.PROD', 'true');
+  const registration = { installing: installing && thread(installing), waiting: waiting && thread(waiting) };
+  const serviceWorker = {
+    controller: thread('old'),
+    addEventListener: (type, listener) => (serviceWorker[type] = listener),
+    register: async () => registration,
+  };
+  const everySecond = [];
+  const performance = { getEntriesByType: () => [{ name: at('main-b2.js') }, { name: SITE + 'drive.html' }] };
+  const location = new URL(SITE + 'drive.html');
+  const setInterval = (run) => everySecond.push(run);
+  const page = { navigator: { serviceWorker }, performance, location, URL, console, setInterval };
+  await vm.runInNewContext(code + 'keepFiles()', page);
+  for (let second = 1; second <= seconds; second++) {
+    if (second === found) registration.waiting = thread('new');
+    for (const run of everySecond) run();
+    if (!registration.waiting || told.filter(([, urls]) => !urls.length).length < 3) continue;
+    registration.waiting = null;
+    serviceWorker.controller = thread('new');
+    serviceWorker.controllerchange();
+  }
+  return told;
+}
+
+test('a complete page tells its worker the files, but never wakes the old one when a new one is coming', async () => {
+  const files = [at('main-b2.js')];
+  assert.deepEqual(await complete({}), [['old', files]]);
+  const taken = [...Array(3).fill(['new', []]), ['new', files]];
+  assert.deepEqual(await complete({ waiting: 'new' }), taken);
+  assert.deepEqual(await complete({ installing: 'new', found: 2 }), taken);
+});
+
+test('a new version that a slow computer finds late still takes over', async () => {
+  const files = [at('main-b2.js')];
+  const taken = [...Array(3).fill(['new', []]), ['new', files]];
+  assert.deepEqual(await complete({ found: 40 }), [['old', files], ...taken]);
+});
+
+test('a worker that is asked again wants to take over again', async () => {
+  const w = worker({ files: ['main-b2.js'] });
+  await w.run('install');
+  await w.run('message', { data: [] });
+  assert.deepEqual(w.calls, ['skipWaiting', 'skipWaiting']);
+  assert.equal(w.stores.size, 0);
 });
