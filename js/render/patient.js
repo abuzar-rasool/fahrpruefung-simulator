@@ -30,7 +30,23 @@ export function patientPipelines(backend) {
     },
   };
 }
-export function wholeShaders(nodes) {
-  nodes.getForRenderAsync = async (renderObject) => nodes.getForRender(renderObject);
+export function wholeShaders(nodes, nothingIsDrawn = () => false) {
+  const inSteps = nodes.getForRenderAsync;
+  nodes.getForRenderAsync = async (renderObject, pause) =>
+    nothingIsDrawn() ? inSteps.call(nodes, renderObject, pause) : nodes.getForRender(renderObject);
 }
+export function drawnInShares(renderer) {
+  const whole = renderer.renderObject;
+  return (share, shares, picture) => {
+    renderer.renderObject = function (object, ...how) {
+      if (object.id % shares === share) whole.call(this, object, ...how);
+    };
+    try {
+      picture();
+    } finally {
+      renderer.renderObject = whole;
+    }
+  };
+}
+export const rest = () => new Promise((ok) => setTimeout(ok, 0));
 export const impatient = { draw: (picture) => picture() };

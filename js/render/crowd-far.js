@@ -10,6 +10,7 @@ import {
   SRGBColorSpace,
 } from 'three';
 import { addAll, smooth01 } from '../core/util.js';
+import { rest } from './patient.js';
 
 export const STEPS = 16;
 const POSES = STEPS + 2;
@@ -140,7 +141,7 @@ export function bakeBody(scene, walk, stand, layout) {
   return poses;
 }
 
-function sheet(people) {
+async function sheet(people) {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = SHEET;
   const g = canvas.getContext('2d');
@@ -148,6 +149,7 @@ function sheet(people) {
     for (const [part, mesh] of meshes.entries()) {
       const [x, y, size] = sheetCell(body, part);
       g.drawImage(mesh.material.map.image, x, y, size, size);
+      await rest();
     }
   const map = new CanvasTexture(canvas);
   map.flipY = false;
@@ -156,13 +158,13 @@ function sheet(people) {
   return map;
 }
 
-export function farCrowd(people, buffer, { capacity, shadow }) {
+export async function farCrowd(people, buffer, { capacity, shadow }) {
   const bodies = unpackBodies(buffer);
   const layouts = people.map(({ scene }, i) => layoutBody(skinnedParts(scene), bodies[i], i));
   const vertices = layouts.reduce((n, l) => n + l.corners.length * POSES, 0);
   const indices = layouts.reduce((n, l) => n + l.index.length * POSES, 0);
   const material = new MeshStandardMaterial({
-    map: sheet(people.map(({ scene }) => skinnedParts(scene))),
+    map: await sheet(people.map(({ scene }) => skinnedParts(scene))),
     alphaTest: 0.4,
     roughness: 0.86,
     envMapIntensity: 0.34,
@@ -172,14 +174,17 @@ export function farCrowd(people, buffer, { capacity, shadow }) {
   mesh.castShadow = mesh.receiveShadow = shadow;
   mesh.frustumCulled = false;
   mesh.sortObjects = false;
-  const first = people.map(({ scene, walk, stand }, i) => {
-    const ids = bakeBody(scene, walk, stand, layouts[i]).map((geometry) => {
-      const id = mesh.addGeometry(geometry);
-      geometry.dispose();
-      return id;
-    });
-    return ids;
-  });
+  const first = [];
+  for (const [i, { scene, walk, stand }] of people.entries()) {
+    first.push(
+      bakeBody(scene, walk, stand, layouts[i]).map((geometry) => {
+        const id = mesh.addGeometry(geometry);
+        geometry.dispose();
+        return id;
+      }),
+    );
+    await rest();
+  }
   const white = new Color(0xffffff);
   for (let i = 0; i < capacity; i++) {
     mesh.addInstance(first[0][0]);

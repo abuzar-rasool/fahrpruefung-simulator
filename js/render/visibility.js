@@ -1,4 +1,4 @@
-import { Color, Frustum, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
+import { Color, Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 
 const sphere = new Sphere();
 const transform = new Matrix4();
@@ -118,7 +118,8 @@ export function detectGraphicsTier({ opt = 'auto', cores = 8, memory = 8, render
 function standIn(mesh) {
   let twin;
   if (mesh.isInstancedMesh) {
-    twin = new InstancedMesh(mesh.geometry, mesh.material, mesh.instanceMatrix.count);
+    twin = new InstancedMesh(mesh.geometry, mesh.material, 1);
+    twin.instanceMatrix = new InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 16), 16);
     if (mesh.instanceColor) twin.setColorAt(0, new Color(1, 1, 1));
     twin.setMatrixAt(0, new Matrix4().makeScale(0, 0, 0));
     twin.count = 1;

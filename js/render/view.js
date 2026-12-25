@@ -23,7 +23,7 @@ import {
 } from './quality.js';
 import { graphicsClock, pictureWork } from './graphics-clock.js';
 import { stillPicture } from './still.js';
-import { impatient, patientPipelines, wholeShaders } from './patient.js';
+import { drawnInShares, impatient, patientPipelines, rest, wholeShaders } from './patient.js';
 import * as THREE from 'three';
 import { loadCrowd, residents, warmCrowd } from './crowd.js';
 import { STREET } from './street-parts.js';
@@ -79,6 +79,7 @@ let testMark;
 let reverseGuide;
 let native = false;
 let pipelines = impatient;
+let drawShare = null;
 let mirrorsReady = true;
 let lowEnd = false;
 const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
@@ -183,7 +184,8 @@ export async function init3D() {
   renderer = await createRenderer();
   if (native) {
     pipelines = patientPipelines(renderer.backend);
-    wholeShaders(renderer._nodes);
+    wholeShaders(renderer._nodes, behindThePlacePicture);
+    drawShare = drawnInShares(renderer);
   }
   graphicsSetting = SIM.opt.gfx;
   lowEnd = pickTier(gpuName(renderer)) === 'low';
@@ -537,10 +539,10 @@ function programsReady(materials, onReady) {
     check();
   });
 }
-async function compileView(target, eye) {
+async function compileView(target, eye, onProgress = null) {
   SIM.sun.shadow.needsUpdate = true;
   renderer.setRenderTarget(target);
-  const compiled = renderer.compileAsync(scene, eye);
+  const compiled = renderer.compileAsync(scene, eye, null, onProgress);
   renderer.setRenderTarget(null);
   await compiled;
 }
@@ -593,21 +595,28 @@ export const completeStreet = () =>
     await programsReady(renderer.compile(scene, camera), () => {});
     await warmCrowd(drawOnePoint);
   });
-const WARM_STEPS = 4;
-const rest = () => new Promise((ok) => setTimeout(ok, 0));
+const WARM_STEPS = 12;
+const COMPILE_STEPS = 8;
+const SHARES = 4;
 async function warmNative(onStep) {
   const start = performance.now();
   const tiles = cityReady(90000, true);
   await VR.fleetReady;
   await Promise.all([tiles, picturesReady()]);
   const filesReady = performance.now() - start;
-  onStep(1, WARM_STEPS);
+  let told = 0;
+  const upTo = (step) => {
+    while (told < step) onStep(++told, WARM_STEPS);
+  };
+  upTo(1);
   const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
   const clear = warmStandIns(scene);
   let mirror;
   try {
-    await compileView(sceneTarget(), camera);
-    onStep(2, WARM_STEPS);
+    await compileView(sceneTarget(), camera, ({ loaded, total }) =>
+      upTo(1 + Math.floor((COMPILE_STEPS * loaded) / total)),
+    );
+    upTo(1 + COMPILE_STEPS);
     mirror = compileMirror();
   } finally {
     clear();
@@ -615,19 +624,23 @@ async function warmNative(onStep) {
   }
   await mirror;
   const driverView = async () => {
-    for (const part of ['mirrors', 'windscreen']) {
-      await pipelines.drawUntilReady(() => render(SIM.state === 'street', undefined, part));
-      await rest();
-    }
+    for (const part of ['mirrors', 'windscreen'])
+      for (let share = 0; share < SHARES; share++) {
+        await pipelines.drawUntilReady(() => {
+          SIM.sun.shadow.needsUpdate = true;
+          drawShare(share, SHARES, () => render(SIM.state === 'street', undefined, part));
+        });
+        await rest();
+      }
   };
   await practiseCrash(fleetCars(), VR.list ?? [], driverView, rest);
-  onStep(3, WARM_STEPS);
+  upTo(WARM_STEPS - 1);
   if (sceneTarget())
     for (const kind of ['plain', 'day', 'night']) {
       await pipelines.drawUntilReady(() => drawMain(kind));
       await rest();
     }
-  onStep(WARM_STEPS, WARM_STEPS);
+  upTo(WARM_STEPS);
   return filesReady;
 }
 export async function warmUp(onStep) {
@@ -979,13 +992,13 @@ function drawPicture(street, shownAt, driverPart) {
   camera.updateMatrix();
   localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
   mirrorFrustum.setFromProjectionMatrix(localViewProjection, camera.coordinateSystem);
-  if (driverPart !== 'windscreen') drawMirrors(shownAt);
+  if (driverPart !== 'windscreen') drawMirrors(shownAt, driverPart === 'mirrors');
   if (driverPart === 'mirrors') return;
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   pipelines.draw(() => drawMain());
 }
-function drawMirrors(shownAt) {
+function drawMirrors(shownAt, every = false) {
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
   const opening = cockpit.strip.show(checking);
   const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
@@ -995,8 +1008,9 @@ function drawMirrors(shownAt) {
     renderer,
     glow: envMirror,
     pace: mirrorTurns,
-    visible: (m, i) => checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
+    visible: (m, i) => every || checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
     due: (m, i) =>
+      every ||
       opening ||
       P.lookAt === m.key ||
       P.lookTgt === m.key ||
