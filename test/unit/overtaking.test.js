@@ -218,7 +218,8 @@ for (const { id } of CITIES) {
       const { seen, look } = watchPass(scene);
       run(45, () => look() || scene.car.dead || scene.rider.dead);
       const where = `${id} ${e.id}/${idx} from metre ${at.toFixed(0)}`;
-      const drivesBy = seen.ahead && seen.room >= roomNeeded(e);
+      const wasBeside = seen.room < Infinity;
+      const drivesBy = (seen.ahead || !seen.overtakes) && wasBeside && seen.room >= roomNeeded(e);
       if (!seen.passed)
         assert.ok(seen.moved < 0.3 || scene.car.over || drivesBy, `${where}: moves out and does not pass`);
       if (!seen.passed) continue;
@@ -228,12 +229,14 @@ for (const { id } of CITIES) {
     assert.ok(passes.atStart > before, `no car in ${id} overtakes`);
   });
 
-  test(`cars in ${id} stay behind a cyclist before a sharp bend and on a bridge`, () => {
+  test(`cars in ${id} stay behind a cyclist before a sharp bend and in front of a bridge`, () => {
     useTown(id);
     const long = MAP.edgeList.filter((e) => !e.oneway && !e.noAI && !e.blane && e.lane[0].len > 150);
     const bends = long.map((e) => ({ e, at: sharpBend(e.lane[0]) })).filter(({ at }) => at);
-    const bridges = long.filter((e) => e.levels?.length).map((e) => ({ e, at: 60 }));
-    for (const { e, at } of [...evenly(bends, 4), ...evenly(bridges, 4)]) {
+    const bridges = long.flatMap((e) =>
+      (e.levels || []).map(([start]) => ({ e, at: start - e.trimA })).filter(({ at }) => at > 40),
+    );
+    for (const { e, at } of [...evenly(bends, 4), ...evenly(bridges, 12)]) {
       clearRoad();
       const { car } = riderAndCar(e, 0, at - 10);
       run(20, () => {
@@ -292,6 +295,25 @@ const bendsToMiddle = ({ e, idx }) => {
   const lane = e.lane[idx];
   return fromMiddle(e, idx, lane.at(lane.len / 2)) - fromMiddle(e, idx, lane.at(lane.len)) > 1;
 };
+
+test('a bridge further on does not keep a car behind a cyclist, but one in its view does', () => {
+  useTown('offenbach');
+  const e = MAP.edgeList.find((q) => q.kind === 'land' && twoWay(q) && q.lane[0].len > 500 && !q.levels);
+  const overtakesWith = (levels) => {
+    clearRoad();
+    const { rider, car } = riderAndCar(e, 0, START);
+    const { seen, look } = watchPass({ rider, car });
+    e.levels = levels;
+    run(25, look);
+    e.levels = undefined;
+    return seen.passed;
+  };
+  const end = e.trimA + e.lane[0].len;
+  assert.equal(overtakesWith(undefined), true, e.id);
+  assert.equal(overtakesWith([[end - 20, end, 1]]), true, 'the bridge is far away');
+  assert.equal(overtakesWith([[e.trimA + 150, e.trimA + 200, 1]]), false, 'nobody sees what comes over the bridge');
+  assert.equal(overtakesWith([[0, e.trimA + 5, -1]]), false, 'nobody sees over the top of the way out of an underpass');
+});
 
 test('in every city a car that overtakes a cyclist never crosses the solid middle line where its lane bends to the middle', () => {
   let driven = 0;
