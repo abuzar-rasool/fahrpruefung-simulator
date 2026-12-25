@@ -3,6 +3,8 @@ import { RNG, addAll, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from
 import { BOX, boxAlong, rowFrame, rowPoint } from '../core/bays.js';
 import {
   MAP,
+  TAIL_ROOM,
+  WAITS_BEFORE,
   cityFacts,
   fastMerge,
   groupOf,
@@ -1192,8 +1194,6 @@ const learnerLetsClear = (W, n, pc) =>
   !learnerStarting(W) &&
   TR.time - W.movedAt > LETS_CLEAR &&
   sigState(n, pc.in.id, TR.time - LETS_CLEAR, pc.sigTurn || pc.turn) === 'g';
-const WAITS_BEFORE = 1.8;
-const TAIL_ROOM = 1.2;
 const LAST_STOP = { brake: 4, behind: 8 };
 const SPEEDS_UP = { from: 0.5, seconds: 2 };
 const CLEARS = { rolls: 2.5, spare: 1.5, late: 0.5 };
@@ -1202,11 +1202,19 @@ const cannotStop = (v, room) => room < Math.max(0, (v.v * v.v) / (2 * LAST_STOP.
 const comesRoundLater = (v, W, metres) => metres / Math.max(W.v, 2) > (v.v < 2.5 ? 5.5 : 3.8) + (v.isGhost ? 2 : 0);
 const PULLS_AWAY = { from: 0.5, within: 25, acc: 1.8 };
 const pullsAway = (W, d) => !!W.conn && W.v > PULLS_AWAY.from && d < PULLS_AWAY.within;
-const secondsPullingAway = (W, d) => (Math.sqrt(W.v * W.v + 2 * PULLS_AWAY.acc * d) - W.v) / PULLS_AWAY.acc;
-const rollsUp = (v) => MAP.info.city && v.type === 'car' && !v.isGhost && v.v > CLEARS.rolls;
+function secondsPullingAway(W, d, top = Infinity) {
+  const gaining = Math.max(0, (top * top - W.v * W.v) / (2 * PULLS_AWAY.acc));
+  if (d > gaining) return Math.max(0, top - W.v) / PULLS_AWAY.acc + (d - gaining) / top;
+  return (Math.sqrt(W.v * W.v + 2 * PULLS_AWAY.acc * d) - W.v) / PULLS_AWAY.acc;
+}
+const SETS_OFF = 5;
+const hasSetOff = (v) => !v.waiting && v.stillAt >= v.waitedAt && TR.time - v.waitedAt < SETS_OFF;
+const rollsUp = (v) => v.v > CLEARS.rolls && !hasSetOff(v);
 function secondsToClear(v, c, front, o) {
+  if (!MAP.info.city || v.type !== 'car' || v.isGhost) return 0;
   const end = c.node.cr[o.id + '|' + c.id]?.[1] ?? c.poly.len;
-  return front / v.v + (end + v.len) / Math.min(v.v, c.vmax);
+  if (rollsUp(v)) return front / v.v + (end + v.len) / Math.min(v.v, c.vmax);
+  return secondsPullingAway(v, front + end + v.len, c.vmax);
 }
 export function mustWait(v, n, c, front, dt, room = true) {
   v.waitsForLearner = false;
@@ -1293,15 +1301,16 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (!apC || !(yieldsTo(c, apC) || leftComes || mouthYield(c, apC) || learnerFirst)) return false;
     const rolling = apD / Math.max(v.isGhost ? speedSoon(W) : W.v, 1);
     const tta = v.isGhost && pullsAway(W, apD) ? secondsPullingAway(W, apD) : rolling;
-    const clears = rollsUp(v) ? secondsToClear(v, c, front, apC) : 0;
-    const tooLate = clears && cannotStop(v, front - WAITS_BEFORE - (c.back || 0));
+    const clears = secondsToClear(v, c, front, apC);
+    const tooLate = clears && rollsUp(v) && cannotStop(v, front - WAITS_BEFORE - (c.back || 0));
     if (tooLate && apD / Math.max(speedSoon(W), 1) > clears + CLEARS.late) return false;
     const usual =
       (W.v > 15 ? 8.5 : 5.5) +
       (c.turn === 'left' ? 1.5 : 0) +
       (v.v < 2.5 ? 1.5 : 0) +
       (v.isGhost && v.waitT < 20 ? 2.5 : 0);
-    if (apD > 7 && tta > Math.max(usual, clears && clears + CLEARS.spare)) return false;
+    const gone = clears && clears + CLEARS.spare;
+    if (apD > 7 && tta > (gone && hasSetOff(v) ? gone : Math.max(usual, gone))) return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
     const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
     const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
