@@ -1556,7 +1556,7 @@ function onlyWay(n, e) {
 }
 const SHORT_STREET = { brake: 4, spare: 0.4, least: 1 };
 function paceIntoShortStreet(v, n, e, lane, metres) {
-  if (!v.isGhost || !givesWayAt(n, e)) return Infinity;
+  if (!givesWayAt(n, e)) return Infinity;
   const room = Math.max(SHORT_STREET.least, lane.len - v.len / 2 - SHORT_STREET.spare);
   return slowsTo(2 * SHORT_STREET.brake * room, metres + v.len / 2);
 }
