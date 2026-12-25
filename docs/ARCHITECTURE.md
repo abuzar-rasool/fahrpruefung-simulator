@@ -414,6 +414,9 @@ part. Unclear matches stay without data. Everything else on a front is an estima
   surface from it, `river-water.js` the waves. They are drawn first. Then a lid at street level that nobody sees hides the ground there, so no
   hole is needed (`RIVER_ORDER`). What stands in the water needs a foot down to the bed, for example houses and piers.
   `decks` in a tile are outlines of bridges. They close the gaps between the roads of a bridge at street level. The water stays whole below.
+  An outline without a road is a footbridge. The outline does not say if a railway runs on it.
+- **Railings.** `railings.js` puts them on bridges at street level: at the edge of the deck, or at the pavement when the map has no outline. They are
+  part of the map tile, because only the tile knows the outlines. `bridges.js` draws the railings of raised bridges and underpasses.
 - **Roads** are built on the main thread. `road-works.js` cuts the map into parts, and `road-tiles.js` puts each triangle into one square. All squares
   together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
 - **One draw for each road layer** (`road-sheets.js`): the driver's view shows all squares in range as one mesh per layer. A square that comes or goes
