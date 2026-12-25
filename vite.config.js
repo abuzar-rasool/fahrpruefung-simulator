@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { APP_VERSION } from './js/app/usage.js';
 
 const LIVE_LOG = ' http://localhost:8766';
 const MAIN_CHUNK = '__MAIN_CHUNK__';
@@ -22,6 +23,10 @@ function contentSecurityPolicy() {
       },
     },
   };
+}
+
+function versionInPage() {
+  return { name: 'version-in-page', transformIndexHtml: (html) => html.replace('__APP_VERSION__', APP_VERSION) };
 }
 
 function mainChunkFiles() {
@@ -72,7 +77,7 @@ function filesToKeep() {
 
 export default defineConfig({
   base: './',
-  plugins: [contentSecurityPolicy(), mainChunkFiles(), filesToKeep()],
+  plugins: [contentSecurityPolicy(), versionInPage(), mainChunkFiles(), filesToKeep()],
   server: { port: 8765, strictPort: true },
   preview: { port: 8765, strictPort: true },
   worker: { format: 'es', rollupOptions: { output: { postBanner: licenceNote } } },

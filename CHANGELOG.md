@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### New
 - **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
+- **Version on the loading screen.** A small number at the bottom shows which version you play. This helps when you report a fault.
 
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
@@ -50,6 +51,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Gleichmäßige Bewegung.** Lenkrad, Reifenlinien auf der Straße und Fußgänger auf der Fahrbahn ruckeln nicht mehr. Das hilft bei Bildschirmen mit 60, 120 und 144 Hz.
 - **Früher im Menü.** Auf Computern mit WebGPU erscheint das Menü rund 5 Sekunden früher. Das Spiel bereitet die Straße dahinter vor. Startest du sofort, siehst du, wie weit es ist.
 - **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
+- **Version im Ladebildschirm.** Unten steht klein, welche Version du spielst. Das hilft, wenn du einen Fehler meldest.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.
 - **Laternen im Tunnel.** Keine Laterne steht mehr in einer Unterführung oder ragt durch die Brücke darüber.
