@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP } from '../../js/core/map.js';
+import { roomToPark } from '../../js/core/bays.js';
+import { quietStraight } from '../../js/core/exam-route.js';
+import { MAP, START, moveParkingBay, planCityTest, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
@@ -9,6 +11,7 @@ import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { useCity } from '../helpers/fingerprint.js';
+import { useTown } from '../helpers/district.js';
 import { town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -104,17 +107,84 @@ test('waiting for passing cars in the middle of parking does not end the task', 
 
 test('on a wide street the demonstration driver stops further ahead and still ends inside the space', () => {
   try {
-    const wide = Array.from({ length: 20 }, (_, k) => k + 1).find((seed) => {
-      useCity(seed, 'exam');
-      return MAP.role.park && MAP.edges[MAP.role.park].hw > 4;
-    });
-    const { e } = atParkingStreet(() => useCity(wide, 'exam'));
-    assert.ok(e.hw > 4, `${e.street} is ${e.hw * 2} m wide`);
+    useCity(1, 'exam');
+    const edge = MAP.edgeList.find((e) => quietStraight(e) && roomToPark(e) && e.hw > 4);
+    assert.ok(edge, 'no wide street to park in');
+    atParkingStreet(() => moveParkingBay(MAP, { edge, side: 1 }));
     while (AP.pk?.ph !== 'done' && !EX.crash) driveStep(DT, {}, null);
     assert.equal(EX.crash, null);
     const { inGap, front, rear } = parkPose();
     assert.ok(inGap && front > 0.4 && rear > 0.4, `${front.toFixed(2)} m in front, ${rear.toFixed(2)} m behind`);
   } finally {
+    closeCity();
+  }
+});
+
+test('a stop of five seconds while the car turns into the space does no harm', () => {
+  const { e, oncoming } = atParkingStreet();
+  for (let i = 0; i < 60 * 60 && AP.pk?.ph !== 'r3'; i++) driveStep(DT, {}, null);
+  const { x, z } = P;
+  for (let s = 0; s < 5; s++) {
+    TR.veh.length = 0;
+    send(e, oncoming, 10, 4);
+    for (let i = 0; i < 60; i++) driveStep(DT, {}, null);
+  }
+  assert.ok(Math.hypot(P.x - x, P.z - z) < 1.5 && AP.pk.held > 2, 'it does not stop');
+  TR.veh.length = 0;
+  for (let i = 0; i < 60 * 20 && EX.task && !EX.crash; i++) driveStep(DT, {}, null);
+  const { inGap, kerbGap } = parkPose();
+  assert.equal(EX.crash, null);
+  assert.equal(EX.task, null, 'the task does not end');
+  assert.ok(inGap && kerbGap > 0 && kerbGap < 0.5, `${kerbGap.toFixed(2)} m to the kerb`);
+  assert.deepEqual(
+    EX.faults.filter((f) => /^park/.test(f.code) && f.sev > 0).map((f) => f.code),
+    [],
+  );
+});
+
+test('the demonstration driver finds enough room in streets that have a bend in the middle', () => {
+  try {
+    useTown('offenbach');
+    const bend = (e) => Math.abs(e.poly.turn(e.len / 2 - 6, e.len / 2 + 6));
+    const streets = MAP.edgeList.filter((e) => quietStraight(e) && bend(e) > 0.1);
+    assert.ok(streets.length > 1, `only ${streets.length} streets`);
+    for (const edge of streets)
+      for (const side of [1, -1]) {
+        atParkingStreet(() => moveParkingBay(MAP, { edge, side }));
+        for (let i = 0; i < 60 * 90 && AP.pk?.ph !== 'done' && !EX.crash; i++) driveStep(DT, {}, null);
+        const { inGap, front, rear } = parkPose();
+        const where = `${edge.street} ${edge.id} side ${side}`;
+        assert.equal(EX.crash, null, where);
+        assert.ok(inGap && Math.min(front, rear) > 0.3, `${where}: ${front.toFixed(2)} and ${rear.toFixed(2)} m`);
+      }
+  } finally {
+    closeCity();
+  }
+});
+
+test('no test ends in a street that bends too much for the parking space', () => {
+  try {
+    useTown('offenbach');
+    const { x, z } = MAP.edges[START.edge].poly.at(START.s);
+    const endOf = (seed) => {
+      MAP.edges[MAP.role.park].bay = undefined;
+      planCityTest(MAP, { start: [x, z], areas: realTown().areas }, seed);
+      return MAP.route.at(-1);
+    };
+    let checked = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { task, out } = endOf(seed);
+      if (task !== 'last') continue;
+      const street = MAP.edges[out];
+      street.poly.turn = () => 0.3;
+      const next = endOf(seed);
+      delete street.poly.turn;
+      assert.ok(next.task !== 'last' || next.out !== out, `test ${seed} still ends in the bend of ${street.street}`);
+      checked++;
+    }
+    assert.ok(checked > 1, `only ${checked} tests end with parking`);
+  } finally {
+    MAP.built = false;
     closeCity();
   }
 });

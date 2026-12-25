@@ -636,9 +636,10 @@ function findPath(e0, idx0, goal, streets) {
     };
     if (n.type === 'portal' && MAP.info.city) continue;
     if (n.type === 'portal' || n.type === 'deadend') push(s.e, 1 - s.idx, { node: n.id, out: s.e.id, uturn: true });
-    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp))
-      push(MAP.edges[abStepOf().out], 0, abStepOf());
-    else
+    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp)) {
+      const exitRamp = MAP.edges[abStepOf().out];
+      if (exitRamp) push(exitRamp, 0, abStepOf());
+    } else
       for (const c of n.connMap[s.e.id] || [])
         if (!c.closed && !(streets && fastRoad(c.out))) push(c.out, c.outIdx, { node: n.id, out: c.out.id });
   }
@@ -4445,12 +4446,13 @@ export function exStep(dt, frame) {
   manoeuvreTrack(P);
   if (P.ind !== EX.lastInd) {
     const blip = P.ind && P.ind === EX.prevSide && EX.t - EX.indLast[P.ind < 0 ? 0 : 1] < 0.7;
+    const since = blip ? EX.prevSince : EX.t;
     if (EX.lastInd) {
       EX.prevSide = EX.lastInd;
       EX.prevSince = EX.indSince;
     }
     EX.lastInd = P.ind;
-    EX.indSince = blip ? EX.prevSince : EX.t;
+    EX.indSince = since;
     if (P.ind) (EX.indOnAt || (EX.indOnAt = [null, null]))[P.ind < 0 ? 0 : 1] = EX.indSince;
   }
   if (P.ind) EX.indLast[P.ind < 0 ? 0 : 1] = EX.t;
@@ -4528,7 +4530,9 @@ export function exStep(dt, frame) {
         );
     } else tm('dawdle', false, dt);
     const lamp = n.type === 'light' ? sigState(n, P.e.id, TR.time, myTurn) : null;
-    EX.approach.wentAt = overrun ? EX.approach.wentAt || lamp : null;
+    const { lamp: atBumper, could } = EX.line || {};
+    const rightlyOver = lamp === 'y' && (atBumper === 'g' || (atBumper === 'y' && !could));
+    EX.approach.wentAt = overrun ? EX.approach.wentAt || (rightlyOver ? 'g' : lamp) : null;
     const wrongly = isRed(lamp) && EX.approach.wentAt !== 'g';
     if (EX.stopTicks >= 2 && overrun && P.apDist > -3 && wrongly && firstOverLine())
       exFault(
@@ -4546,7 +4550,7 @@ export function exStep(dt, frame) {
         EX.yellow.could = false;
     } else EX.yellow = null;
     if (n.type === 'light' && P.apDist <= 0)
-      EX.line ??= { node: n, edge: P.e, time: TR.time, left: myTurn === 'left', could: !!EX.yellow?.could };
+      EX.line ??= { node: n, edge: P.e, time: TR.time, lamp, left: myTurn === 'left', could: !!EX.yellow?.could };
     else EX.line = null;
     if (EX.line && EX.stopTicks >= 2) EX.line.stopped = true;
   } else {

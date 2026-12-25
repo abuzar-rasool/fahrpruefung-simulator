@@ -29,6 +29,7 @@ import {
 } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
+import { wheelStays } from './steady-wheel.js';
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { rideStep } from './road-feel.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
@@ -225,6 +226,9 @@ export function driveStep(dt, ctl, looks) {
       !onYard(P.x, P.z)
     );
     const emergencyStop = emergencyStopCommanded();
+    const kerbGuard = kerbGuardFor(ctl);
+    const laneCurvature = introCurvature(ctl) ?? laneCurvatureFor(ctl);
+    const steady = wheelStays(ctl, dt);
     playerStep(
       dt,
       {
@@ -234,10 +238,11 @@ export function driveStep(dt, ctl, looks) {
         kerbDeflect: kerbDeflect(P, EX.task && EX.task.corner ? EX.task.I.n : null),
         sens: SIM.opt.steerSens,
         laneHeading: laneHeadingForKeySteering(ctl),
-        kerbGuard: kerbGuardFor(ctl),
+        kerbGuard,
         turnLoad: turnLoadFor(ctl),
         turnDrag: turnDragFor(ctl),
-        laneCurvature: introCurvature(ctl) ?? laneCurvatureFor(ctl),
+        laneCurvature,
+        wheelStays: steady && !kerbGuard && laneCurvature == null,
         inTask: !!EX.task,
         speedHelp: speedHelpOn(),
         speedLimit: SIM.opt.speedAssist && !SIM.offroad && !emergencyStop ? EX.limitNow : null,
@@ -255,7 +260,8 @@ export function driveStep(dt, ctl, looks) {
     if (!AP.on) {
       for (const k of seen) {
         exLook(k);
-        if ((k === 'shL' || k === 'shR') && (P.lookKey === k || P.padLook != null)) exLook('mirror');
+        if ((k === 'shL' || k === 'shR') && (P.lookKey === k || P.lookHeld === k || P.padLook != null))
+          exLook('mirror');
       }
     }
   }

@@ -1,4 +1,5 @@
 import { BEND, secondsOver } from './bends.js';
+import { roomToPark } from './bays.js';
 import { knowsTown, planRound } from './exam-round.js';
 import { countRushed, laneTask, rushed } from './lane-choice.js';
 import { OpenList } from './open-list.js';
@@ -333,6 +334,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
   const quiet = edges
     .flatMap((e, k) => (usable[k] && quietStraight(e) ? [[k * 2], [k * 2 + 1]] : []))
     .filter(([k]) => inside(k));
+  const parking = quiet.filter(([k]) => roomToPark(edges[k >> 1]));
   const corners = sites
     .filter((q) => [q.A, q.B, q.S].every((id) => usable[net.state(id, 0) >> 1]))
     .map((q) => [state(q.A, q.ai), q])
@@ -460,7 +462,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
         ? corners.filter(([, q]) => q.node !== trip.turn?.node)
         : open
           ? open.parking
-          : quiet.filter(([k]) => k >> 1 !== trip.gb && !taken.includes(edges[k >> 1].id));
+          : parking.filter(([k]) => k >> 1 !== trip.gb && !taken.includes(edges[k >> 1].id));
     const near = ends
       .filter(([k]) => k !== tree.from && tree.secs[k] <= budget.latest - trip.secs - TASK_S[ending])
       .map((p) => [Math.abs(tree.secs[p[0]] - wish), p])
@@ -539,6 +541,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
       from,
       first,
       quiet,
+      parking,
       corners,
       things,
       district,

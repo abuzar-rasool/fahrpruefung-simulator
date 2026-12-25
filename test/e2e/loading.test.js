@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { defaultProgress, skipOnboarding } from '../../js/core/learning.js';
 import { GAME, POLL, browser, serve } from '../helpers/browser.js';
 import { visitor } from '../helpers/interruptions.js';
 import { gameSuite } from '../helpers/suite.js';
@@ -30,7 +31,7 @@ test('the loading screen names the chosen place, shows its picture and gives way
   await g.page.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 90000 });
   assert.equal(await g.page.locator('#menu').isVisible(), true);
   assert.equal((await screen(g.page)).text, 'Geladen');
-  assert.ok(!g.requests.some((url) => /place-(?!frankfurt\.)/.test(url)), 'only one picture is downloaded');
+  assert.ok(!g.requests.some((url) => /brand\/place-(?!frankfurt\.)/.test(url)), 'only one picture is downloaded');
   assert.deepEqual(g.errors, []);
 });
 
@@ -111,8 +112,8 @@ describe('a place in another city loads that city and starts the chosen drive th
   let reached = 'the first menu';
   const from = (step) => assert.equal(reached, step, 'the step before this one did not end');
   const ready = () => page.waitForFunction(() => document.getElementById('boot')?.hidden, null, POLL);
-  const pauseIn = async (town) => {
-    await page.waitForFunction((t) => new URLSearchParams(location.search).get('town') === t, town, POLL);
+  const pauseIn = async (key, id) => {
+    await page.waitForFunction(([k, v]) => new URLSearchParams(location.search).get(k) === v, [key, id], POLL);
     await page.waitForFunction(
       () => document.getElementById('boot')?.hidden && document.getElementById('drive')?.checkVisibility(),
       null,
@@ -145,7 +146,7 @@ describe('a place in another city loads that city and starts the chosen drive th
     await page.click('#bRoam');
     await page.click('#startList [data-start="city:frankfurt"]');
     await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
+    assert.match(await pauseIn('world', 'rhein-main'), /^Frei fahren · .*Barckhausstraße/);
     assert.deepEqual(errors, []);
     reached = 'the free drive';
   });
@@ -161,7 +162,7 @@ describe('a place in another city loads that city and starts the chosen drive th
     );
     await page.click('#startHints');
     await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt-kalbach'), /^Probeprüfung mit Hinweisen · /);
+    assert.match(await pauseIn('world', 'rhein-main'), /^Probeprüfung mit Hinweisen · /);
     assert.deepEqual(errors, []);
     reached = 'the mock test';
   });
@@ -171,19 +172,30 @@ describe('a place in another city loads that city and starts the chosen drive th
     await page.click('#bMenu');
     await page.click('#bRoam');
     await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
+    assert.match(await pauseIn('world', 'rhein-main'), /^Frei fahren · .*Barckhausstraße/);
+    assert.deepEqual(errors, []);
+    reached = 'the second free drive';
+  });
+
+  test('then a free drive in a city that is not on the joined map', ONE_TEST, async () => {
+    from('the second free drive');
+    await page.click('#bMenu');
+    await page.click('#bRoam');
+    await page.click('#startList [data-start="city:paderborn"]');
+    await page.click('#bStartGo');
+    assert.match(await pauseIn('town', 'paderborn'), /^Frei fahren · /);
     assert.deepEqual(errors, []);
   });
 });
 
-async function visit(cache, before = async (page) => {}) {
+async function visit(cache, query = '?town=offenbach&city=1&mute', before = async (page) => {}) {
   const srv = await serve(undefined, cache);
   const br = await browser({ picture: false });
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
   page.setDefaultTimeout(POLL.timeout);
   await page.addInitScript(visitor);
   await before(page);
-  await page.goto(srv.url + GAME + '?town=offenbach&city=1&mute');
+  await page.goto(srv.url + GAME + query);
   await page.waitForFunction(() => document.getElementById('boot').hidden, null, POLL);
   const close = async () => {
     await br.close();
@@ -198,7 +210,7 @@ test(
   async () => {
     let release;
     const held = new Promise((ok) => (release = ok));
-    const { page, close } = await visit('no-store', (page) =>
+    const { page, close } = await visit('no-store', '?world=rhein-main&place=tuev-offenbach&mute', (page) =>
       page.route(/lara-[^/]+\.glb/, async (route) => {
         await held;
         await route.continue();
@@ -354,4 +366,99 @@ test('a new version downloads only what changed, and one release removes the kep
     srv.close();
     fs.rmSync(dist, { recursive: true });
   }
+});
+
+describe('practice opens the small map, and the free drive goes on where it ended on the joined map', () => {
+  const errors = [];
+  let srv;
+  let br;
+  let page;
+  let stops;
+  let reached = 'the joined map';
+  const from = (step) => assert.equal(reached, step, 'the step before this one did not end');
+  const opened = (key, id) =>
+    page.waitForFunction(
+      ([k, v]) => new URLSearchParams(location.search).get(k) === v && document.getElementById('boot')?.hidden,
+      [key, id],
+      POLL,
+    );
+  const driving = () => page.waitForFunction(() => document.getElementById('drive')?.checkVisibility(), null, POLL);
+  const saved = (key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || '{}'), key);
+  const rows = () => page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item).join());
+
+  before(async () => {
+    srv = await serve();
+    br = await browser();
+    page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+    page.setDefaultTimeout(POLL.timeout);
+    page.on('pageerror', (e) => errors.push(String(e)));
+    const learnt = skipOnboarding(defaultProgress());
+    learnt.skills['junction-taunusring'] = { attempts: 2, completed: 2, clean: 2, needsReview: false };
+    await page.addInitScript((progress) => {
+      if (!localStorage.getItem('fahrsimLearn')) localStorage.setItem('fahrsimLearn', JSON.stringify(progress));
+    }, learnt);
+    await page.addInitScript(visitor);
+  });
+  after(async () => {
+    await br?.close();
+    srv?.close();
+  });
+
+  test('a free drive on the joined map keeps its last stop', ONE_TEST, async () => {
+    from('the joined map');
+    await page.goto(srv.url + 'drive.html?world=rhein-main&place=offenbach-start&nointro&mute&go=roam');
+    await opened('world', 'rhein-main');
+    await driving();
+    await page.keyboard.press('Escape');
+    await page.click('#bMenu');
+    ({ stops } = await saved('fahrsim'));
+    assert.equal(stops.offenbach.pack, 'rhein-main');
+    assert.deepEqual(errors, []);
+    reached = 'the last stop';
+  });
+
+  test('then practice opens the small map and does not move that stop', ONE_TEST, async () => {
+    from('the last stop');
+    await page.click('#bPractice');
+    await opened('town', 'offenbach');
+    await page.waitForSelector('#spotList .pickRow', POLL);
+    assert.match(await rows(), /topic:autobahn.*junction-taunusring/);
+    assert.match(await page.locator('[data-item="lesson:junction-taunusring"] .state').innerText(), /sicher/);
+    await page.click('[data-item="lesson:junction-taunusring"]');
+    await page.click('#spotGoBtn');
+    await driving();
+    await page.keyboard.press('Escape');
+    await page.click('#bMenu');
+    assert.deepEqual((await saved('fahrsim')).stops, stops);
+    assert.deepEqual(errors, []);
+    reached = 'the practice drive';
+  });
+
+  test('then practice in Frankfurt asks for one of three areas', ONE_TEST, async () => {
+    from('the practice drive');
+    await page.click('#bPractice');
+    await page.click('#bSpotPlace');
+    await page.click('#startList [data-start="city:frankfurt"]');
+    await page.click('#bStartGo');
+    assert.equal(await page.locator('#startList .pickRow').count(), 3);
+    await page.click('#startList [data-start="centre:rebstock"]');
+    await page.click('#bStartGo');
+    await opened('town', 'frankfurt-rebstock');
+    await page.waitForSelector('#spotList .pickRow', POLL);
+    assert.match(await rows(), /junction-oeser/);
+    assert.deepEqual(errors, []);
+    reached = 'practice in Frankfurt';
+  });
+
+  test('then a free drive starts where the last one ended on the joined map', ONE_TEST, async () => {
+    from('practice in Frankfurt');
+    await page.keyboard.press('Escape');
+    await page.click('#bRoam');
+    await page.click('#startList [data-start="city:offenbach"]');
+    assert.equal(await page.locator('#startNote').innerText(), 'Du startest dort, wo du zuletzt gefahren bist.');
+    await page.click('#bStartGo');
+    await opened('world', 'rhein-main');
+    await driving();
+    assert.deepEqual(errors, []);
+  });
 });

@@ -10,9 +10,11 @@ import { saveOpt } from './settings.js';
 
 const DEGREES = 180 / Math.PI;
 
+const isMapOf = (cityId, pack) => placesIn(cityId).some((place) => mapOf(place) === pack);
+
 export function lastStop(cityId, stops = SIM.opt.stops) {
   const stop = stops?.[cityId];
-  const known = placesIn(cityId).some((place) => mapOf(place) === stop?.pack) && mapVersion(stop.pack) === stop.version;
+  const known = isMapOf(cityId, stop?.pack) && mapVersion(stop.pack) === stop.version;
   return stop && known && stop.at?.length === 3 && stop.at.every(Number.isFinite) ? stop : null;
 }
 
@@ -20,7 +22,7 @@ export function rememberStop() {
   const pack = packHere();
   if (!pack || SIM.mode !== 'free' || !EX.roam) return;
   const city = whereIs(P.x, P.z)?.city;
-  if (!city) return;
+  if (!city || !isMapOf(city, pack)) return;
   const at = [P.x, P.z, P.h * DEGREES].map(Math.round);
   SIM.opt.stops = { ...SIM.opt.stops, [city]: { pack, version: mapVersion(pack), at } };
   saveOpt();

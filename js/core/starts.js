@@ -1,3 +1,5 @@
+import { JUNCTIONS } from '../data/hotspots.js';
+
 const LAT = 110540;
 const LON = 111320;
 
@@ -20,3 +22,13 @@ export function carriedOver([x, z], [lat, lon, dx, dz], [toLat, toLon, toX, toZ]
   const width = (at) => Math.cos((at * Math.PI) / 180) * LON;
   return [((x - dx) / width(lat) + lon - toLon) * width(toLat) + toX, z - dz + (toLat - lat) * LAT + toZ];
 }
+
+export const junctionsOf = ({ id, geo, starts }) =>
+  starts
+    ? starts.flatMap((start) =>
+        (JUNCTIONS[start.pack] || []).map((junction) => ({
+          ...junction,
+          at: carriedOver(junction.at, start.geo, geo),
+        })),
+      )
+    : JUNCTIONS[id] || [];

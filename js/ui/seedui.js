@@ -1,5 +1,5 @@
 import { MAP, TOWN_STYLES, realTown, townStyle } from '../core/map.js';
-import { mapOf, worldOf } from '../core/place-maps.js';
+import { isOnMap, mapOf, worldOf } from '../core/place-maps.js';
 import { SIM } from '../core/state.js';
 import { otherSeed } from '../core/world-format.js';
 import { busEmit } from '../core/events.js';
@@ -60,10 +60,11 @@ export function wantedWorld() {
   const place = currentPlace();
   return place ? worldOf(place) : '';
 }
+const practisesOnSmallMap = () => !!currentPlace()?.pack;
 let picked = false;
 export const pickedPlace = () => (picked ? currentPlace()?.id : null) || null;
-const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: open = '' } = {}) => {
-  const world = open || wantedWorld();
+const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: open = null } = {}) => {
+  const world = open ?? (go === 'practice' && practisesOnSmallMap() ? '' : wantedWorld());
   const place = from || (world && !open ? currentPlace().id : '');
   const c = townChoice();
   const city = cityPickOf(c);
@@ -87,7 +88,7 @@ const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: op
   );
 };
 const worldStart = () =>
-  MAP.world ? { world: seedQ('world') || MAP.world.id, place: MAP.world.graph.from || '' } : {};
+  MAP.world ? { world: seedQ('world') || MAP.world.id, place: MAP.world.graph.from || '' } : { world: '' };
 export const routeLink = () => location.origin + seedUrl(MAP.seed, 'exam', worldStart());
 let seedDrives = 0;
 let townWanted = false;
@@ -109,7 +110,7 @@ export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
 }
 export function townPending() {
   const world = wantedWorld();
-  if (MAP.world && !picked) return false;
+  if (!picked && (MAP.world || world)) return false;
   if (MAP.world || world) return MAP.world?.id !== world;
   const here = realTown();
   const cityPick = here ? cityPickForTown(here.id, MAP.city) : null;
@@ -201,15 +202,20 @@ export function rememberPlace(key, start = null) {
 
 const newSeed = () => 1 + Math.floor(Math.random() * 99998);
 
+function practiceElsewhere() {
+  if (!wantedWorld()) return townPending();
+  if (practisesOnSmallMap()) return !!MAP.world || !MAP.city || MAP.town !== currentPlace().pack;
+  return townPending() || (picked && currentPlace().id !== MAP.world.graph.from);
+}
+
 export function startsElsewhere(go) {
-  if (!MAP.world || !picked) return false;
-  const { from, city } = MAP.world.graph;
-  if (go === 'practice') return currentPlace()?.id !== from;
-  return !go && currentPlace()?.city !== city;
+  if (go === 'practice') return practiceElsewhere();
+  const otherCity = !go && !!MAP.world && picked && currentPlace()?.city !== MAP.world.graph.city;
+  return townPending() || otherCity;
 }
 
 export function goToPlace(go, more = {}) {
-  if (navigator.webdriver || !(townPending() || startsElsewhere(go))) return false;
+  if (navigator.webdriver || !startsElsewhere(go)) return false;
   openTown(newSeed(), go, more);
   return true;
 }
@@ -230,7 +236,7 @@ export function launchStart(search, pack) {
   const place = PLACE_BY_ID[query.get('place')];
   const at = /^(-?\d{1,6})_(-?\d{1,6})(?:_(-?\d{1,3}))?$/.exec(query.get('at') || '');
   return {
-    place: place && mapOf(place) === pack ? place : null,
+    place: place && isOnMap(place, pack) ? place : null,
     at: at ? { x: Number(at[1]), z: Number(at[2]), h: at[3] ? (Number(at[3]) * Math.PI) / 180 : null } : null,
   };
 }

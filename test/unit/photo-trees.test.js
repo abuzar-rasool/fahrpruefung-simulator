@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeCover } from '../../js/core/cover.js';
-import { decodeBuildingTile } from '../../js/core/tiles.js';
+import { FROM_PHOTO, decodeCover } from '../../js/core/cover.js';
+import { decodeBuildingTile, tileOf } from '../../js/core/tiles.js';
 import { mulberry32 } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { roadIndex } from '../../js/render/carriageways.js';
 import { streetProps } from '../../js/render/streetprops.js';
-import { cityMap, withoutTrees } from '../../tools/build_ground_cover.js';
+import { cityMap, photoTreesOf, plantApart, withoutTrees } from '../../tools/build_ground_cover.js';
 import { cityRecord, packDir, sourcesOf } from '../../tools/city_sources.js';
 import { findCrowns, hides, photoSheets, streetTrees, streetsOf } from '../../tools/photo_trees.js';
 
@@ -134,6 +134,28 @@ test('trees from the photo keep off roads, crossings, junctions, signs, lights a
 test('building the ground again takes the photo trees out first and keeps the mapped ones', () => {
   const ground = { trees: [1, 2, 3.5, 4, 5, 6], lamps: [1, 1] };
   assert.deepEqual(withoutTrees(ground, new Set(['35,40'])), { trees: [1, 2, 5, 6], lamps: [1, 1] });
+});
+
+test('a joined map takes over the photo trees of its small maps and plants none beside a standing tree', () => {
+  const [mapped, found, doubled] = [
+    [100, 100, 3, 80, 60],
+    [300, 200, FROM_PHOTO + 2, 150, 90],
+    [410, 200, FROM_PHOTO + 2, 150, 90],
+  ];
+  const cover = { trees: [...mapped, ...found, ...doubled] };
+  const taken = photoTreesOf(cover, [50, 8, 0, 0], [50, 8, 500, -700]);
+  assert.deepEqual(
+    taken.map(({ x, z, size }) => [x, z, size.kind, size.height, size.crown]),
+    [
+      [530, -680, FROM_PHOTO + 2, 150, 90],
+      [541, -680, FROM_PHOTO + 2, 150, 90],
+    ],
+  );
+  const [i, j] = tileOf(530, -680);
+  const tile = { i, j, ground: { trees: [540, -680] } };
+  assert.deepEqual(plantApart(taken, [tile]), [taken[0]]);
+  assert.deepEqual(tile.ground.trees, [540, -680, 530, -680]);
+  assert.deepEqual(plantApart(taken, [{ i: i + 5, j, ground: { trees: [] } }]), []);
 });
 
 test('every tree with a size stands in a map tile', () => {

@@ -13,6 +13,24 @@ export const BOX = {
   cell: 120,
   behind: 1.2,
 };
+const SPACE = { half: 14, step: 2, toEnd: 36, straight: 0.05, most: 0.07 };
+export function straightestPlace(e) {
+  const middle = e.len / 2;
+  const bendAt = (s) => {
+    let most = 0;
+    for (let d = -SPACE.half; d <= SPACE.half; d += 2)
+      most = Math.max(most, Math.abs(e.poly.turn(s - SPACE.half, s + d)));
+    return most;
+  };
+  let best = { s: middle, bend: bendAt(middle) };
+  for (let off = SPACE.step; best.bend > SPACE.straight && off <= middle - SPACE.toEnd; off += SPACE.step)
+    for (const s of [middle - off, middle + off]) {
+      const bend = bendAt(s);
+      if (bend < best.bend) best = { s, bend };
+    }
+  return best;
+}
+export const roomToPark = (e) => straightestPlace(e).bend <= SPACE.most;
 export const BOX_ANGLES = [90, 45];
 const ONE_WAY_ANGLE = 45;
 export const boxAngle = (e, k) => (e.oneway ? ONE_WAY_ANGLE : BOX_ANGLES[k % BOX_ANGLES.length]);
@@ -185,18 +203,25 @@ export function placeBoxes({ e, s, side, angle }) {
   e.bay = boxBay(s, side, angle);
 }
 
-export function placePracticeBoxes(M, places, taken, home) {
+export function placePracticeBoxes(M, places, { tasks, route, home }) {
   const kept = [];
   const near = places
-    .filter(({ e }) => !taken.has(e.id))
+    .filter(({ e }) => !tasks.has(e.id))
     .sort((a, b) => hyp(a.x - home.x, a.z - home.z) - hyp(b.x - home.x, b.z - home.z));
-  for (const degrees of BOX_ANGLES)
-    for (const place of near) {
-      const same = kept.filter((q) => q.angle === degrees).length;
-      if (same >= PRACTICE.places / BOX_ANGLES.length) break;
-      if (place.angle !== degrees || kept.some((q) => hyp(q.x - place.x, q.z - place.z) < PRACTICE.apart)) continue;
-      kept.push(place);
-      placeBoxes(place);
-    }
+  const besideRoute = near.filter(({ e }) => !route.has(e.id));
+  const onRoute = near.filter(({ e }) => route.has(e.id));
+  for (const degrees of BOX_ANGLES) {
+    const same = () => kept.filter((q) => q.angle === degrees).length;
+    const add = (candidates, most) => {
+      for (const place of candidates) {
+        if (same() >= most) break;
+        if (place.angle !== degrees || kept.some((q) => hyp(q.x - place.x, q.z - place.z) < PRACTICE.apart)) continue;
+        kept.push(place);
+        placeBoxes(place);
+      }
+    };
+    add(besideRoute, PRACTICE.places / BOX_ANGLES.length);
+    if (!same()) add(onRoute, 1);
+  }
   return kept;
 }

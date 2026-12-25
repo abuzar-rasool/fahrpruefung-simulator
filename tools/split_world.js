@@ -472,4 +472,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   writeFileSync(join(out, 'world.json'), JSON.stringify(world));
   stage('write manifest');
   console.log(world.graph.id, world.keys.length, 'cells', tests.length, 'tests');
+  for (const [id, found] of Object.entries(world.tests))
+    if (found < +testCount) {
+      console.error(`PROBLEM ${id} has only ${found} of ${testCount} mock tests`);
+      process.exitCode = 1;
+    }
 }
