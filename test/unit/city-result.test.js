@@ -119,3 +119,25 @@ test('a city whose sources refuse GitHub says that it needs an own computer', (t
   assert.match(resultOf('paderborn', { dir }).build, /only on an own computer: .*NRW/);
   assert.match(resultOf('bamberg', { dir }).build, /GitHub or/);
 });
+
+test('a point to look at does not stop the city, and it leads to its place', () => {
+  const out = findings();
+  out.look('One demo drive got a serious fault: pullcut on q3 100/-200', 'Look at the place once');
+  assert.deepEqual([out.problems.length, out.faults.length, out.looks.length, out.notes.length], [0, 0, 1, 0]);
+  const [look] = out.looks;
+  const places = placesIn(look.what, null, GEO).map((spot) => ({ ...spot, game: '?at' }));
+  assert.deepEqual([places[0].x, places[0].z], [100, -200]);
+  const lines = describeResult({
+    id: 'ulm',
+    ready: true,
+    published: true,
+    faults: [],
+    looks: [{ ...look, places }],
+    has: {},
+    build: 'anywhere',
+  });
+  assert.equal(lines[0], 'ulm: ready');
+  assert.match(lines[1], /does not stop the city/);
+  assert.match(lines[2], /^1\. One demo drive/);
+  assert.ok(lines.some((line) => line.includes('in the game: ?at')));
+});

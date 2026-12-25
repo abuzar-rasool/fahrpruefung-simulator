@@ -46,15 +46,18 @@ export function findings() {
   const problems = [];
   const notes = [];
   const faults = [];
+  const looks = [];
   return {
     problems,
     notes,
     faults,
+    looks,
     bad: (what, todo) => {
       faults.push({ what, todo });
       problems.push(`${what}. ${todo}`);
     },
     note: (what) => notes.push(what),
+    look: (what, todo) => looks.push({ what, todo }),
     share(count, of, limit, what, todo) {
       if (!count) return;
       const text = `${count} of ${of} ${what}`;
@@ -399,6 +402,12 @@ export function checkSigns(names, out) {
 }
 
 const OUTSIDE = /^(land|motorway|ramp)$/;
+const LITTLE_OUTSIDE = 0.1;
+
+function startNames({ name, starts = [], startSource }) {
+  const centres = starts.filter(({ test }) => test).map((start) => start.name);
+  return `${centres.join(' and ') || `the start in ${name}`}${startSource ? ` (${startSource})` : ''}`;
+}
 
 export function outsideShare(M, start = M.edges[START.edge], autobahn = autobahnSeconds(CW)) {
   const secs = (route) => planSeconds(M, start, start.len, route, autobahn);
@@ -428,7 +437,7 @@ export function checkExam(pack, out) {
       );
       continue;
     }
-    shares.push(Math.round(outsideShare(M) * 100) + ' %');
+    shares.push(outsideShare(M));
     const closed = M.route.filter((step) => {
       const e = M.edges[step.out];
       const conns = Object.values(M.nodes[step.node]?.connMap || {}).flat();
@@ -442,10 +451,15 @@ export function checkExam(pack, out) {
         'Check the plan in js/core/exam-route.js',
       );
   }
-  if (shares.length)
-    out.note(
-      `planned driving time outside town: ${shares.join(', ')} (FeV annex 7, 2.4 asks for about half where possible)`,
+  if (!shares.length) return;
+  const text = `planned driving time outside town${fromStart(pack.graph)}: ${shares.map((v) => Math.round(v * 100) + ' %').join(', ')}`;
+  const test = !pack.graph.from || pack.graph.starts.find((start) => start.id === pack.graph.from)?.test;
+  if (test && shares.every((v) => v < LITTLE_OUTSIDE))
+    out.look(
+      `Little ${text}`,
+      'FeV annex 7, 2.4 asks for about half where possible: look if country roads or an Autobahn are near this start',
     );
+  else out.note(`${text} (FeV annex 7, 2.4 asks for about half where possible)`);
 }
 
 export function checkStarts({ starts = [] }, out) {
@@ -564,7 +578,10 @@ export function checkFiles(pack, record, out) {
     if (other.holder !== holder && credits.some((c) => c.includes(other.holder)))
       out.bad(`index.json credits ${other.holder}, but the city is in ${record.state}`, 'Check "state" in its record');
   if (record.startConfirmed === false)
-    out.note('the start is a proposal: nobody has confirmed that driving tests begin there ("startConfirmed")');
+    out.look(
+      `Nobody has confirmed that driving tests begin at ${startNames(record)}`,
+      'Find a page of TÜV or DEKRA, or ask a driving school. Then see "startConfirmed" in docs/CITIES.md',
+    );
   if (graph.msigns?.attribution === undefined)
     out.note('no real signs from Mapillary: only the signs of OpenStreetMap (docs/CITIES.md says how to add a token)');
   if (aerial && !index.cover) out.bad('No ground cover', 'Run npm run city:add again');
@@ -654,8 +671,10 @@ function checkDrivesOf(pack, seeds, minutes, out) {
     let stood = 0;
     let longest = 0;
     let jam = 0;
+    const places = new Map();
     for (let i = 0; i < (minutes * 60) / DT && EX.phase === 'drive' && !EX.crash && AP.on; i++) {
       driveStep(DT, {}, null);
+      for (const f of EX.faults) if (!places.has(f)) places.set(f, `${Math.round(P.x)}/${Math.round(P.z)}`);
       stood = P.v < 0.3 ? stood + DT : 0;
       longest = Math.max(longest, stood);
       if (i % 60) continue;
@@ -668,7 +687,10 @@ function checkDrivesOf(pack, seeds, minutes, out) {
     const again = `Drive ?town=${pack.graph.id}&city=1&seed=${seed} as a demo and look at the place`;
     const faults = EX.faults.filter((f) => f.sev > 1);
     if (EX.crash) out.bad(`The demo drive crashed (${where}): ${EX.crash.en}`, again);
-    if (faults.length) faulty.push(`${some(faults.map((f) => `${f.code} on ${f.road}`))} (seed ${seed}${from})`);
+    if (faults.length)
+      faulty.push(
+        `${some(faults.map((f) => `${f.code} on ${f.road} ${places.get(f) || ''}`.trim()))} (seed ${seed}${from})`,
+      );
     if (longest > STANDSTILL) out.bad(`The demo car stood for ${Math.round(longest)} s (${where})`, again);
     if (jam > STANDSTILL) out.bad(`Other cars stood for ${jam} s (seed ${seed}${from}): the traffic is stuck`, again);
     if (!AP.on && !EX.crash)
@@ -679,7 +701,11 @@ function checkDrivesOf(pack, seeds, minutes, out) {
       `${faulty.length} of ${seeds.length} demo drives got a serious fault: ${faulty.join('; ')}`,
       `Drive ?town=${pack.graph.id}&city=1&seed=${seeds[0]} as a demo and look at the places`,
     );
-  else if (faulty.length) out.note(`one demo drive got a serious fault: ${faulty[0]}. Look at the place once`);
+  else if (faulty.length)
+    out.look(
+      `One demo drive got a serious fault: ${faulty[0]}`,
+      'Look at the place once: is the street in the map as it is in reality?',
+    );
 }
 
 function foundJunctions(id) {
@@ -739,6 +765,7 @@ export function checkRegistration(id, city = CITIES.find((c) => c.id === id)) {
 export function report(id, results) {
   const problems = results.flatMap((r) => r.problems);
   for (const note of results.flatMap((r) => r.notes)) console.log(`  note     ${note}`);
+  for (const { what, todo } of results.flatMap((r) => r.looks || [])) console.log(`  look     ${what}. ${todo}`);
   for (const problem of problems) console.log(`  PROBLEM  ${problem}`);
   console.log(problems.length ? `${id}: ${problems.length} problems` : `${id}: all checks passed`);
   return problems.length === 0;

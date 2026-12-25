@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { latLonAt } from '../js/core/geo.js';
+import { addAll } from '../js/core/util.js';
 import { checkDrives, checkPack, checkRegistration, findings, layOut, openPack } from './city_check.js';
 import { checkEverything } from './city_everything.js';
 import { STATES, cityRecord, packDir } from './city_sources.js';
@@ -54,31 +55,38 @@ export function resultOf(id, { dir = packDir(id), manifest, cells, minutes = 5 }
     M = layOut(pack);
     has = checkEverything(M, pack, record, out, { cells, registered: published });
   });
-  const faults = [...lists, out]
-    .flatMap((list) => list.faults)
-    .map((fault) => ({
-      ...fault,
-      places: geo ? placesIn(fault.what, M, geo).map((spot) => ({ ...spot, game: game(id, spot) })) : [],
+  const withPlaces = (list) =>
+    list.map((point) => ({
+      ...point,
+      places: geo ? placesIn(point.what, M, geo).map((spot) => ({ ...spot, game: game(id, spot) })) : [],
     }));
+  const all = [...lists, out];
+  const faults = withPlaces(all.flatMap((list) => list.faults));
   const home = STATES[record.state]?.homeOnly;
   return {
     id,
     ready: !faults.length,
     published,
     faults,
+    looks: withPlaces(all.flatMap((list) => list.looks)),
     has: Object.fromEntries(has.map(({ name, count }) => [name, count])),
     build: home ? `only on an own computer: ${home}` : 'on the computers of GitHub or on an own computer',
     notes: [...lists, out].flatMap((list) => list.notes),
   };
 }
 
-export function describeResult({ id, ready, published, faults, has, build }) {
+const pointLines = (points) =>
+  points.flatMap(({ what, todo, places }, k) => [
+    `${k + 1}. ${what}`,
+    `   What to do: ${todo}`,
+    ...places.flatMap((spot) => [`   ${spot.map}`, `   in the game: ${spot.game}`]),
+  ]);
+
+export function describeResult({ id, ready, published, faults, looks = [], has, build }) {
   const many = `${faults.length} ${faults.length === 1 ? 'fault' : 'faults'}`;
   const lines = [ready ? `${id}: ready` : `${id}: not ready, ${many}`];
-  faults.forEach(({ what, todo, places }, k) => {
-    lines.push(`${k + 1}. ${what}`, `   What to do: ${todo}`);
-    for (const spot of places) lines.push(`   ${spot.map}`, `   in the game: ${spot.game}`);
-  });
+  addAll(lines, pointLines(faults));
+  if (looks.length) addAll(lines, ['Look at this once. It does not stop the city:', ...pointLines(looks)]);
   const list = Object.entries(has).map(([name, count]) => `${name} ${count || 'none'}`);
   if (list.length) lines.push(`On the map: ${list.join(', ')}`);
   lines.push(`Build: ${build}`);

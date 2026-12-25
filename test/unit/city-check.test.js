@@ -81,9 +81,10 @@ test('a city never credits an authority of another state or hides one it uses', 
 
 test('a start that nobody has confirmed is named, but does not fail the city', (t) => {
   const dir = damaged(t, () => {});
-  const { problems, notes } = checkPack(dir, { ...cityRecord(SMALL), startConfirmed: false });
+  const record = { ...cityRecord(SMALL), startConfirmed: false, startSource: 'named by a school' };
+  const { problems, looks } = checkPack(dir, record);
   assert.deepEqual(problems, []);
-  assert.match(notes.join('\n'), /nobody has confirmed/);
+  assert.match(looks[0].what, /Nobody has confirmed .*named by a school/);
 });
 
 test('the share outside town counts country roads and the Autobahn by driving time', () => {
