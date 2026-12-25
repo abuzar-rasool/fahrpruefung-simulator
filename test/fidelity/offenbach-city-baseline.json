@@ -19,6 +19,8 @@
   "crossings.signals": 351,
   "stops.atStreet": 322,
   "lanes.advisory": 12564.34,
+  "lamps.lit": 133186.96,
+  "lamps.dark": 94964.65,
   "turns.banned": 233,
   "streets.halfOpen": 32,
   "a3.coverage": 100,
