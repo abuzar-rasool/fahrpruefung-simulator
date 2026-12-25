@@ -7,8 +7,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
+### Fixed
+- **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
+
 ### Kurz auf Deutsch
 - **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
+- **Straßennamen bei Nacht.** Auf der Karte von Frankfurt und Offenbach leuchten Straßennamen im Dunkeln nicht mehr grellweiß.
 
 ## 2.6.0 (2026-12-26)
 
