@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +18,7 @@ import {
   resultText,
   serversOf,
 } from '../../tools/city_builds.js';
-import { newFiles, oldCaches } from '../../tools/city_online.js';
+import { copyRaw, newFiles, oldCaches } from '../../tools/city_online.js';
 import { parseAccidents } from '../../tools/city_accidents.js';
 import { CACHE, ROOT, cityRecord, cityRecords, extractFile } from '../../tools/city_sources.js';
 import {
@@ -341,4 +342,22 @@ test('the time of an answer is not kept, so that the same borders have the same 
   const body = '{"numberReturned":1,"timeStamp":"2026-12-24T10:42:51.486Z","name":"Würzburg"}';
   await cached(file, false, async () => new Response(body), 1, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), '{"numberReturned":1,"name":"Würzburg"}');
+});
+
+test('the dated copy takes a raw file from another worktree when its content is the one that GitHub used', async (t) => {
+  const dir = folder(t);
+  const [here, there, home, to] = ['here', 'there', 'home', 'copy'].map((name) => path.join(dir, name));
+  put(here, 'photos/a.png', 'a newer picture');
+  put(there, 'photos/a.png', 'picture');
+  put(there, 'photos/b.png', 'other');
+  const files = ['a', 'b', 'c'].map((name) => ({
+    name: `photos/${name}.png`,
+    sha256: createHash('sha256').update('picture').digest('hex'),
+  }));
+  assert.deepEqual(await copyRaw(files, to, [here, there], home), {
+    kept: 1,
+    missing: ['photos/c.png'],
+    other: ['photos/b.png'],
+  });
+  assert.equal(fs.readFileSync(path.join(to, 'photos/a.png'), 'utf8'), 'picture');
 });

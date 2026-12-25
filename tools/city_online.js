@@ -1,17 +1,19 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = path.join(import.meta.dirname, '..');
-const ONLINE = path.join(ROOT, '.district-cache', 'online');
+const CACHE = path.join(ROOT, '.district-cache');
+const ONLINE = path.join(CACHE, 'online');
 const COPY = path.join(os.homedir(), 'glowlane-map-data');
 const FREE_BYTES = 50e9;
 const OWN_CACHE = /^(city-(?:step|data)-.+?)-\d+-\d+$/;
 
 const USAGE = `npm run city:keep -- <city> [folder]
   Keeps a dated copy of the raw data of the last build that "npm run city:online" brought back. The files come from this
-  computer. Each one must have the checksum that GitHub noted. The folder is ${COPY}, outside the repository.`;
+  computer, also from the other worktrees. Each one must have the checksum that GitHub noted. The folder is ${COPY}, outside the repository.`;
 
 const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
@@ -67,8 +69,37 @@ export function tidyCaches(gh, target, ref) {
   for (const { id } of oldCaches(caches, ref)) gh(['api', '-X', 'DELETE', `repos/${target}/actions/caches/${id}`]);
 }
 
+const cachesOfAllWorktrees = () =>
+  execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => path.join(line.slice('worktree '.length), '.district-cache'))
+    .sort((a, b) => (b === CACHE) - (a === CACHE));
+
+export async function copyRaw(files, to, caches, home) {
+  const { inputName, isSame, rawFile } = await import('./raw_inputs.js');
+  const found = { kept: 0, missing: [], other: [] };
+  for (const { name, sha256 } of files) {
+    const plain = name.replace(/\.gz$/, '');
+    let state = 'missing';
+    for (const cache of caches) {
+      const file = [plain, plain + '.gz'].map((known) => rawFile(known, { cache, home })).find(fs.existsSync);
+      if (!file) continue;
+      state = 'other';
+      if (!(await isSame({ name, sha256 }, { cache, home }))) continue;
+      const copy = path.join(to, inputName(file, { cache, home }));
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.copyFileSync(file, copy, fs.constants.COPYFILE_FICLONE);
+      state = 'kept';
+      break;
+    }
+    if (state === 'kept') found.kept++;
+    else found[state].push(name);
+  }
+  return found;
+}
+
 async function keep(id, folder = COPY) {
-  const { rawEntries, rawFile, isSame } = await import('./raw_inputs.js');
   const from = path.join(ONLINE, id);
   if (!fs.existsSync(from)) throw new Error(`No build of ${id} in ${path.relative(ROOT, from)}`);
   const to = path.join(path.resolve(folder), `${id}-${new Date().toISOString().slice(0, 10)}`);
@@ -78,20 +109,7 @@ async function keep(id, folder = COPY) {
   fs.mkdirSync(to, { recursive: true });
   const { bavail, bsize } = fs.statfsSync(to);
   if (bavail * bsize - need < FREE_BYTES) throw new Error(`Less than ${FREE_BYTES / 1e9} GB would stay free`);
-  const found = { kept: 0, missing: [], other: [] };
-  const plain = (name) => name.replace(/\.gz$/, '');
-  for (const { name, sha256 } of files) {
-    const file = [plain(name), plain(name) + '.gz'].map((known) => rawFile(known)).find(fs.existsSync);
-    if (!file) found.missing.push(name);
-    else if (!(await isSame({ name, sha256 }))) found.other.push(name);
-    else {
-      const [entry] = await rawEntries([file]);
-      const copy = path.join(to, entry.name);
-      fs.mkdirSync(path.dirname(copy), { recursive: true });
-      fs.copyFileSync(file, copy, fs.constants.COPYFILE_FICLONE);
-      found.kept++;
-    }
-  }
+  const found = await copyRaw(files, to, cachesOfAllWorktrees());
   for (const name of ['inputs.json', 'raw-files.json']) fs.copyFileSync(path.join(from, name), path.join(to, name));
   console.log(`${found.kept} of ${files.length} raw files are in ${to}`);
   if (found.missing.length) console.log(`Not on this computer: ${found.missing.join(', ')}`);
