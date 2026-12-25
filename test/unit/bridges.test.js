@@ -4,8 +4,9 @@ import { MAP } from '../../js/core/map.js';
 import { LEVEL, heightAt, levelAt, rampShape } from '../../js/core/levels.js';
 import { Poly } from '../../js/core/util.js';
 import { STREAM_TILE, mapRoads, roadIndex } from '../../js/render/stream-mesh.js';
-import { BRIDGE, bridgeInstances, heightLine, lowerRoads, piers } from '../../js/render/bridges.js';
+import { BRIDGE, bridgeInstances, embankments, heightLine, lowerRoads, piers } from '../../js/render/bridges.js';
 import { SPAN, groundHeight, levelRuns, roadProfiles } from '../../js/render/road-height.js';
+import { useTown } from '../helpers/district.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 const close = () => {
@@ -194,4 +195,33 @@ test('a sign beside a raised road stands on the deck, and one beside the road be
   const p = below.poly.at(below.poly.project(q.x, q.z).s);
   const off = below.hw + 1;
   assert.equal(groundHeight(MAP, profiles, p.x + p.dz * off, p.z - p.dx * off), 0);
+});
+
+test('a bridge that goes on in the next street has no wall at the end between them', () => {
+  for (const [id, street] of [
+    ['frankfurt', 'Untermainbrücke'],
+    ['bamberg', 'Marienbrücke'],
+  ]) {
+    useTown(id);
+    const { roads, nodes } = mapRoads(MAP);
+    embankments(roads, nodes, roadIndex(roads, nodes), STREAM_TILE);
+    const decks = nodes
+      .map(({ arms }) =>
+        arms.flatMap(({ r, end }) => {
+          const road = roads[r];
+          const goesOn = (road.spans || []).some(
+            ([a, b, level]) => level > 0 && (end ? b >= road.len - SPAN.touch : a <= SPAN.touch),
+          );
+          return goesOn ? [{ road, end, sec: road.sections.at(end ? -1 : 0) }] : [];
+        }),
+      )
+      .filter((list) => list.length > 1)
+      .flat();
+    assert.ok(
+      decks.some(({ road }) => road.street === street),
+      `${street} goes on in the next street`,
+    );
+    for (const { road, end, sec } of decks)
+      assert.ok(sec.kind === 'deck' && !(end ? sec.endB : sec.startA), `${id}: a wall on ${road.street || road.kind}`);
+  }
 });
