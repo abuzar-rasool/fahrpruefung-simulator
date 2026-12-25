@@ -16,7 +16,8 @@ test(
       renderer.setRenderTarget(null);
       const clearTheView = () => {
         const moving = ['pedestrians', 'crowd', 'birds'].map((name) => scene.getObjectByName(name));
-        for (const o of [...VR.list, VR.lamp, VR.flash, VR.plates?.mesh, carGroup, ...moving]) if (o) o.visible = false;
+        for (const o of [...VR.list, VR.lamp, VR.flash, VR.plates?.mesh, carGroup, camera, ...moving])
+          if (o) o.visible = false;
       };
       const look = (s) => {
         const tx = Math.cos(s.h);
@@ -52,16 +53,16 @@ test(
           const corners = [lightAt(-0.21, 0.17), lightAt(0.21, 0.17), lightAt(-0.21, -0.17), lightAt(0.21, -0.17)];
           return Math.min(...corners) - lightAt(0, 0);
         };
-        const inFront = () =>
-          scene.children
-            .filter((o) => {
-              if (!o.visible) return false;
-              o.visible = false;
-              const clear = contrast() > 50;
-              o.visible = true;
-              return clear;
-            })
-            .map((o) => o.name || o.type);
+        const inFront = () => {
+          const hides = scene.children.find((o) => {
+            if (!o.visible) return false;
+            o.visible = false;
+            const clear = contrast() > 50;
+            o.visible = true;
+            return clear;
+          });
+          return hides ? hides.name || hides.type : 'unknown';
+        };
         const sign = W3.signLog.find((o) => o.pole && o.x === s.x && o.z === s.z);
         return {
           sign: sign && sign.type,
@@ -69,7 +70,7 @@ test(
           line: lightAt(0, 0),
           frame: Math.max(lightAt(0.3, 0.353), lightAt(0.3, -0.353)),
           plate: Math.min(lightAt(-0.21, 0.17), lightAt(0.21, 0.17), lightAt(-0.21, -0.17), lightAt(0.21, -0.17)),
-          hiddenBy: contrast() > 50 ? [] : inFront(),
+          hiddenBy: contrast() > 50 ? null : inFront(),
         };
       };
       return [
