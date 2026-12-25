@@ -7,6 +7,7 @@ import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
 import { boxNow } from '../sim/box-task.js';
+import { pullOutSide } from '../sim/pull-out.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
@@ -387,9 +388,10 @@ function parkSetDue() {
 
 function promptSnap() {
   const helping = !!SIM.help && !!SIM.opt.hint && !EX.quiet && EX.phase === 'drive';
-  const parked = !EX.started && !!P.hand;
+  const pullsOut = pullOutSide();
+  const parked = !!pullsOut && !!P.hand;
   const need = helping && !parked ? lookNeed() : null;
-  const side = !helping || parked ? 0 : EX.started ? turnSide() : -1;
+  const side = !helping || parked ? 0 : pullsOut || turnSide();
   const s = SNAP;
   s.demo = SIM.mode === 'demo';
   s.paused = SIM.state !== 'drive';
@@ -416,7 +418,7 @@ function promptSnap() {
   s.fading = !!EX.fade && EX.fade.at == null;
   s.env = SIM.env || NO_ENV;
   s.turn = side < 0 ? 'left' : side > 0 ? 'right' : null;
-  s.turnNear = !!side && (!EX.started || P.apDist < SIGNAL_FROM);
+  s.turnNear = !!side && (!!pullsOut || P.apDist < SIGNAL_FROM);
   s.inJunction = !!P.jx;
   s.mirrorDue = !!need?.mirror;
   s.mirrorFresh = EX.t - EX.look.mirror < 1;

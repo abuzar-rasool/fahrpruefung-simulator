@@ -173,7 +173,11 @@ test('reversing round a corner: driving into the side street forwards does not p
 test('turning round the best way (reverse into the side street on the right, drive out to the left) is praised', () => {
   const { I } = atSite('turn');
   reverseIn(I);
-  wait(1.5);
+  wait(1.5, () => {
+    P.ind = -1;
+    exLook('mirror');
+    exLook('shL');
+  });
   const S = I.S.lane[I.iS];
   const pts = [];
   for (let s = S.project(P.x, P.z).s; s <= S.len; s += 1) pts.push(S.at(s));
