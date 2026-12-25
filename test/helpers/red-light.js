@@ -61,6 +61,15 @@ export function cyclistBehind(c, metres, onCycleLane = false) {
   const comes = onCycleLane ? { v: 4.8 } : { v: 4.8, carLane: true, lo: RIDER.lane };
   return putAtLight('bike', onCycleLane ? c : straightOn(c), metres, comes);
 }
+export const cycleLaneEndsAt = ({ node, in: e, inIdx }) => !!e.blane?.[inIdx] && !node.bconnMap?.[e.id];
+
+const mistakes = () => EX.faults.filter((f) => f.sev > 0).map((f) => f.code + f.sev);
+function putLearner(c, metres) {
+  setRng(mulberry32(1));
+  putCar(c.in, c.inIdx, metres);
+  Object.assign(TR, { density: 0, trams: [], ab: [] });
+  EX.plan = [{ node: c.node.id, out: c.out.id, said: true, said2: true }];
+}
 
 const LEARNER = { gas: 2, brake: 4, most: 6, way: 150, after: 3 };
 function wayThrough(c) {
@@ -109,10 +118,7 @@ export function waitWithCyclist(
   c,
   { metres = 28, onCycleLane = false, red = 15, goes = () => true, most = LEARNER.most } = {},
 ) {
-  setRng(mulberry32(1));
-  putCar(c.in, c.inIdx, AT_LINE);
-  Object.assign(TR, { density: 0, trams: [], ab: [] });
-  EX.plan = [{ node: c.node.id, out: c.out.id, said: true, said2: true }];
+  putLearner(c, AT_LINE);
   const drive = wayThrough(c);
   const light = turnsRed(c, red);
   const bike = cyclistBehind(c, metres, onCycleLane);
@@ -134,5 +140,30 @@ export function waitWithCyclist(
     step(bike);
   }
   light.restore();
-  return { ...seen, found: light.found, faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code + f.sev) };
+  return { ...seen, found: light.found, faults: mistakes() };
+}
+
+const COMES = { from: 60, speed: 8, brake: 1.3, seconds: 20 };
+export function brakeForRed(c, { stop, behind }) {
+  putLearner(c, COMES.from + stop);
+  const light = turnsRed(c, COMES.seconds);
+  const bike = cyclistBehind(c, COMES.from + stop + behind, true);
+  const { seen, step } = watchCyclist(c, () => [P]);
+  const lane = laneTo(c);
+  const rest = lane.len - stop - P.len / 2;
+  let s = lane.len - COMES.from - stop;
+  let v = COMES.speed;
+  for (let t = 0; light.found && t < COMES.seconds; t += DT) {
+    const room = Math.max(rest - s, 0.01);
+    const need = (v * v) / (2 * room);
+    if (need > COMES.brake) v = Math.max(0, v - need * DT);
+    s += v * DT;
+    moveTo(lane, s, v);
+    trafficStep(DT);
+    updatePlayerNav(P);
+    exStep(DT);
+    step(bike);
+  }
+  light.restore();
+  return { ...seen, found: light.found, faults: mistakes() };
 }

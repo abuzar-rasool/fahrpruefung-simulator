@@ -261,7 +261,19 @@ function pickNext(v, e, idx, last) {
   return list[i];
 }
 const TRAIL = 4;
-export const RIDER = { lane: -0.55, ease: 32, rate: 0.09, stop: 5, patience: 3, beside: 0.4, behind: 6, seconds: 2.5 };
+export const RIDER = {
+  lane: -0.55,
+  ease: 32,
+  rate: 0.09,
+  stop: 5,
+  patience: 3,
+  beside: 0.4,
+  behind: 6,
+  seconds: 2.5,
+  brake: 2,
+  brakeLate: 4,
+  room: 1,
+};
 const ROLL_UP = { from: 45, queue: 28, stands: 1.5, pace: 2.6, swing: 4.5, rate: 0.2, gap: 6, behind: 1.5 };
 const rolledUp = (W) => W.rollUp?.lo < RIDER.lane;
 const cycleLaneGoesOn = (e, idx) => {
@@ -1468,6 +1480,9 @@ function redAfterNext(v) {
   const gap = d - v.v / 2 - clamp(lane.len - v.len, 0, WAITS_BEFORE + (c2.back || 0));
   return Math.min(waits ? calmBefore(gap) : Infinity, speedBeforeRedBeyond(v, c2, d));
 }
+const movesOver = (v) => v.cycleLo != null && !v.conn && v.lo - v.cycleLo > 0.1;
+const roomToSlow = (v, W) =>
+  Math.max(0, v.v * v.v - W.v * W.v) / (2 * (movesOver(v) ? RIDER.brakeLate : RIDER.brake)) + RIDER.room;
 function besideFree(v, shift) {
   const c = Math.cos(v.h);
   const s = Math.sin(v.h);
@@ -1480,7 +1495,7 @@ function besideFree(v, shift) {
     const lets = rolledUp(v) && W.v < v.v ? ROLL_UP.behind : RIDER.behind;
     const behind = W.v < 0.3 && v.v < 0.3 ? 0.5 : lets;
     const back = W.len / 2 + behind + Math.max(0, W.v - v.v) * RIDER.seconds;
-    const ahead = (v.conn ? Math.max(0, v.v - W.v) * RIDER.seconds : 0) + (rolledUp(v) ? ROLL_UP.gap : 0);
+    const ahead = roomToSlow(v, W) + (rolledUp(v) ? ROLL_UP.gap : 0);
     return along > -back && along < (W.len + v.len) / 2 + ahead;
   };
   for (const i of vehiclesNear(v.x, v.z, 40)) if (TR.veh[i] !== v && blocks(TR.veh[i])) return false;
@@ -1505,16 +1520,20 @@ function staysRight(v) {
   if (next) Object.assign(v, { next, after: null });
   return !!next;
 }
-function mayRollUp({ e, next, lead, leadGap }, n, left) {
+function mayRollUp({ e, idx, next, lead, leadGap, cycleLo }, n, left) {
   if (left > ROLL_UP.from || next?.turn !== 'straight' || n.type !== 'light' || e.narrow || e.bus) return false;
+  if (cycleLo != null) return !cycleLaneGoesOn(e, idx);
   return (lead?.isPlayer || lead?.type === 'car') && lead.v < ROLL_UP.stands && leadGap < ROLL_UP.queue;
 }
 function rollsPast(v, left) {
-  if (v.conn || v.situation || v.cycleLo != null) return false;
-  const { e, next } = v;
+  if (v.conn || v.situation) return false;
+  const { e, next, cycleLo } = v;
   const n = endNode(e, v.idx);
   if (v.rollUp?.n !== n && mayRollUp(v, n, left))
-    v.rollUp = { n, lo: besideQueue(v) ?? RIDER.lane, from: v.s + v.leadGap };
+    v.rollUp =
+      cycleLo == null
+        ? { n, lo: besideQueue(v) ?? RIDER.lane, from: v.s + v.leadGap }
+        : { n, lo: cycleLo, from: Infinity };
   if (v.rollUp?.n !== n || !rolledUp(v)) return false;
   return sigState(n, e.id, TR.time + left / ROLL_UP.pace, next.sigTurn || next.turn) !== 'g';
 }
@@ -1547,6 +1566,25 @@ function riderDrift(v, dt) {
   v.lo += d;
   v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3));
   return 1e9;
+}
+const leavesCycleLane = (v) =>
+  v.cycleLo != null &&
+  !v.conn &&
+  !v.situation &&
+  !v.rollUp?.on &&
+  v.poly.len - v.s <= RIDER.ease &&
+  !cycleLaneGoesOn(v.e, v.idx);
+const inSameLane = (v, W) => !W.conn && !W.jx && W.e === v.e && (W.isPlayer ? W.dir : W.idx) === v.idx;
+function brakeToMerge(v, v0) {
+  const shift = RIDER.lane - v.lo;
+  if (!leavesCycleLane(v) || shift < 0.05 || !besideFree(v, shift)) return Infinity;
+  let acc = Infinity;
+  for (const W of TR.player ? [TR.player, ...TR.veh] : TR.veh) {
+    if (W === v || !inSameLane(v, W)) continue;
+    const gap = (W.x - v.x) * Math.cos(v.h) + (W.z - v.z) * Math.sin(v.h) - (W.len + v.len) / 2;
+    if (gap > 0) acc = Math.min(acc, idm(v.v, v0, gap, W.v, 2, v.T));
+  }
+  return Math.max(-RIDER.brake, acc);
 }
 function decidesHere(v, front, c) {
   if (!MAP.info.city || !v.isGhost || !cannotStop(v, front)) return false;
@@ -1718,6 +1756,7 @@ export function stepVeh(v, dt) {
   if (v.lead) freeHeadLock(v, dt);
   let acc = calmBrake(v, idm(v.v, v0, L.gap, L.lv, 2, v.T));
   v.brakesFor = acc < 0 ? L.w : null;
+  if (v.carLane && MAP.info.city) acc = Math.min(acc, brakeToMerge(v, v0));
   if (stopGap < 1e8) {
     const stopping = idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5);
     const calm = MAP.info.city && !v.isGhost && (stopGap !== learnerGap || !!v.held);
