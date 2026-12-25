@@ -414,7 +414,7 @@ part. Unclear matches stay without data. Everything else on a front is an estima
   part of the map tile, because only the tile knows the outlines. `bridges.js` draws the railings of raised bridges and underpasses.
 - **Roads** are built on the main thread. `road-works.js` cuts the map into parts, and `road-tiles.js` puts each triangle into one square. All squares
   together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
-- **One draw for each road layer** (`road-sheets.js`): the driver's view shows all squares in range as one mesh per layer. A square that comes or goes
+- **One draw for each road layer** (`road-sheets.js`): the driver's view shows all squares in range as one mesh per layer, the shared signs too. A square that comes or goes
   changes only its own part of the buffers. The mirrors still draw the near squares one by one.
 - **When squares are built** (`square-stream.js`): everything within 564 m while the game loads, up to 900 m in slices of about 1 ms per picture, away
   again beyond 1200 m. After a jump the first picture has every square within 100 m.

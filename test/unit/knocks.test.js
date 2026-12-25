@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { busEmit } from '../../js/core/events.js';
 import { knockFrame } from '../../js/render/knocks.js';
+import { roadSheets } from '../../js/render/road-sheets.js';
 import { plateBuilder } from '../../js/render/sign-tiles.js';
 import { STREAM } from '../../js/render/stream.js';
 import { staticInstanceCells } from '../../js/render/visibility.js';
@@ -40,15 +41,19 @@ function city(posts, { cells = false } = {}) {
       mesh.material = new MeshBasicMaterial();
       mesh.userData.ownMaterial = true;
     }
+    for (const mesh of roads) mesh.name = 'front';
     STREAM.statics.set(key, { roads });
   }
+  const plates = [...STREAM.statics.values()].flatMap(({ roads }) => roads);
+  STREAM.sheets = cells ? null : roadSheets(new Group(), 4);
+  STREAM.sheets?.show(plates);
+  const seen = cells ? plates : [...STREAM.sheets.sheets.values()].map(({ mesh }) => mesh);
   if (cells) STREAM.statics.get('0,0').roads.push(poles);
   return () => {
     const corners = [];
-    for (const { roads } of STREAM.statics.values())
-      for (const { geometry } of roads)
-        for (let i = 0; i < geometry.attributes.position.count; i++)
-          corners.push(new Vector3().fromBufferAttribute(geometry.attributes.position, i));
+    for (const { geometry } of seen)
+      for (let i = 0; i < geometry.attributes.position.count; i++)
+        corners.push(new Vector3().fromBufferAttribute(geometry.attributes.position, i));
     return corners;
   };
 }

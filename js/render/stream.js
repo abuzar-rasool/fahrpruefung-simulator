@@ -513,7 +513,7 @@ function placeRoads(key, made, samples, parent) {
     STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + geometry.userData.bytes;
     if (geo) fixedFrustum(mesh, geometry.boundingBox);
     mesh.receiveShadow = sample.receiveShadow;
-    if (geo && !material && ROAD_LAYERS[name] && !ROAD_LAYERS[name].sign) {
+    if (geo && !material && ROAD_LAYERS[name]) {
       mesh.name = name;
       mesh.userData.sheet = true;
       mesh.layers.disableAll();
