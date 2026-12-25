@@ -2885,7 +2885,8 @@ const TURNED_BEFORE_BIKE = [
 function turnsBeforeBike(W, its, pc) {
   const b = EX.bikesNear.get(W);
   if (!EX.P.jx || !b || EX.t - b.waitedT > WAITED_TOGETHER.seconds) return false;
-  if (!W.lead?.isPlayer || W.leadGap > WAITED_TOGETHER.reach || W.waiting || !goesFirst(W, its, pc)) return false;
+  if (pc.turn !== 'right' || its.turn !== 'straight' || !goesFirst(W, its, pc)) return false;
+  if (!W.lead?.isPlayer || W.leadGap > WAITED_TOGETHER.reach || W.waiting) return false;
   b.waitedT = -99;
   const slight = rowTaken(W) ? null : exFault('rowH', 2, 'VB', ...TURNED_BEFORE_BIKE, 6);
   if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
