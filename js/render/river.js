@@ -20,11 +20,11 @@ const PROFILE = [
 const SEAM = { unknown: 0.5, grass: 1 };
 const COPING = { width: 0.42, height: 0.14, colour: 0xc2bbac };
 const UNDER_BRIDGE = 0x5c5c5c;
-const DECK = { y: -0.05, down: 0.75, near: 12, step: 4, colour: 0x77746c, side: 0xaaa598 };
+const DECK = { around: 40, y: -0.05, down: 0.75, near: 12, step: 4, colour: 0x77746c, side: 0xaaa598 };
 
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
 
-function pointIn(x, z, p) {
+export function pointIn(x, z, p) {
   let inside = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const [ax, az] = p[i];
@@ -36,7 +36,7 @@ function pointIn(x, z, p) {
 
 const sizeOf = (p) => p.reduce((sum, [x, z], i) => sum + cross(x, z, ...p[(i + 1) % p.length]), 0) / 2;
 const onLine = (v, size = SQUARE) => Math.abs(v - Math.round(v / size) * size) < EXACT;
-const onBorder = ([ax, az], [bx, bz]) =>
+export const onBorder = ([ax, az], [bx, bz]) =>
   (onLine(ax) && Math.abs(ax - bx) < EXACT) || (onLine(az) && Math.abs(az - bz) < EXACT);
 
 export function riverPieces(water) {
@@ -281,21 +281,38 @@ function bridgeOver(bed, water, road, { levelAt }, inTile) {
   }
 }
 
-function carriesRoad(deck, roads) {
-  const [x0, z0, x1, z1] = [Math.min, Math.max].flatMap((f) => [0, 1].map((k) => f(...deck.map((q) => q[k]))));
-  const beside = (x, z) =>
-    x > x0 - DECK.near && x < x1 + DECK.near && z > z0 - DECK.near && z < z1 + DECK.near && closeTo(x, z, deck);
+const roadLines = new WeakMap();
+export function roadLine(road) {
+  if (!roadLines.has(road)) {
+    const poly = new Poly(road.pts);
+    const [xs, zs] = [poly.p.map((q) => q.x), poly.p.map((q) => q.z)];
+    roadLines.set(road, { poly, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+  }
+  return roadLines.get(road);
+}
+
+export const overlap = (a, b, pad = 0) =>
+  a[0] < b[2] + pad && a[2] > b[0] - pad && a[1] < b[3] + pad && a[3] > b[1] - pad;
+
+function besideRoad(deck, box, roads, partsOf) {
   return roads.some((road) => {
-    if (!road.flat) return false;
-    const line = new Poly(road.pts);
-    return road.flat.some(([from, to]) => {
-      for (let s = from; s <= to; s += DECK.step) {
-        const q = line.at(s);
-        if (beside(q.x, q.z)) return true;
-      }
-      return false;
-    });
+    const line = roadLine(road);
+    return (
+      overlap(line.box, box, DECK.near) &&
+      partsOf(road)?.some(([from, to]) => {
+        for (let s = from; s <= to; s += DECK.step) {
+          const { x, z } = line.poly.at(s);
+          if (overlap([x, z, x, z], box, DECK.near) && closeTo(x, z, deck)) return true;
+        }
+        return false;
+      })
+    );
   });
+}
+
+export function boxOf(p) {
+  const [xs, zs] = [0, 1].map((k) => p.map((q) => q[k]));
+  return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
 
 function closeTo(x, z, p) {
@@ -310,13 +327,28 @@ function closeTo(x, z, p) {
   );
 }
 
-export function bridgeDecks(decoded, roads, square) {
-  return decoded
+export function decksOf(decoded, roads, square) {
+  const decks = decoded
     .flatMap(({ ground }) => ground?.decks || [])
-    .map((flat) => ({ whole: pairs(flat), piece: clipPolygon(pairs(flat), ...square) }))
-    .filter(({ whole, piece }) => piece.length > 2 && carriesRoad(whole, roads))
-    .map(({ piece }) => piece.flat());
+    .map(pairs)
+    .filter((deck) => overlap(boxOf(deck), square, DECK.around));
+  if (!decks.length) return [];
+  const flat = roads.filter((road) => road.flat);
+  const raised = roads.filter((road) => road.sections?.length);
+  return decks.filter((deck) => {
+    const box = boxOf(deck);
+    return (
+      besideRoad(deck, box, flat, (road) => road.flat) ||
+      !besideRoad(deck, box, raised, (road) => road.sections.map(({ s0, s1 }) => [s0, s1]))
+    );
+  });
 }
+
+export const bridgeDecks = (decks, square) =>
+  decks
+    .map((deck) => clipPolygon(deck, ...square))
+    .filter((piece) => piece.length > 2)
+    .map((piece) => piece.flat());
 
 function deckOver(bed, water, { p, box }, { pieces, levelAt }, onDeck) {
   const wet = pieces.filter((o) => o.box[0] < box[2] && o.box[2] > box[0] && o.box[1] < box[3] && o.box[3] > box[1]);

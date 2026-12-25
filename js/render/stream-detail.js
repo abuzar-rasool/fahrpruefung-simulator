@@ -152,7 +152,7 @@ export function rowOf(streets) {
 }
 
 const KERB_OFF = 0.9;
-const DRIVE_WIDTH = { service: 4.6, lane: 3.2 };
+export const DRIVE_WIDTH = { service: 4.6, lane: 3.2 };
 const TRUNK = 0.5;
 const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
 const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);

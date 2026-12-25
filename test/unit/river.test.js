@@ -6,7 +6,7 @@ import { decodeBuildingTile } from '../../js/core/tiles.js';
 import { MAP } from '../../js/core/map.js';
 import { pierFootings } from '../../js/render/bridges.js';
 import { GeoB } from '../../js/render/lod2mesh.js';
-import { RIVER, RIVER_ORDER, bridgeDecks, riverMeshes, riverPieces } from '../../js/render/river.js';
+import { RIVER, RIVER_ORDER, bridgeDecks, decksOf, riverMeshes, riverPieces } from '../../js/render/river.js';
 import { ripples } from '../../js/render/river-water.js';
 import { PROP_FIELDS, TREE_FIELDS, LAMP_TOPS, tileGround } from '../../js/render/stream-detail.js';
 import {
@@ -121,7 +121,7 @@ const road = (x, more) => ({ hw: 3, sw: 0, pts: [0, 80].map((z) => ({ x, z })), 
 const TWO_ROADS = [road(158, { flat: [[5, 75]] }), road(182, { flat: [[5, 75]] })];
 
 test('a deck closes the gap between two roads of a bridge, and the river goes on below it', () => {
-  const decks = bridgeDecks([{ ground: { decks: [DECK] } }], TWO_ROADS, [0, 0, 256, 256]);
+  const decks = bridgeDecks(decksOf([{ ground: { decks: [DECK] } }], TWO_ROADS, [0, 0, 256, 256]), [0, 0, 256, 256]);
   assert.deepEqual(decks, [DECK]);
   const open = meshesOf([WEST]);
   const { river, bed, surface } = meshesOf([WEST], { decks });
@@ -143,15 +143,18 @@ test('a deck has a side over the water, and no bank runs along it', () => {
 test('a deck at a map square has no side across the bridge', () => {
   const long = [230, 20, 280, 20, 280, 60, 230, 60];
   const roads = [road(240, { flat: [[5, 75]] })];
-  const [piece] = bridgeDecks([{ ground: { decks: [long] } }], roads, [0, 0, 256, 256]);
+  const [piece] = bridgeDecks(decksOf([{ ground: { decks: [long] } }], roads, [0, 0, 256, 256]), [0, 0, 256, 256]);
   const { bed } = meshesOf([WEST], { decks: [piece] });
   assert.ok(!points(bed).some(([x, y, z]) => x === 256 && y < -0.5 && y > -1 && z > 25 && z < 55));
 });
 
-test('only a bridge with a street at street level gets a deck', () => {
-  const decks = [{ ground: { decks: [DECK] } }, { ground: null }];
+test('a bridge at street level gets a deck, also a footbridge; a bridge with a raised street gets none', () => {
+  const tiles = [{ ground: { decks: [DECK] } }, { ground: null }];
   const square = [0, 0, 256, 256];
-  assert.deepEqual(bridgeDecks(decks, [road(158), road(230, { flat: [[5, 75]] })], square), []);
+  const raised = road(158, { sections: [{ s0: 5, s1: 75 }] });
+  assert.equal(decksOf(tiles, [road(230, { flat: [[5, 75]] })], square).length, 1);
+  assert.equal(decksOf(tiles, [road(158), road(182, { flat: [[5, 75]] })], square).length, 1);
+  assert.deepEqual(decksOf(tiles, [raised], square), []);
 });
 
 test('no edge stone stands on a deck', () => {
