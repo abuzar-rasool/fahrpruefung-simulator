@@ -1,6 +1,6 @@
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { MAP, START } from '../core/map.js';
+import { MAP, START, limitNow } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { signalSide } from '../core/roundabouts.js';
 import {
@@ -204,13 +204,29 @@ function sidewaysTo(g, w, room, d, dist) {
   if (!onAdvisoryLane(w)) return dist;
   return Math.abs(d + (room > BEHIND_BIKE.room ? roomForCyclists(g, [w]) : g.lo));
 }
+function junctionAhead(g) {
+  let front = g.poly.len - g.s - g.len / 2;
+  for (const c of [g.conn || g.next, ...(g.beyond || [])]) {
+    const within = !!g.conn && c === g.conn;
+    if (!within && c?.node.type !== 'pass') return { c, front };
+    front += (within ? 0 : c.poly.len) + c.out.lane[c.outIdx].len;
+  }
+  return {};
+}
+const TURN_SECONDS = 6.5;
+function turnsInFrontOf(g, w, room) {
+  const { c, front } = junctionAhead(g);
+  if (c?.turn !== 'right' || !w.carLane || w.conn?.node === c.node) return false;
+  const pace = ms(limitNow(c.in, SIM.env)) * g.v0f;
+  return (front - room - w.len) / Math.max(w.v, w.vb) < front / pace + TURN_SECONDS;
+}
 function stayBehindBikes(g, dt) {
   for (const w of TR.veh) {
     if (w.type !== 'bike' || hyp(w.x - g.x, w.z - g.z) > BEHIND_BIKE.reach || Math.cos(w.h - g.h) < 0.6) continue;
     const { ahead, d, dist } = onWayAhead(g, w);
     const room = ahead - (g.len + w.len) / 2;
     const beside = sidewaysTo(g, w, room, d, dist) - (g.wid + w.wid) / 2;
-    if (room < -1 || beside >= bikeGapNeed(g.e, w)) continue;
+    if (room < -1 || (beside >= bikeGapNeed(g.e, w) && !turnsInFrontOf(g, w, room))) continue;
     const spare = room - BEHIND_BIKE.room - BEHIND_BIKE.seconds * w.v;
     const pace = Math.max(0, w.v + spare * BEHIND_BIKE.ease);
     g.v = Math.max(Math.min(g.v, pace), g.v - BEHIND_BIKE.brake * dt);
