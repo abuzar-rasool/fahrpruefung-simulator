@@ -20,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars at a side street.** They no longer stand in your lane where two streets run together. They also do not start and stop again when you come.
 - **Trams in Frankfurt.** A tram keeps the junction free when you or another car wait on its track at red. Before, a drive could stop there for good.
 - **Right of way.** You get a mistake only when somebody with priority must brake hard because of you, not because of a queue, a red light or a person. The report says who had to brake, and from which street.
+- **Demo drive.** Before a right turn it stays behind a cyclist. Before, it could pass them just before the junction, and they had to brake hard.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.

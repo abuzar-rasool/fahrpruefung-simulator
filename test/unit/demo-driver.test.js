@@ -571,6 +571,34 @@ test('the demo drive stays behind a cyclist over two junctions close together', 
   }
 });
 
+test('the demo drive stays behind a cyclist before it turns right, so they need not brake', () => {
+  let driven = 0;
+  const goesOn = (c) =>
+    turnsOf({ nodeList: [c.node] }).find((q) => q.in === c.in && q.turn === 'straight' && !q.closed);
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP).filter(
+      (c) => c.turn === 'right' && c.in.advisory && c.node.prio?.includes(c.in.id) && lengthOf(c) > 60 && goesOn(c),
+    );
+    for (const way of evenly(places, 8))
+      for (const front of [70, 55].filter((metres) => metres + 3 < lengthOf(way))) {
+        driven++;
+        const rider = Object.assign(mkVeh('bike'), { v: 5, vb: 5 });
+        placeOnLane(rider, way.in, way.inIdx, lengthOf(way) - front + 22);
+        if (rider.carLane) Object.assign(rider, { next: goesOn(way), after: null });
+        let slowest = rider.v;
+        const each = () => {
+          if (rider.e === way.in && !rider.conn) slowest = Math.min(slowest, rider.v);
+        };
+        const faults = showTheWay([way], { v: ms(way.in.limit) * 0.85, front, others: [rider], each });
+        const name = `${id} ${way.id} from ${front} m`;
+        assert.ok(slowest > 4, `${name}: the cyclist slows down to ${slowest.toFixed(1)} m/s`);
+        assert.deepEqual(faults, [], name);
+      }
+  }
+  assert.ok(driven >= 30, `only ${driven} meetings`);
+});
+
 function onAutobahn(own, ...others) {
   MAP.town = null;
   town(1);
