@@ -30,7 +30,7 @@ import { INPUT, padSettle, readControls } from '../input/controls.js';
 import { placesFor } from '../sim/topic-places.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
-import { drawFrame, noGraphics } from '../render/view.js';
+import { behindThePlacePicture, drawFrame, noGraphics } from '../render/view.js';
 import { crashSounds } from '../audio/crash-sounds.js';
 import { audio, audioInit, audioUpdate, impact, sfx, speakStop } from '../audio/sound.js';
 import { uiSfx } from '../audio/uisfx.js';
@@ -300,7 +300,7 @@ export function frame(now) {
   workOnWorld();
   htTick();
   if (SIM.state === 'onboard') obFrame(real);
-  if (menuDemoVisible()) menuDemoStep(played);
+  if (menuDemoVisible() && !behindThePlacePicture()) menuDemoStep(played);
   if (SIM.state === 'look' || SIM.state === 'drive') faceGuardStep();
   const running = () => SIM.state === 'drive' || SIM.state === 'accident';
   if (running()) {

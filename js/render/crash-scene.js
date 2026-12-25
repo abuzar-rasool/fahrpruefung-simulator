@@ -180,10 +180,10 @@ export function crashSceneInit(scene, cockpit, renderer) {
   S.made = true;
 }
 
-export async function practiseCrash(cars, meshes, draw) {
+export async function practiseCrash(cars, meshes, draw, rest) {
   const pools = [S.chipMesh, S.dustMesh, S.steamMesh];
   const inside = [S.glass, S.bag, S.bagTwo];
-  const forget = practiseWrecks(cars, meshes);
+  const forget = await practiseWrecks(cars, meshes, rest);
   d.scale.setScalar(0);
   d.updateMatrix();
   for (const mesh of pools) {
