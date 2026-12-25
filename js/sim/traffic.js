@@ -483,6 +483,21 @@ function learnerBackedBy(P, seconds) {
     h,
   };
 }
+const ROLLS_UP_TO_LINE = { near: 32, slowest: 1 };
+function learnerAtLine(P, v) {
+  const c = v.conn || v.next;
+  if (!MAP.info.city || !c || P.jx || P.apNode !== c.node || !P.apConn || P.apConn.in === c.in) return null;
+  if (P.apDist <= 0 || P.apDist > ROLLS_UP_TO_LINE.near) return null;
+  const { e, dir, loc, len } = P;
+  const q = e.poly.at(dir === 0 ? e.len - e.trimB - len / 2 : e.trimA + len / 2);
+  return { x: leftX(q, -loc.d), z: leftZ(q, -loc.d), h: Math.atan2(q.dz, q.dx) + (dir === 0 ? 0 : Math.PI) };
+}
+function secondsToPass(v, metres) {
+  const pace = Math.max(ROLLS_UP_TO_LINE.slowest, Math.min(v.v, (v.conn || v.next).vmax));
+  const line = v.conn ? 0 : clamp(v.poly.len - v.s - v.len / 2, 0, metres);
+  return (2 * line) / (v.v + pace) + (metres - line + v.len) / pace;
+}
+const meetsAtLine = (P, v) => (metres, along) => P.v * secondsToPass(v, metres) > P.apDist - P.len / 2 + along;
 const ROOM_TO_BACK_UP = 6;
 const keptClear = (P, k) => (TR.learnerBacksUp && Math.cos(P.h - LS.h[k]) > 0.7 ? ROOM_TO_BACK_UP : 0);
 function insideArea(v, { x, z, h, len }) {
@@ -495,26 +510,30 @@ function playerLead(v, P, n) {
   const reach = Math.min(90, LS.reach + P.len / 2 + room);
   if (hyp(P.x - v.x, P.z - v.z) > reach) return;
   learnerInPath(P, P, n, room);
+  const atLine = learnerAtLine(P, v);
+  if (atLine) learnerInPath(P, atLine, n, room, meetsAtLine(P, v));
   if (learnerTurnsInto(P, v))
     for (const seconds of LEARNER_NEXT.seconds) learnerInPath(P, learnerSoon(P, seconds), n, room);
   if (TR.learnerBacksUp && P.sv < -0.05)
     for (const seconds of BACKING_NEXT.seconds) learnerInPath(P, learnerBackedBy(P, seconds), n, room);
 }
-function learnerInPath(P, pose, n, room) {
+function learnerInPath(P, pose, n, room, meets = null) {
   const cx = Math.cos(pose.h);
   const cz = Math.sin(pose.h);
   for (let k = 0; k < n; k++) {
     if (LS.d[k] - 1 > LEAD.gap) return;
     const x = LS.x[k] - pose.x;
     const z = LS.z[k] - pose.z;
-    const beyondEnd = Math.max(0, Math.abs(x * cx + z * cz) - P.len / 2);
+    const along = x * cx + z * cz;
+    const beyondEnd = Math.max(0, Math.abs(along) - P.len / 2);
     const beyondSide = Math.max(0, Math.abs(z * cx - x * cz) - P.wid / 2);
     if (beyondEnd * beyondEnd + beyondSide * beyondSide >= room * room) continue;
+    if (meets && !meets(LS.d[k], along)) continue;
     if (![k - 1, k, k + 1].some((q) => LS.l[clamp(q, 0, n - 1)] === (P.lv || 0))) continue;
     const g = Math.max(0, LS.d[k] - P.wid / 2 - 0.3 - keptClear(P, k));
     if (g < LEAD.gap) {
       LEAD.gap = g;
-      LEAD.lv = P.v * Math.max(0, Math.cos(pose.h - LS.h[k]));
+      LEAD.lv = meets ? 0 : P.v * Math.max(0, Math.cos(pose.h - LS.h[k]));
       LEAD.w = TR.player;
     }
     return;
