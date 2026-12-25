@@ -13,6 +13,7 @@
     "city:register": "node tools/register_city.js",
     "city:check": "node tools/city_check.js",
     "city:result": "node tools/city_result.js",
+    "city:pictures": "npm run build && node tools/city_pictures.js",
     "city:look": "node tools/city_look.js",
     "city:cover": "node tools/build_ground_cover.js",
     "city:bays": "node tools/city_bays.js",
