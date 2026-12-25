@@ -93,5 +93,6 @@
   "unit/tramways.test.js": 24,
   "integration/trams.test.js": 38,
   "unit/world-trams.test.js": 15,
+  "unit/keyboard-steering.test.js": 20,
   "integration/testbot-turns.test.js": 40
 }
