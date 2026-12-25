@@ -99,6 +99,7 @@ only waits. `result.txt` says if the city is ready, which steps were made and wh
 gave nothing, it says "not ready" and the reason. Start the same command again: it goes on after the last finished step.
 When you have looked at the city, publish it with `npm run city:add -- bamberg --from=.district-cache/online/bamberg`.
 
+- **The download failed** or your computer slept: `npm run city:bring -- <number of the run>` gets the finished files. They stay for 3 days.
 - **A second run** makes only what changed. It must come from the same branch: GitHub keeps finished steps and raw data for each branch.
 - **All data new:** add `--fresh`. **Proof that a build can be repeated:** `bamberg bamberg` builds it on two sets of computers and compares every file.
 - **Raw data** stay in the cache of GitHub, never in a download. Cities may use at most 5 of its 10 GB; the tests need the rest. GitHub

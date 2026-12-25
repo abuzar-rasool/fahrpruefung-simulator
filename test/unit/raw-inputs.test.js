@@ -7,7 +7,16 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { readOnline } from '../../tools/add_city.js';
 import { cached, emptySources } from '../../tools/build_street_facts.js';
-import { assemble, modulesOf, packSteps, runSteps, runTool, stepsNamed, whyAgain } from '../../tools/city_steps.js';
+import {
+  assemble,
+  checkCity,
+  modulesOf,
+  packSteps,
+  runSteps,
+  runTool,
+  stepsNamed,
+  whyAgain,
+} from '../../tools/city_steps.js';
 import {
   bringRaw,
   buildList,
@@ -20,7 +29,7 @@ import {
   stoppedResult,
   serversOf,
 } from '../../tools/city_builds.js';
-import { copyRaw, newFiles, oldCaches } from '../../tools/city_online.js';
+import { bringBack, copyRaw, newFiles, oldCaches } from '../../tools/city_online.js';
 import { parseAccidents } from '../../tools/city_accidents.js';
 import { CACHE, ROOT, cityRecord, cityRecords, extractFile } from '../../tools/city_sources.js';
 import {
@@ -435,4 +444,29 @@ test('the dated copy takes a file that differs only in the time of the answer, a
   const files = [{ name: 'borders.json', sha256: createHash('sha256').update(body).digest('hex') }];
   assert.deepEqual(await copyRaw(files, to, [cache], home), { kept: 1, missing: [], other: [] });
   assert.equal(fs.readFileSync(path.join(to, 'borders.json'), 'utf8'), body);
+});
+
+test('the check of a joined map gets its cells beside the city files, and they are back afterwards', (t) => {
+  const dir = path.join(folder(t), 'ulm');
+  put(dir, 'graph.json', '{}');
+  put(dir, 'cells/world.json', '{}');
+  const seen = [];
+  const result = (id, { dir: from, cells }) => {
+    seen.push(...fs.readdirSync(from), ...fs.readdirSync(cells));
+    return { id, faults: [], notes: [] };
+  };
+  checkCity({ dir, record: { id: 'ulm', cities: [{}] } }, result);
+  assert.deepEqual(seen, ['graph.json', 'world.json']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['cells', 'check.json', 'graph.json']);
+});
+
+test('a failed download is not called a build without a city', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const run = `raw-inputs-test-${process.pid}`;
+  const gh = (names) => (args) => {
+    if (args[0] === 'api') return JSON.stringify({ artifacts: names.map((name) => ({ name })) });
+    throw new Error('not logged in');
+  };
+  assert.throws(() => bringBack(gh(['city-ulm-1']), 'a/b', run), /download failed.*city:bring -- raw-inputs-test/);
+  assert.doesNotThrow(() => bringBack(gh(['part-ulm-1-map']), 'a/b', run));
 });

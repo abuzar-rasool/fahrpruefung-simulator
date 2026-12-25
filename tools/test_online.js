@@ -157,15 +157,14 @@ async function main([mode = 'ci', ...rest]) {
     const run = await findRun(target, KINDS[mode], commit);
     const result = await follow(target, run);
     report(target, run, result);
-    if (mode === 'build') {
-      bringBack(gh, target, run.databaseId);
-      attempt(
-        () => tidyCaches(gh, target, `refs/heads/${ref}`),
-        () => null,
-      );
-    }
     finished = true;
     if (result.conclusion !== 'success') process.exitCode = 1;
+    if (mode !== 'build') return;
+    attempt(
+      () => tidyCaches(gh, target, `refs/heads/${ref}`),
+      () => null,
+    );
+    bringBack(gh, target, run.databaseId);
   } finally {
     if (finished) removeBranch(remote, ref, commit);
   }
