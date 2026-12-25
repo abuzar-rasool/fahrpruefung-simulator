@@ -362,7 +362,7 @@ A real start is worth more than a convenient one. When a route from there is har
 Take the car park or the street of a real test centre, and name it "Start an der Prüfstelle" in the game. A mock test
 needs, near the start:
 
-- a traffic light within 800 m by road;
+- a traffic light within 1.5 km by road;
 - a straight country road with 70 km/h or more that takes at least 55 seconds, within 4.5 km of the start or 2.1 km of
   a named part of town that is at most 3.6 km away;
 - for the Autobahn part, two exits that are at most a few minutes apart.

@@ -71,6 +71,31 @@ test('a map whose houses lost their age is refused, also when only the tiles are
   assert.match(problemsOf(bare), /tiles hold 0 building ages/);
 });
 
+test('a house that a street hides completely still counts with its building age', (t) => {
+  let shown = 0;
+  let all = 0;
+  const dir = damaged(t, ({ dir, edit }) =>
+    edit('index.json', ({ buildings }) => {
+      for (const row of buildings.tiles) {
+        const file = path.join(dir, `t_${row[0]}_${row[1]}.bin`);
+        const { i, j, parts, flags, ground } = decodeBuildingTile(new Uint8Array(fs.readFileSync(file)));
+        const k = parts.findIndex((part) => part[4]);
+        if (k < 0) continue;
+        const [x, z] = parts[k][1];
+        const look = [{ k, flag: flags[k], strips: [[x - 300, z, x + 300, z, 300]] }];
+        const bytes = encodeBuildingTile(i, j, parts, flags, ground, look);
+        fs.writeFileSync(file, bytes);
+        row[3] = bytes.length;
+        all = parts.length;
+        shown = decodeBuildingTile(bytes).parts.length;
+        return;
+      }
+    }),
+  );
+  assert.equal(shown, all - 1);
+  assert.doesNotMatch(problemsOf(dir), /building ages/);
+});
+
 test('a city never credits an authority of another state or hides one it uses', (t) => {
   const dir = damaged(t, () => {});
   const saxony = { ...cityRecord(SMALL), state: 'DE-SN', lod2Bulk: undefined, trees: undefined };
