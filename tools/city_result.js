@@ -21,7 +21,8 @@ export function placesIn(text, M, geo) {
   });
 }
 
-const game = (id, { x, z }) => `?town=${id}&city=1&go=roam&at=${x}_${z}`;
+export const gameLink = ({ id, cities }, { x, z }) =>
+  `?${cities ? `world=${id}` : `town=${id}&city=1`}&go=roam&at=${x}_${z}`;
 
 function guarded(name, out, check) {
   try {
@@ -58,7 +59,7 @@ export function resultOf(id, { dir = packDir(id), manifest, cells, minutes = 5 }
   const withPlaces = (list) =>
     list.map((point) => ({
       ...point,
-      places: geo ? placesIn(point.what, M, geo).map((spot) => ({ ...spot, game: game(id, spot) })) : [],
+      places: geo ? placesIn(point.what, M, geo).map((spot) => ({ ...spot, game: gameLink(record, spot) })) : [],
     }));
   const all = [...lists, out];
   const faults = withPlaces(all.flatMap((list) => list.faults));
