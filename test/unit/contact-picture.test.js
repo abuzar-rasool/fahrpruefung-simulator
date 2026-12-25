@@ -31,7 +31,7 @@ function emptyStreets() {
 
 function leavingCar(id) {
   const v = mkVeh('car');
-  Object.assign(v, { aggr: false, v0f: 0.75, pull: { t: 3, wait: 2.4, go: true } });
+  Object.assign(v, { aggr: false, v0f: 0.75, pull: { t: 3, wait: 2.4, go: true, usual: 0.9 } });
   placeOnLane(v, MAP.edges[id], 0, 20);
   v.lo = -2.2;
   setPose(v);
