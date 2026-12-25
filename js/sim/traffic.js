@@ -1206,6 +1206,28 @@ export function boxGap(W, x, z, ext = 0) {
   const b = Math.abs(rz * ch - rx * sh) - (W.wid || 1.8) / 2;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
 }
+const SWINGS_OUT = { near: 4, beyond: 5, step: 0.25, spare: 0.2, len: 4.5, wid: 2 };
+const outlines = new WeakMap();
+function outlineOf(c) {
+  if (outlines.has(c)) return outlines.get(c);
+  const { poly, out, outIdx } = c;
+  const { beyond, step, len, wid } = SWINGS_OUT;
+  const exit = out.lane[outIdx];
+  const most = step / (TIGHTEST_TURN * len);
+  const cars = [];
+  let h = poly.heading(0);
+  for (let s = 0; s <= poly.len + beyond; s += step) {
+    const q = s > poly.len ? exit.at(Math.min(s - poly.len, exit.len)) : poly.at(s);
+    h += clamp(wrapPi(Math.atan2(q.dz, q.dx) - h), -most, most);
+    cars.push({ ...q, h, len, wid });
+  }
+  outlines.set(c, cars);
+  return cars;
+}
+function frontSwingsInto(c, { len, wid }, { x, z, h }) {
+  const learner = { x, z, h, len: len + SWINGS_OUT.spare, wid: wid + SWINGS_OUT.spare };
+  return outlineOf(c).some((car) => contactTime(car, learner) < Infinity);
+}
 const ROLLS_UP = 4;
 function learnerAtLineOnPath(v, n, c, front) {
   const W = TR.player;
@@ -1217,7 +1239,9 @@ function learnerAtLineOnPath(v, n, c, front) {
     const p = c.poly.at(s);
     if (boxGap(W, p.x, p.z, ext) < STOP_ROOM) return true;
   }
-  return false;
+  if (v.type === 'bike') return false;
+  const learner = ext ? learnerAtLine(W, v) : W.apDist < SWINGS_OUT.near && W;
+  return !!learner && frontSwingsInto(c, W, learner);
 }
 const leftsCross = (c, o, v) =>
   v.isGhost &&
