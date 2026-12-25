@@ -1284,8 +1284,19 @@ html.boot-away body {
 html.boot-slow #bootSlow {
   visibility: visible;
 }
+#bootVersion {
+  align-self: end;
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
 html.boot-fail :is(#bootSlow, .bootBar) {
   display: none;
+}
+@media (max-width: 900px) {
+  #boot {
+    grid-template-rows: auto auto 1fr;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   #boot,
