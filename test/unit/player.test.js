@@ -602,3 +602,9 @@ test('in a town corner at 10 km/h a held steer key reaches 90% of its turn rate 
   }
   assert.ok(t < 0.9, `took ${t.toFixed(2)} s`);
 });
+
+test('a new drive starts without the lane number of the last one', () => {
+  car({ ln: 2 });
+  car();
+  assert.equal(P.ln, 0);
+});
