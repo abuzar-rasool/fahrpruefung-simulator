@@ -547,7 +547,7 @@ export function meshTile(job) {
   if (shell) shell.append(G.plain, start, firstIndex);
   const meshes = [];
   const square = [ox, oz, ox + size, oz + size];
-  const decks = detail ? decksOf(decoded, roads) : [];
+  const decks = detail ? decksOf(decoded, roads, square) : [];
   const rails = detail ? railMesh(bridgeRails({ roads, near: mine, decoded, decks, square }), square) : null;
   if (rails?.n) meshes.push({ mat: 'plain', shadow: true, ...pack(rails, ox, oz) });
   const water = detail

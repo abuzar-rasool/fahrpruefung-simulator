@@ -2,7 +2,7 @@ import { BUILDING_TILE } from '../core/tiles.js';
 import { Poly, addAll, hyp } from '../core/util.js';
 import { BRIDGE, COLOUR } from './bridges.js';
 import { GeoB } from './lod2mesh.js';
-import { onBorder, pointIn } from './river.js';
+import { boxOf, onBorder, overlap, pointIn, roadLine } from './river.js';
 import { DRIVE_WIDTH, pairs } from './stream-detail.js';
 
 const RAIL = {
@@ -17,40 +17,68 @@ const RAIL = {
   lead: 1,
   wide: 2.5,
   square: 5,
-  town: 60,
+  around: 40,
+  seen: 4,
   same: 0.4,
+  bend: 0.03,
 };
 const HOUSE_ROOM = 0.2;
 const POST = 0.06;
+const ROW = 8;
 
-const boxOf = (p) => {
-  const [xs, zs] = [0, 1].map((k) => p.map((q) => q[k]));
-  return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-};
 function inBox(box, x, z, pad = 0) {
   const [x0, z0, x1, z1] = box;
   return x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad;
 }
-const areasOf = (polygons) => polygons.map((p) => ({ p, box: boxOf(p) }));
-const areaAt = (areas, x, z) => areas.find(({ p, box }) => inBox(box, x, z) && pointIn(x, z, p));
+const areasOf = (polygons) => polygons.map((p) => ({ p, box: boxOf(p), rows: null }));
 
-function insideHouse(decoded) {
-  const houses = decoded.flatMap(({ parts }) => parts.map(([, at]) => at));
-  return ({ x, z }) =>
-    houses.some(([hx, hz, hl, hw, turn = 0]) => {
-      const [dx, dz, c, s] = [x - hx, z - hz, Math.cos(turn), Math.sin(turn)];
-      return Math.abs(dx * c + dz * s) < hl + HOUSE_ROOM && Math.abs(dz * c - dx * s) < hw + HOUSE_ROOM;
-    });
+function rowsOf({ p, box }) {
+  const rows = Array.from({ length: Math.floor((box[3] - box[1]) / ROW) + 1 }, () => []);
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length];
+    const [low, high] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])].map((z) => Math.floor((z - box[1]) / ROW));
+    for (let row = low; row <= high; row++) rows[row].push([a, b]);
+  });
+  return rows;
 }
 
-function besideRoads(roads) {
-  const lines = roads.map((road) => ({ road, poly: new Poly(road.pts), box: boxOf(road.pts.map((p) => [p.x, p.z])) }));
-  return ({ x, z }, gap, self) =>
-    lines.some(({ road, poly, box }) => {
-      const reach = road.hw + road.sw + gap;
-      return road !== self && inBox(box, x, z, reach) && poly.project(x, z).dist < reach;
-    });
+function areaAt(areas, x, z) {
+  for (const area of areas) {
+    if (!inBox(area.box, x, z)) continue;
+    area.rows ??= rowsOf(area);
+    let inside = false;
+    for (const [[ax, az], [bx, bz]] of area.rows[Math.floor((z - area.box[1]) / ROW)])
+      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+    if (inside) return area;
+  }
+  return null;
 }
+
+function housesNear(decoded, square) {
+  const houses = [];
+  for (const { parts } of decoded)
+    for (const [, [x, z, hl, hw, turn = 0]] of parts) {
+      const r = hyp(hl, hw) + HOUSE_ROOM;
+      if (inBox(square, x, z, RAIL.around + r))
+        houses.push({ x, z, hl, hw, c: Math.cos(turn), s: Math.sin(turn), box: [x - r, z - r, x + r, z + r] });
+    }
+  return houses;
+}
+
+const inHouse = (houses, { x, z }) =>
+  houses.some((house) => {
+    if (!inBox(house.box, x, z)) return false;
+    const { hl, hw, c, s } = house;
+    const [dx, dz] = [x - house.x, z - house.z];
+    return Math.abs(dx * c + dz * s) < hl + HOUSE_ROOM && Math.abs(dz * c - dx * s) < hw + HOUSE_ROOM;
+  });
+
+const onRoad = (roads, { x, z }, gap) =>
+  roads.some((road) => {
+    const reach = road.hw + road.sw + gap;
+    const { box, poly } = roadLine(road);
+    return inBox(box, x, z, reach) && poly.project(x, z).dist < reach;
+  });
 
 function deckEdge(at, decks, water) {
   const area = (d) => {
@@ -104,8 +132,14 @@ function freeRuns(points, free) {
 const lengthOf = (points) =>
   points.reduce((sum, p, k) => (k ? sum + hyp(p.x - points[k - 1].x, p.z - points[k - 1].z) : 0), 0);
 
-function roadRails(road, decks, water, taken, inHouse) {
-  const line = new Poly(road.pts);
+const nearBox = (areas, box, pad) => areas.filter((area) => overlap(area.box, box, pad));
+
+function roadRails(road, allDecks, allWater, square, roads, allHouses) {
+  const { poly: line, box } = roadLine(road);
+  const decks = nearBox(allDecks, box, 0);
+  const water = decks.length ? nearBox(allWater, box, RAIL.reach) : [];
+  const others = roads.filter((other) => other !== road && overlap(roadLine(other).box, box, RAIL.around));
+  const houses = nearBox(allHouses, box, RAIL.reach);
   const usual = road.hw + road.sw + BRIDGE.beside;
   const runs = [];
   for (const [a, b] of road.flat)
@@ -115,7 +149,7 @@ function roadRails(road, decks, water, taken, inHouse) {
         const q = line.at(a + ((b - a) * k) / parts);
         return (d) => ({ x: q.x - q.dz * side * d, z: q.z + q.dx * side * d });
       });
-      const known = across.map((at) => deckEdge(at, decks, water));
+      const known = across.map((at) => (decks.length ? deckEdge(at, decks, water) : null));
       const edges = filled(known);
       const lead = RAIL.square / BRIDGE.piece;
       const first = known.findIndex((edge) => edge !== null) - lead;
@@ -126,9 +160,9 @@ function roadRails(road, decks, water, taken, inHouse) {
         return { ...at(out), post: k % RAIL.posts === 0, at, out, onSquare };
       });
       const free = ({ x, z, at, out, onSquare }) => {
-        if (onSquare) return false;
-        for (let d = usual; d < out; d++) if (taken(at(d), BRIDGE.gap, road)) return false;
-        return !taken({ x, z }, BRIDGE.gap, road) && (out === usual || !inHouse({ x, z }));
+        if (onSquare || !inBox(square, x, z, RAIL.seen)) return false;
+        for (let d = usual; d < out; d++) if (onRoad(others, at(d), BRIDGE.gap)) return false;
+        return !onRoad(others, { x, z }, BRIDGE.gap) && (out === usual || !inHouse(houses, { x, z }));
       };
       for (const points of freeRuns(row, free)) runs.push({ points, lift: road.sw ? BRIDGE.walk : 0 });
     }
@@ -142,7 +176,9 @@ function outwardOf(a, b, p) {
   return inward ? [-nx, -nz] : [nx, nz];
 }
 
-function deckRails({ p }, decks, water, file, blocked) {
+function deckRails({ p, box }, allDecks, allWater, { file, square }, blocked) {
+  if (!overlap(box, square, RAIL.seen)) return [];
+  const [decks, water] = [allDecks, allWater].map((areas) => nearBox(areas, box, RAIL.bank));
   const pieces = p.flatMap((a, i) => {
     const b = p[(i + 1) % p.length];
     const [ox, oz] = outwardOf(a, b, p);
@@ -154,35 +190,44 @@ function deckRails({ p }, decks, water, file, blocked) {
       return !!areaAt(water, ...probe) && !areaAt(decks, ...probe);
     };
     const middles = Array.from({ length: parts }, (_, k) => at((k + 0.5) / parts));
-    const isEnd = middles.filter((q) => inBox(file, ...out(q, RAIL.bank)) && !isWet(q, RAIL.bank)).length > parts / 2;
+    const inSight = middles.map((q) => inBox(square, q.x, q.z, RAIL.seen));
+    if (onBorder(a, b) || !inSight.some(Boolean)) return middles.map(() => ({ open: false }));
+    const every = Math.ceil(parts / 8);
+    const samples = middles.filter((q, k) => k % every === every >> 1);
+    const dry = samples.filter((q) => inBox(file, ...out(q, RAIL.bank)) && !isWet(q, RAIL.bank));
+    const isEnd = dry.length > samples.length / 2;
     return middles.map((q, k) => {
       const seam = !inBox(file, ...out(q, RAIL.probe));
-      const open = !onBorder(a, b) && !isEnd && isWet(q, seam ? RAIL.seam : RAIL.probe) && !blocked(q);
+      const open = inSight[k] && !isEnd && isWet(q, seam ? RAIL.seam : RAIL.probe) && !blocked(q);
       return { from: at(k / parts), to: at((k + 1) / parts), open };
     });
   });
   const start = pieces.findIndex(({ open }) => !open) + 1;
   const runs = [[]];
-  for (const { from, to, open } of [...pieces.slice(start), ...pieces.slice(0, start)]) {
+  for (let k = 0; k < pieces.length; k++) {
+    const n = (start + k) % pieces.length;
+    const { from, to, open } = pieces[n];
     const run = runs.at(-1);
+    if (open && !run.length) run.push({ ...from, post: n % RAIL.posts === 0 });
     if (!open) runs.push([]);
-    else addAll(run, run.length ? [to] : [from, to]);
+    else run.push({ ...to, post: (n + 1) % RAIL.posts === 0 });
   }
-  return runs
-    .filter(longEnough)
-    .map((run) => ({ points: run.map((q, k) => ({ ...q, post: k % RAIL.posts === 0 })), lift: 0 }));
+  return runs.filter(longEnough).map((points) => ({ points, lift: 0 }));
 }
 
-function waysOverWater(decoded, decks, water) {
+function waysOverWater(decoded, decks, water, square) {
+  if (!water.length) return [];
   return Object.entries(DRIVE_WIDTH).flatMap(([kind, width]) =>
     decoded
-      .flatMap(({ ground }) => ground?.[kind] || [])
-      .map((flat) => {
-        const line = new Poly(pairs(flat).map(([x, z]) => ({ x, z })));
+      .flatMap(({ ground }) => (ground?.[kind] || []).map(pairs))
+      .map((way) => ({ way, box: boxOf(way) }))
+      .filter(({ box }) => overlap(box, square, RAIL.seen) && water.some((area) => overlap(box, area.box)))
+      .map(({ way, box }) => {
+        const line = new Poly(way.map(([x, z]) => ({ x, z })));
         const parts = Math.max(1, Math.ceil(line.len / BRIDGE.piece));
         const stations = Array.from({ length: parts + 1 }, (_, k) => line.at((line.len * k) / parts));
         const wet = stations.map(({ x, z }) => !!areaAt(water, x, z) && !areaAt(decks, x, z));
-        return { line, width, stations, wet };
+        return { line, box, width, stations, wet };
       })
       .filter(({ wet }) => wet.some(Boolean)),
   );
@@ -203,38 +248,44 @@ function wayRails({ stations, wet, width }, blocked) {
   });
 }
 
-function nearFile({ pts }, file) {
-  const [x0, z0, x1, z1] = file;
-  const [left, top, right, bottom] = boxOf(pts.map(({ x, z }) => [x, z]));
-  return left < x1 + RAIL.town && right > x0 - RAIL.town && top < z1 + RAIL.town && bottom > z0 - RAIL.town;
-}
-
 export function bridgeRails({ roads, near, decoded, decks, square }) {
   const size = BUILDING_TILE.size;
   const [i, j] = [Math.floor(square[0] / size), Math.floor(square[1] / size)];
   const file = [i * size, j * size, (i + 1) * size, (j + 1) * size];
-  const flat = roads.filter((road) => road.flat && nearFile(road, file));
-  const water = areasOf(decoded.flatMap(({ ground }) => ground?.water || []).map(pairs));
+  const flat = roads.filter((road) => road.flat && overlap(roadLine(road).box, square, RAIL.around));
+  const water = areasOf(decoded.flatMap(({ ground }) => ground?.water || []).map(pairs)).filter(({ box }) =>
+    overlap(box, square, RAIL.around),
+  );
   if (!flat.length && !water.length) return [];
   const areas = areasOf(decks);
-  const taken = besideRoads([...near].map((i) => roads[i]));
-  const inHouse = insideHouse(decoded);
-  const runs = flat.flatMap((road) => roadRails(road, areas, water, taken, inHouse));
-  const beside = runs.flatMap(({ points }) => points);
-  const railed = (q) => beside.some((p) => hyp(p.x - q.x, p.z - q.z) < RAIL.same);
-  const blocked = (q) => taken(q, RAIL.room) || inHouse(q);
-  for (const deck of areas)
+  const others = near.map((i) => roads[i]);
+  const houses = housesNear(decoded, square);
+  const runs = flat.flatMap((road) => roadRails(road, areas, water, square, others, houses));
+  const beside = runs.flatMap(({ points }) => points.filter(({ x, z }) => inBox(square, x, z, 2 * RAIL.seen)));
+  const railed = ({ x, z }) => beside.some((p) => Math.abs(p.x - x) < RAIL.same && Math.abs(p.z - z) < RAIL.same);
+  const blockedIn = (box) => {
+    const [streets, walls] = [
+      others.filter((road) => overlap(roadLine(road).box, box, RAIL.around)),
+      nearBox(houses, box, RAIL.seen),
+    ];
+    return (q) => onRoad(streets, q, RAIL.room) || inHouse(walls, q);
+  };
+  for (const deck of areas) {
+    const blocked = blockedIn(deck.box);
     addAll(
       runs,
-      deckRails(deck, areas, water, file, (q) => blocked(q) || railed(q)),
+      deckRails(deck, areas, water, { file, square }, (q) => railed(q) || blocked(q)),
     );
-  const ways = waysOverWater(decoded, areas, water);
+  }
+  const ways = waysOverWater(decoded, areas, water, square);
   const onOther = (self, { x, z }) => ways.some((way) => way !== self && way.line.project(x, z).dist < way.width / 2);
-  for (const way of ways)
+  for (const way of ways) {
+    const blocked = blockedIn(way.box);
     addAll(
       runs,
       wayRails(way, (q) => blocked(q) || onOther(way, q)),
     );
+  }
   return runs;
 }
 
@@ -252,21 +303,34 @@ function inside([x0, z0, x1, z1], a, b) {
   return from < to ? [from, to] : null;
 }
 
-const isCorner = (p, k, points) => {
-  const [before, after] = [points[k - 1], points[k + 1]];
-  if (!before || !after) return true;
-  return Math.abs((p.x - before.x) * (after.z - p.z) - (p.z - before.z) * (after.x - p.x)) > 0.002;
-};
+const awayFrom = (a, b, p) =>
+  Math.abs((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)) / (hyp(b.x - a.x, b.z - a.z) || 1);
+
+function cornersOf(points) {
+  const corners = [points[0]];
+  let from = 0;
+  for (let k = 2; k < points.length; k++) {
+    let straight = true;
+    for (let n = from + 1; n < k && straight; n++) straight = awayFrom(points[from], points[k], points[n]) < RAIL.bend;
+    if (straight) continue;
+    from = k - 1;
+    corners.push(points[from]);
+  }
+  return [...corners, points.at(-1)];
+}
 
 export function railMesh(runs, square) {
   const g = new GeoB();
   const [x0, z0, x1, z1] = square;
-  const bar = (H, L, lift, y, height, width, colour) => {
+  const bar = (H, L, y, height, width, colour) => {
+    const [side, top] = [width / 2, y + height];
     g.color(colour);
-    g.box(H, 0, L, -width / 2, width / 2, lift + y, lift + y + height);
+    g.quad(H(0, side, y), H(L, side, y), H(L, side, top), H(0, side, top));
+    g.quad(H(L, -side, y), H(0, -side, y), H(0, -side, top), H(L, -side, top));
+    g.quad(H(0, side, top), H(L, side, top), H(L, -side, top), H(0, -side, top));
   };
   for (const { points, lift } of runs) {
-    const corners = points.filter(isCorner);
+    const corners = cornersOf(points);
     for (let k = 1; k < corners.length; k++) {
       const [a, b] = [corners[k - 1], corners[k]];
       const part = inside(square, a, b);
@@ -276,9 +340,10 @@ export function railMesh(runs, square) {
       const [x, z] = [a.x + dx * part[0], a.z + dz * part[0]];
       const H = (u, f, y) => [x + (dx * u - dz * f) / L, y, z + (dz * u + dx * f) / L];
       const length = L * (part[1] - part[0]);
-      bar(H, length, 0, -0.05, lift + 0.15, 0.3, COLOUR.parapet);
-      bar(H, length, lift, BRIDGE.parapet - 0.06, 0.06, 0.08, COLOUR.post);
-      for (const y of [0.4, 0.72]) bar(H, length, lift, y, 0.04, 0.04, COLOUR.rail);
+      g.color(COLOUR.parapet);
+      g.box(H, 0, length, -0.15, 0.15, -0.05, lift + 0.1);
+      bar(H, length, lift + BRIDGE.parapet - 0.06, 0.06, 0.08, COLOUR.post);
+      for (const y of [0.4, 0.72]) bar(H, length, lift + y, 0.04, 0.04, COLOUR.rail);
     }
     points.forEach((p, k) => {
       const toEnd = Math.min(k, points.length - 1 - k);
@@ -287,7 +352,14 @@ export function railMesh(runs, square) {
       const L = hyp(b.x - a.x, b.z - a.z) || 1;
       const [dx, dz] = [(b.x - a.x) / L, (b.z - a.z) / L];
       const H = (u, f, y) => [p.x + dx * u - dz * f, y, p.z + dz * u + dx * f];
-      bar((u, f, y) => H(u - POST / 2, f, y), POST, lift, 0, BRIDGE.parapet, POST, COLOUR.post);
+      const [r, foot, top] = [POST / 2, lift, lift + BRIDGE.parapet - 0.05];
+      const corners = [H(-r, r, 0), H(r, r, 0), H(r, -r, 0), H(-r, -r, 0)];
+      const at = (q, y) => [q[0], y, q[2]];
+      g.color(COLOUR.post);
+      corners.forEach((q, n) => {
+        const next = corners[(n + 1) % 4];
+        g.quad(at(q, foot), at(next, foot), at(next, top), at(q, top));
+      });
     });
   }
   return g;

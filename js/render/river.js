@@ -20,7 +20,7 @@ const PROFILE = [
 const SEAM = { unknown: 0.5, grass: 1 };
 const COPING = { width: 0.42, height: 0.14, colour: 0xc2bbac };
 const UNDER_BRIDGE = 0x5c5c5c;
-const DECK = { y: -0.05, down: 0.75, near: 12, step: 4, colour: 0x77746c, side: 0xaaa598 };
+const DECK = { around: 40, y: -0.05, down: 0.75, near: 12, step: 4, colour: 0x77746c, side: 0xaaa598 };
 
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
 
@@ -281,27 +281,39 @@ function bridgeOver(bed, water, road, { levelAt }, inTile) {
   }
 }
 
-function besideRoad(deck, roads, partsOf) {
-  const [x0, z0, x1, z1] = [Math.min, Math.max].flatMap((f) => [0, 1].map((k) => f(...deck.map((q) => q[k]))));
-  const beside = (x, z) =>
-    x > x0 - DECK.near && x < x1 + DECK.near && z > z0 - DECK.near && z < z1 + DECK.near && closeTo(x, z, deck);
+const roadLines = new WeakMap();
+export function roadLine(road) {
+  if (!roadLines.has(road)) {
+    const poly = new Poly(road.pts);
+    const [xs, zs] = [poly.p.map((q) => q.x), poly.p.map((q) => q.z)];
+    roadLines.set(road, { poly, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] });
+  }
+  return roadLines.get(road);
+}
+
+export const overlap = (a, b, pad = 0) =>
+  a[0] < b[2] + pad && a[2] > b[0] - pad && a[1] < b[3] + pad && a[3] > b[1] - pad;
+
+function besideRoad(deck, box, roads, partsOf) {
   return roads.some((road) => {
-    const parts = partsOf(road);
-    if (!parts?.length) return false;
-    const line = new Poly(road.pts);
-    return parts.some(([from, to]) => {
-      for (let s = from; s <= to; s += DECK.step) {
-        const q = line.at(s);
-        if (beside(q.x, q.z)) return true;
-      }
-      return false;
-    });
+    const line = roadLine(road);
+    return (
+      overlap(line.box, box, DECK.near) &&
+      partsOf(road)?.some(([from, to]) => {
+        for (let s = from; s <= to; s += DECK.step) {
+          const { x, z } = line.poly.at(s);
+          if (overlap([x, z, x, z], box, DECK.near) && closeTo(x, z, deck)) return true;
+        }
+        return false;
+      })
+    );
   });
 }
 
-const atStreetLevel = (deck, roads) =>
-  besideRoad(deck, roads, (road) => road.flat) ||
-  !besideRoad(deck, roads, (road) => road.sections?.map(({ s0, s1 }) => [s0, s1]));
+export function boxOf(p) {
+  const [xs, zs] = [0, 1].map((k) => p.map((q) => q[k]));
+  return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+}
 
 function closeTo(x, z, p) {
   return (
@@ -315,11 +327,22 @@ function closeTo(x, z, p) {
   );
 }
 
-export const decksOf = (decoded, roads) =>
-  decoded
+export function decksOf(decoded, roads, square) {
+  const decks = decoded
     .flatMap(({ ground }) => ground?.decks || [])
     .map(pairs)
-    .filter((deck) => atStreetLevel(deck, roads));
+    .filter((deck) => overlap(boxOf(deck), square, DECK.around));
+  if (!decks.length) return [];
+  const flat = roads.filter((road) => road.flat);
+  const raised = roads.filter((road) => road.sections?.length);
+  return decks.filter((deck) => {
+    const box = boxOf(deck);
+    return (
+      besideRoad(deck, box, flat, (road) => road.flat) ||
+      !besideRoad(deck, box, raised, (road) => road.sections.map(({ s0, s1 }) => [s0, s1]))
+    );
+  });
+}
 
 export const bridgeDecks = (decks, square) =>
   decks

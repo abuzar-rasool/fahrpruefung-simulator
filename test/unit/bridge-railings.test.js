@@ -32,7 +32,7 @@ function railingsOf(id) {
     const [i, j] = key.split(',').map(Number);
     const decoded = buildingTilesFor(i, j).map(tile);
     const square = squareOf(i, j);
-    for (const run of bridgeRails({ roads, near, decoded, decks: decksOf(decoded, roads), square }))
+    for (const run of bridgeRails({ roads, near, decoded, decks: decksOf(decoded, roads, square), square }))
       points.push(...run.points.filter((p) => inside(square, p)).map((p) => ({ ...p, near })));
   }
   return { roads, points };
@@ -80,7 +80,7 @@ function railsAt(roads, ground, { file = [0, 0], tile = file.map((v) => 2 * v) }
   const decoded = [{ i: file[0], j: file[1], parts: [], ground: { water: [RIVER], ...ground } }];
   const near = roads.map((_, i) => i);
   const square = squareOf(...tile);
-  const runs = bridgeRails({ roads, near, decoded, decks: decksOf(decoded, roads), square });
+  const runs = bridgeRails({ roads, near, decoded, decks: decksOf(decoded, roads, square), square });
   return { runs, square, points: runs.flatMap(({ points }) => points) };
 }
 
@@ -148,11 +148,11 @@ test('a bridge that goes on in the next map tile or map file has no gap in the r
   const length = ({ runs, square }) => {
     const { pos } = railMesh(runs, square);
     const top = [];
-    for (let k = 0; k < pos.length; k += 60) {
-      const box = Array.from({ length: 20 }, (_, n) => pos.slice(k + 3 * n, k + 3 * n + 3));
-      const xs = box.map(([x]) => x);
+    for (let k = 0; k < pos.length; k += 12) {
+      const xs = [0, 3, 6, 9].map((n) => pos[k + n]);
+      const isTop = [1, 4, 7, 10].every((n) => Math.abs(pos[k + n] - BRIDGE.parapet) < 1e-6);
       const bar = Math.max(...xs) - Math.min(...xs);
-      if (Math.max(...box.map(([, y]) => y)) === BRIDGE.parapet && bar > 0.1) top.push(bar);
+      if (isTop && bar > 0.1) top.push(bar);
     }
     return top.reduce((a, b) => a + b, 0);
   };
