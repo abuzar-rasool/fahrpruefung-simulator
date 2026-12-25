@@ -12,6 +12,7 @@ import { roadWorks } from '../../js/render/road-works.js';
 import { worldCover } from '../../js/render/ground-cover.js';
 import { mapRoads, roadIndex } from '../../js/render/stream-mesh.js';
 import { plateAt } from '../../js/render/world.js';
+import { NAME_BACK } from '../../js/render/sign-tiles.js';
 import { squareAt } from '../../js/render/squares.js';
 import { signQuad, worldSquares } from '../../js/render/world-squares.js';
 import { bakeWorld, cellText } from '../../tools/split_world.js';
@@ -120,7 +121,7 @@ test('plate vertices keep the upper elevation separate from the far z coordinate
   ]);
 });
 
-test('street names own two square-local textures with independent front and rear artwork', () => {
+test('a square brings the street names it shows, and their backs come from the picture that all signs share', () => {
   const before = globalThis.document;
   try {
     const draws = [];
@@ -141,16 +142,19 @@ test('street names own two square-local textures with independent front and rear
         props: { signs: [{ type: 'sn:Weg', x: 200, z: 110, h: 0, height: 2, baseY: 0, hh: 0.3, w: 1.75 }] },
       },
     };
-    const image = { width: 256 };
-    const squares = worldSquares(M, { art: () => ({ canvas: image, ratio: 0.4 }), plateAt, uv: new Map() });
+    const images = { 'sn:Weg': { width: 256 } };
+    const art = (type) => ({ canvas: images[type], ratio: 0.4 });
+    const blank = [0.25, 0.5, 0.375, 0.625];
+    const squares = worldSquares(M, { art, plateAt, uv: new Map([[NAME_BACK, blank]]) });
     const made = finish(squares.build('0,0'));
-    assert.deepEqual(
-      made.map((m) => m.name),
-      ['front', 'back'],
-    );
-    assert.equal(draws[0], image);
-    assert.equal(draws[1], made[0].material.map.image);
-    assert.notEqual(made[1].material.map.image, made[0].material.map.image);
+    const back = made.find(({ name }) => name === 'back');
+    const front = made.find(({ name }) => name === 'front');
+    assert.equal(made.length, 2);
+    assert.deepEqual(draws, [images['sn:Weg']]);
+    assert.ok(front.material.map.image);
+    assert.equal(back.material, undefined);
+    const { array } = back.geometry.attributes.uv;
+    assert.deepEqual([Math.min(...array), Math.max(...array)], [0.25, 0.625]);
     assert.deepEqual(finish(squares.build('1,0')), []);
   } finally {
     if (before === undefined) delete globalThis.document;
