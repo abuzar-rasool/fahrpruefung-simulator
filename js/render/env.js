@@ -795,9 +795,9 @@ function envReflect() {
 export function envTexturesReady() {
   return Promise.all([loadPictures(), ENV.missingSky && loadSky(ENV.missingSky)]);
 }
-function surfaceData(m) {
+function surfaceData(m, keepsShader = false) {
   const data = { ...m.userData };
-  if (renderer.gpuEnv) delete data.envP;
+  if (renderer.gpuEnv || !keepsShader) delete data.envP;
   return data;
 }
 const STONE_PHOTOS = {
@@ -932,7 +932,7 @@ function envSurfaces() {
         if (MAP.info?.city && m.map.macro === 0.1) n.color.multiplyScalar(0.72);
         n.onBeforeCompile = m.onBeforeCompile;
         if (m.customProgramCacheKey) n.customProgramCacheKey = m.customProgramCacheKey;
-        n.userData = surfaceData(m);
+        n.userData = surfaceData(m, true);
         n.map.macro = m.map.macro;
         envPatina(n, S.tone);
         if (finish && m.userData.roadKind != null) finish(n, m.userData.roadKind);

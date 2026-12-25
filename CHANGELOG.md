@@ -19,6 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Starts faster, drives smoother.** The menu needs less than half of the download from before. People and trees come while you read it. Each picture of the drive takes less work.
 
 ### Fixed
+- **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
 - **Bridges over rivers.** No wall stands in the middle of a bridge any more, for example at the Marienbrücke in Bamberg.
 - **Search for a street.** The drive starts on the street you chose. If you cannot start there, the button says that you start nearby.
 
@@ -32,6 +33,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Leichter lenken mit der Tastatur.** Kurzes Drücken wirkt früher, und das Lenkrad kommt schneller zurück. Du bleibst leichter in deiner Spur.
 - **Startet schneller, fährt flüssiger.** Das Menü braucht weniger als die Hälfte des Downloads von vorher. Menschen und Bäume kommen, während du es liest. Jedes Bild der Fahrt braucht weniger Rechenzeit.
 - **Straße suchen.** Die Fahrt beginnt auf der gewählten Straße. Geht das dort nicht, sagt der Knopf, dass du in der Nähe startest.
+- **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 
 ## 2.4.1 (2026-12-24)
 

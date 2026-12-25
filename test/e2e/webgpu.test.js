@@ -105,6 +105,10 @@ test('WebGL mode renders the same rainy city without the native module', { timeo
   const drawn = await g.page.evaluate(() => {
     startDrive('free');
     render();
+    const unlit = [];
+    scene.traverse(({ material: m }) => {
+      if (m?.userData?.roadKind >= 4 && !m.customProgramCacheKey().startsWith('env:')) unlit.push(m.userData.roadKind);
+    });
     return {
       renderer: renderer.domElement.dataset.renderer,
       webgl: renderer.isWebGLRenderer,
@@ -114,6 +118,7 @@ test('WebGL mode renders the same rainy city without the native module', { timeo
       time: SIM.cond.time,
       lost: renderer.getContext().isContextLost(),
       triangles: renderer.info.render.triangles,
+      unlitStones: unlit.sort().join(),
     };
   });
   assert.ok(drawn.triangles > 1000, `only ${drawn.triangles} triangles drawn`);
@@ -126,6 +131,7 @@ test('WebGL mode renders the same rainy city without the native module', { timeo
     weather: 'regen',
     time: 'nacht',
     lost: false,
+    unlitStones: '',
   });
   assert.ok(!g.requests.some((url) => url.includes('/three-gpu-')));
   assert.deepEqual(g.errors, []);
