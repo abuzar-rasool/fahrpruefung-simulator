@@ -83,6 +83,7 @@ export const STATES = {
   'DE-NW': {
     name: 'Nordrhein-Westfalen',
     holder: 'Geobasis NRW',
+    homeOnly: 'the servers of Geobasis NRW refuse the computers of GitHub',
     utmZone: 32,
     buildings: {
       credit: 'LoD2 · Geobasis NRW · dl-de/zero-2.0, bearbeitet',

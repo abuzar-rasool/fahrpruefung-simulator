@@ -52,7 +52,7 @@ writes its time and the peak memory so far.
    | `nameEn` | English name, if it is another one |
    | `seed` | layout number, 7 is fine |
    | `mapillary` | `false` leaves out the real traffic signs, until their licence and quality are checked for this city. A box (`s`, `w`, `n`, `e`) asks for them only there |
-   | `lod2Bulk` or `lod2` | official 3D buildings in Hessen: `"area/archive"` of the state's download, or local files. Berlin and North Rhine-Westphalia offer 1 km tiles, which the build picks itself |
+   | `lod2Bulk` or `lod2` | official 3D buildings in Hessen: `"area/archive"` of the state's download, or local files. Berlin and North Rhine-Westphalia offer 1 km tiles, which the build picks itself. The servers of North Rhine-Westphalia refuse GitHub's computers: build a city there on your own computer |
    | `trees` | name of a municipal tree register from the source table |
    | `cities`, `starts`, `roads`, `shift` | only for several cities on one map, see [below](#several-cities-on-one-map) |
 
@@ -70,7 +70,10 @@ writes its time and the peak memory so far.
    junctions by their street names near the old place, proves them again and replaces only those that the new map has lost.
 5. Name the sources of the city by hand in *Help › Sources* (`helpSources` in `drive.html`), in both languages, and in the source line of
    the README. Use the words of its `credit` in [tools/city_sources.js](../tools/city_sources.js). `test/unit/documents.test.js` fails without them.
-6. Run `npm run city:check -- <id>` and `npm test`.
+6. Run `npm run city:result -- <id>` and `npm test`. The result says "ready", or lists each fault with what to do, a link to the place on
+   the map and the address of the place in the game. It runs all checks of `city:check` and looks if the city has everything: streets, signs,
+   lights, lamps, houses, trees, bus stops, test centre, starts, practice junctions. It also counts bridges, rivers and tram tracks: a zero there
+   can be right, so compare it with the real city. `--dir=<folder>` tests a build that is not published, `--json=<file>` writes the result.
 
 If a build stops, run the same command again: it goes on where it stopped. It starts again from the beginning if the record or a tool
 changed, or with `--fresh`. With `--offline` it uses only files that it has downloaded before.
