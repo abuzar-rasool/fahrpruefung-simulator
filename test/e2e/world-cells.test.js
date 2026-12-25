@@ -44,6 +44,23 @@ test('a map in cells drives the same test again and from its shared link', { tim
   assert.deepEqual(errors, []);
 });
 
+test('a drive that is still loading does not start after the way back to the menu', { timeout: 180000 }, async () => {
+  const { page, errors } = await game('?nointro&mute&world=two-centres&place=east&seed=' + seed);
+  await page.click('#consentNo');
+  for (const mode of ['free', 'exam']) {
+    await page.evaluate((m) => {
+      startDrive(m);
+      toMenu();
+    }, mode);
+    await page.waitForTimeout(3000);
+    assert.equal(await page.evaluate(() => SIM.state), 'menu', mode);
+    assert.ok(await page.locator('#menu').isVisible(), mode);
+  }
+  await page.evaluate(() => startDrive('exam'));
+  await page.waitForFunction(driving, null, POLL);
+  assert.deepEqual(errors, []);
+});
+
 test('a start without a test opens free roam from a link that asks for one', { timeout: 180000 }, async () => {
   const { page, errors } = await game('?nointro&mute&world=two-centres&place=other&go=exam&seed=1');
   await page.waitForFunction(() => window.SIM?.state === 'drive', null, POLL);
