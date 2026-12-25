@@ -74,16 +74,12 @@ export function detailCells(M, props, cover, cell, fronts = null) {
   }
   for (const [key, detailsHere] of details) {
     const owner = cell(key);
-    const roads = detailsHere.roads.map(({ i, a, b, sections }) => {
+    const roads = detailsHere.roads.map(({ i, a, b, sections, flat }) => {
       const e = M.edgeList[i];
       owner.edges.add(e);
       const row = [e.id, i, a, b];
-      if (sections)
-        row.push(
-          e.na.arms.length,
-          e.nb.arms.length,
-          sections.map((s) => [+s.startA + 2 * s.endB, s.wl, s.wr, s.wings, s.open]),
-        );
+      if (sections || flat) row.push(e.na.arms.length, e.nb.arms.length);
+      if (sections) row.push(sections.map((s) => [+s.startA + 2 * s.endB, s.wl, s.wr, s.wings, s.open]));
       return row;
     });
     const nodes = detailsHere.nodes.map((n) => n.arms.map((a) => 2 * a.r + a.end));
