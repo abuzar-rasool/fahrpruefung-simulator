@@ -52,7 +52,7 @@ app/entry.js                       small first file, runs at once
        └─ app/preload.js  preload()
             ├─ models    render/world.js  loadModels()   from assets/models.bin
             ├─ world     render/view.js   init3D(), then the sky pictures
-            ├─ shaders   render/view.js   warmUp()    compile every material, then one picture
+            ├─ shaders   render/view.js   warmUp()    compile every material, then one picture; with WebGPU behind the menu
             ├─ audio     audio/sound.js   voicePrefetch()
             └─ street    render/view.js   completeStreet()   behind the menu
        then requestAnimationFrame(frame)
@@ -72,6 +72,10 @@ app/entry.js                       small first file, runs at once
   new files never mix. Pages, maps, voices and statistics always come from the server. When a page of a new version is complete, the files of the old
   version are deleted. The build stops when `assets/` is larger than 40 MB. To switch this off for all players, set `KEEP` in `public/sw.js` to `false` and
   release: the worker then removes itself and its files.
+- **With WebGPU a city prepares its graphics behind the menu** (`warmNative()`, a `STREET.first` part). The picture of the place covers the
+  town, so nothing is drawn there. The work goes in small steps, so the menu reacts. A shader is never built in a drive.
+- **Large pictures** come through `pictureTexture()` (`render/pictures.js`). The browser unpacks them beside the game and frees them once they are
+  on the graphics card.
 - `test/e2e/loading.test.js` limits the size of the first download and finds files that load twice.
 - The statistics tell download, town and graphics apart (`loadTimes()`, `app/analytics.js`). Time in a hidden tab stands alone.
 - Each `js/data/` file and three.js is a file of its own in the build, so it stays in the browser cache between releases.
