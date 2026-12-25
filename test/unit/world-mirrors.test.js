@@ -26,11 +26,7 @@ test('mirrors include local plates, supports and sign poles until their square i
       ];
     },
   };
-  const lit = [];
-  STREAM.opts = { patch: (m) => lit.push(m) };
   streamSquares([builder], samples, { x: 100, z: 100 });
-  STREAM.opts = null;
-  assert.deepEqual(lit, [material], 'street lamps and headlights light the names of the square');
   const st = STREAM.statics.get('0,0');
   assert.equal(st.roads.length, 3);
   const detail = new THREE.Group();
@@ -53,4 +49,32 @@ test('mirrors include local plates, supports and sign poles until their square i
   assert.equal(STREAM.statics.size, 0);
   assert.equal(STREAM.stats.staticBytes, 0);
   assert.equal(disposed.size, 5);
+});
+
+test('the names of a square get the night light only when the other signs have it, so a drive by day needs no second program', () => {
+  for (const night of [false, true]) {
+    const samples = new THREE.Group();
+    new THREE.Group().add(samples);
+    const shared = new THREE.MeshBasicMaterial();
+    if (night) shared.userData.envP = 'basic';
+    const sample = new THREE.Mesh(new THREE.BoxGeometry(), shared);
+    sample.name = 'front';
+    samples.add(sample);
+    const material = new THREE.MeshBasicMaterial({ map: new THREE.Texture() });
+    const geometry = new THREE.BoxGeometry();
+    geometry.computeBoundingBox();
+    const builder = {
+      has: (key) => key === '0,0',
+      *build() {
+        yield;
+        return [{ name: 'front', material, geometry }];
+      },
+    };
+    const lit = [];
+    STREAM.opts = { patch: (m) => lit.push(m) };
+    streamSquares([builder], samples, { x: 100, z: 100 });
+    STREAM.opts = null;
+    assert.deepEqual(lit, night ? [material] : []);
+    STREAM.squares.arrive({ x: 3000, z: 100 });
+  }
 });
