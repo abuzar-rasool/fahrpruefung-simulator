@@ -24,6 +24,7 @@ export function defaultProgress() {
     lastFaultLesson: null,
     lastLessonId: null,
     lastRounds: {},
+    lastTests: {},
     situations: {},
     lastSituations: [],
   };
@@ -78,6 +79,8 @@ export function loadProgress() {
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
       for (const [key, ids] of Object.entries(raw.lastRounds || {})) base.lastRounds[key] = textList(ids);
+      for (const [centre, seed] of Object.entries(raw.lastTests || {}))
+        if (Number.isSafeInteger(seed) && seed > 0) base.lastTests[centre] = seed;
       for (const [id, inARow] of Object.entries(raw.situations || {}))
         if (Number.isInteger(inARow)) base.situations[id] = Math.max(0, Math.min(SURE, inARow));
       base.lastSituations = textList(raw.lastSituations);
@@ -155,6 +158,12 @@ export const lastRound = (progress, town, topicId) => progress?.lastRounds?.[rou
 export function rememberRound(progress, town, topicId, ids) {
   return { ...progress, lastRounds: { ...progress.lastRounds, [roundKey(town, topicId)]: ids } };
 }
+
+export const lastTest = (progress, centre) => progress.lastTests[centre] || null;
+export const rememberTest = (progress, centre, seed) => ({
+  ...progress,
+  lastTests: { ...progress.lastTests, [centre]: seed },
+});
 
 export function recordTopicRound(progress, topicId, results) {
   const count = (...states) => results.filter(({ state }) => states.includes(state)).length;

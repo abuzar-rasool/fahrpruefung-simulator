@@ -1,5 +1,6 @@
 import { MAP, TOWN_STYLES, realTown, townStyle } from '../core/map.js';
 import { isOnMap, mapOf, worldOf } from '../core/place-maps.js';
+import { lastTest, loadProgress, rememberTest, saveProgress } from '../core/learning.js';
 import { SIM } from '../core/state.js';
 import { otherSeed } from '../core/world-format.js';
 import { busEmit } from '../core/events.js';
@@ -100,7 +101,7 @@ export function keepSeedOnce() {
 }
 
 export function keepFreshSeed() {
-  if (testedSeed !== MAP.seed) keepSeedOnce();
+  if (!MAP.world && testedSeed !== MAP.seed) keepSeedOnce();
 }
 
 export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
@@ -147,19 +148,22 @@ export function newTownGate(mode, lessonId = '') {
   const another = seedDrives > 0 && !hold;
   if (MAP.world && !townPending()) {
     if (mode === 'free') return true;
+    const { manifest } = MAP.world;
+    const start = worldStart();
+    if (manifest.tests[pickedPlace()]) start.place = pickedPlace();
+    const centre = start.place || Object.keys(manifest.tests)[0];
+    const last = lastTest(loadProgress(), centre);
     if (!navigator.webdriver && another) {
-      const { manifest } = MAP.world;
-      const start = worldStart();
-      if (manifest.tests[pickedPlace()]) start.place = pickedPlace();
-      const centre = start.place || Object.keys(manifest.tests)[0];
-      location.href = seedUrl(otherSeed(manifest, centre, MAP.seed, newSeed()), mode, start);
+      location.href = seedUrl(otherSeed(manifest, centre, last || MAP.seed, newSeed()), mode, start);
       return false;
     }
+    if (!navigator.webdriver && !hold && last) MAP.seed = MAP.builtSeed = otherSeed(manifest, centre, last, MAP.seed);
+    if (!lessonId) saveProgress(rememberTest(loadProgress(), centre, MAP.seed));
     seedDrives++;
     return true;
   }
   if (!navigator.webdriver && (another || townPending())) {
-    openTown(hold && !another ? MAP.seed : newSeed(), mode, { lesson: lessonId });
+    openTown(hold && !another ? MAP.seed : seedAfterLast(), mode, { lesson: lessonId });
     return false;
   }
   seedDrives++;
@@ -201,6 +205,10 @@ export function rememberPlace(key, start = null) {
 }
 
 const newSeed = () => 1 + Math.floor(Math.random() * 99998);
+function seedAfterLast() {
+  const last = lastTest(loadProgress(), currentPlace()?.id);
+  return last ? last + 1 : newSeed();
+}
 
 function practiceElsewhere() {
   if (!wantedWorld()) return townPending();
@@ -279,6 +287,9 @@ export function seedUiInit() {
       if (go === OLD_PICKER) APP.openStart('roam');
       else if (go === 'practice') APP.openPractice();
       else if (go === 'roam') APP.driveFrom(start);
-      else APP.startDrive(go === 'free' || !placeHasExam() ? 'free' : go in MODES ? go : 'exam');
+      else {
+        keepSeedOnce();
+        APP.startDrive(go === 'free' || !placeHasExam() ? 'free' : go in MODES ? go : 'exam');
+      }
     }, 300);
 }

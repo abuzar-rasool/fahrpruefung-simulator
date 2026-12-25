@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Another mock test each time.** In Frankfurt and Offenbach you no longer get the same route twice in a row, also after a new visit or from free roam.
+
+### Kurz auf Deutsch
+- **Jedes Mal eine andere Probeprüfung.** In Frankfurt und Offenbach kommt nie zweimal hintereinander dieselbe Strecke, auch nicht nach einem neuen Besuch oder aus der freien Fahrt.
+
 ## 2.6.0 (2026-12-26)
 
 [FaazAbidi](https://github.com/FaazAbidi) made the short shoulder check, the check of every pull-out, the lights on bridges and paved streets, the tunnels without lamps and the new railings. Thank you!

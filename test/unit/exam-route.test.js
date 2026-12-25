@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { MAP, START, setCityGraph } from '../../js/core/map.js';
+import { useBayTable } from '../../js/core/bays.js';
+import { mapOf, worldOf } from '../../js/core/place-maps.js';
+import { testFile, testNumber } from '../../js/core/world-format.js';
+import { PLACES } from '../../js/data/places.js';
 import { isCountryRoad, planSeconds } from '../../js/core/exam-route.js';
 import { EX, EXAM_MAX_S, exInit, exStep } from '../../js/sim/examiner.js';
 import { clockExit } from '../../js/sim/exam-clock.js';
@@ -11,6 +15,8 @@ import { AUTOBAHN_SEEDS, CITY_GRAPH, useCity } from '../helpers/fingerprint.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { assertDrivable, edgeOf, tasksOf } from '../helpers/exam-plan.js';
 import { carAtStart, town } from '../helpers/game.js';
+import { realTown } from '../helpers/real-town.js';
+import { alwaysAutobahn } from '../../tools/plan_routes.js';
 
 const inCity = (name, run) =>
   test(name, () => {
@@ -42,6 +48,53 @@ inCity('a city without a test-centre yard gets exams that start in one of its st
   }
   assert.equal(routes.size, 3);
 });
+
+const START_NUMBERS = 12;
+const SLOW_CITIES = { paderborn: 6 };
+const FEWEST_STORED = 10;
+const streetsOf = (route) => route.map((st) => st.out).join();
+const publicFile = (...at) => new URL(['../../public', ...at].join('/'), import.meta.url);
+const readFile = (...at) => JSON.parse(fs.readFileSync(publicFile(...at), 'utf8'));
+
+function plannedRoutes(pack, count) {
+  realTown(pack);
+  useBayTable(readFile('towns', pack, 'v1', 'bays.json'));
+  return alwaysAutobahn(() =>
+    Array.from({ length: count }, (_, k) => {
+      Object.assign(MAP, { cityOnly: false, built: false, route: [] });
+      town(k + 1);
+      return streetsOf(MAP.route);
+    }),
+  );
+}
+
+for (const place of PLACES.filter(({ testCentre }) => testCentre)) {
+  const map = mapOf(place);
+  if (worldOf(place))
+    test(
+      `${place.id}: the stored mock tests all have different routes, and the next number is always another one`,
+      { skip: !fs.existsSync(publicFile('worlds', map, 'world.json')) && 'fetch the map with npm run maps' },
+      () => {
+        const world = readFile('worlds', map, 'world.json');
+        const count = world.tests[place.id];
+        assert.ok(count >= FEWEST_STORED, `${count} mock tests`);
+        const stored = Array.from({ length: count }, (_, k) =>
+          streetsOf(readFile('worlds', map, testFile(place.id, k + 1)).route),
+        );
+        assert.equal(new Set(stored).size, count);
+        for (let seed = 1; seed <= 48; seed++)
+          assert.notEqual(testNumber(world, place.id, seed), testNumber(world, place.id, seed + 1));
+      },
+    );
+  else
+    inCity(
+      `${place.id}: mock tests with different start numbers never have the same route, also with the Autobahn`,
+      () => {
+        const count = SLOW_CITIES[map] || START_NUMBERS;
+        assert.equal(new Set(plannedRoutes(map, count)).size, count);
+      },
+    );
+}
 
 inCity('the city-only drive never plans the Autobahn', () => {
   useCity(AUTOBAHN_SEEDS[0], 'city');
