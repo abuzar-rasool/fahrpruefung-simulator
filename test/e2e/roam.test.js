@@ -4,7 +4,7 @@ import { POLL } from '../helpers/browser.js';
 import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
-const game = gameSuite();
+const game = gameSuite(undefined, { picture: false });
 
 const JOINED = '?nointro&mute&world=rhein-main&place=';
 const driving = (page) => page.waitForFunction(() => SIM.state === 'drive', null, POLL);
