@@ -12,7 +12,7 @@ const isOpen = (c) => !c.bike && !c.closed && !c.in.noAI && !c.out.noAI;
 const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
 const SPEED = 12;
 
-function sideStreets(laneOfLearner) {
+function sideStreets(laneOfMain, turns = ['straight']) {
   return MAP.nodeList
     .filter((n) => n.type === 'prio' || n.type === 'rvl')
     .flatMap((n) => {
@@ -21,7 +21,7 @@ function sideStreets(laneOfLearner) {
         .filter((c) => !n.stop.includes(c.in.id) && laneInto(c).len > 9)
         .flatMap((c) =>
           ways
-            .filter((o) => o.in !== c.in && o.turn === 'straight' && laneInto(o).len > laneOfLearner && yieldsTo(c, o))
+            .filter((o) => o.in !== c.in && turns.includes(o.turn) && laneInto(o).len > laneOfMain && yieldsTo(c, o))
             .map((o) => ({ side: c, main: o })),
         );
     });
@@ -81,7 +81,40 @@ function learnerPasses({ side, main }, w, seconds, each, speedAt = () => SPEED) 
   }
 }
 
-const seen = { places: 0, waited: 0, touched: [], went: 0, stopped: [], met: 0, blocked: [] };
+const poseOn = (line, s) => {
+  const { x, z, dx, dz } = line.at(s);
+  return { x, z, h: Math.atan2(dz, dx), v: 0, len: P.len, wid: P.wid };
+};
+const touching = (a, b) => contactTime(a, b) < Infinity;
+const atLine = (lane) => lane.len - 0.4 - P.len / 2;
+
+function lineLiesInTheWay({ side, main }) {
+  const learner = poseOn(laneInto(side), atLine(laneInto(side)));
+  const way = wayThrough(main, 8, 4);
+  for (let s = way.start; s < way.end; s += 0.5) if (touching(learner, poseOn(...way.follow(s)))) return true;
+  return false;
+}
+
+function hitsLearnerAtLine({ side, main }, metres) {
+  const lane = laneInto(side);
+  const w = carOn(main, 24, 7);
+  putCar(side.in, side.inIdx, metres);
+  Object.assign(TR, { density: 0, veh: [w], player: P });
+  let s = atLine(lane) - metres;
+  for (let t = 0; t < 10; t += DT) {
+    const v = Math.min(7, Math.sqrt(4 * Math.max(0, atLine(lane) - s)));
+    s += v * DT;
+    moveTo(lane, s, v);
+    updatePlayerNav(P);
+    TR.time += DT;
+    navInfo(w);
+    stepVeh(w, DT);
+    if (touching(P, w)) return true;
+  }
+  return false;
+}
+
+const seen = { places: 0, waited: 0, touched: [], went: 0, stopped: [], met: 0, blocked: [], hit: [], lines: 0 };
 
 function passWaitingCars(id) {
   for (const place of sideStreets(SPEED * 3 + 3).filter(passesClose)) {
@@ -92,6 +125,15 @@ function passWaitingCars(id) {
     seen.places++;
     seen.waited += waits();
     if (touches) seen.touched.push(`${id}: ${place.main.id} touches the car on ${place.side.id}`);
+  }
+}
+
+function rollUpToLines(id) {
+  for (const place of sideStreets(14, ['straight', 'left', 'right']).filter(lineLiesInTheWay)) {
+    const { side, main } = place;
+    const far = [9, 12, 15, 18, 21, 24, 27, 30].filter((metres) => laneInto(side).len > metres + 6);
+    seen.lines++;
+    if (far.some((metres) => hitsLearnerAtLine(place, metres))) seen.hit.push(`${id}: ${main.id} hits at ${side.id}`);
   }
 }
 
@@ -131,6 +173,7 @@ test.before(() => {
     useTown(id);
     passWaitingCars(id);
     letCarsSetOff(id);
+    rollUpToLines(id);
   }
 });
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
@@ -148,4 +191,9 @@ test('a car that drives off in front of the learner does not stop again half way
 test('a car that has just driven off does not get in the way of a learner who suddenly drives faster', () => {
   assert.deepEqual(seen.blocked, []);
   assert.ok(seen.met > 40, `only ${seen.met} places`);
+});
+
+test('a car with priority stops for a learner who rolls up to a line that lies in its way', () => {
+  assert.deepEqual(seen.hit, []);
+  assert.ok(seen.lines > 5, `only ${seen.lines} places`);
 });
