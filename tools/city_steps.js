@@ -20,13 +20,16 @@ const STREETS = /^graph\.json$/;
 const WITH_FACTS = /^(graph|facts[-_\d]*)\.json$/;
 const MAP_AND_TILES = new RegExp(`^(graph|index)\\.json$|${TILES.source}`);
 
-function checkCity({ dir, record }) {
+export function checkCity({ dir, record }, result = resultOf) {
   const cells = path.join(dir, 'cells');
+  const beside = `${dir}-cells`;
   const made = fs.existsSync(cells);
-  const result = resultOf(record.id, { dir, cells: made ? cells : undefined });
-  if (record.cities && !made) result.notes.push('the cells of the map are not in this check');
-  const problems = result.faults.map(({ what, todo }) => `${what}. ${todo}`);
-  writeList(path.join(dir, 'check.json'), { ...result, problems });
+  if (made) fs.renameSync(cells, beside);
+  const found = result(record.id, { dir, cells: made ? beside : undefined });
+  if (made) fs.renameSync(beside, cells);
+  if (record.cities && !made) found.notes.push('the cells of the map are not in this check');
+  const problems = found.faults.map(({ what, todo }) => `${what}. ${todo}`);
+  writeList(path.join(dir, 'check.json'), { ...found, problems });
 }
 
 export function runTool(file, ...args) {
@@ -106,10 +109,10 @@ const AFTER_THE_BUILD = [
   {
     name: 'check',
     needs: [...PACK_STEPS, 'cells'],
-    code: ['tools/city_result.js'],
+    code: ['tools/city_result.js', 'tools/city_steps.js'],
     leaveOut: ['js/data/cities.js'],
     wholeRecord: true,
-    run: checkCity,
+    run: (ctx) => checkCity(ctx),
   },
 ];
 

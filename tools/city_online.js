@@ -10,9 +10,13 @@ const CACHE = path.join(ROOT, '.district-cache');
 const ONLINE = path.join(CACHE, 'online');
 const COPY = path.join(os.homedir(), 'glowlane-map-data');
 const FREE_BYTES = 50e9;
+const DOWNLOAD_TRIES = 3;
 const OWN_CACHE = /^(city-(?:step|data)-.+?)-\d+-\d+$/;
 
-const USAGE = `npm run city:keep -- <city> [folder]
+const USAGE = `npm run city:bring -- <run>
+  Downloads the cities of a finished run of "npm run city:online" again.
+
+npm run city:keep -- <city> [folder]
   Keeps a dated copy of the raw data of the last build that "npm run city:online" brought back. The files come from this
   computer, also from the other worktrees, and a missing map or accident file from its server. Each one must have the checksum that GitHub noted. The folder is ${COPY}, outside the repository.`;
 
@@ -27,13 +31,27 @@ export function newFiles(before, now) {
   return old.size ? { all: fresh.size, other: [...fresh].filter((line) => !old.has(line)).length } : null;
 }
 
+function downloadResult(gh, target, run, stage) {
+  for (let left = DOWNLOAD_TRIES; ; left--)
+    try {
+      const { artifacts } = JSON.parse(gh(['api', `repos/${target}/actions/runs/${run}/artifacts?per_page=100`]));
+      if (!artifacts.some(({ name }) => /^(city|cells)-/.test(name))) return false;
+      gh(['run', 'download', String(run), '-R', target, '-D', stage, '-p', 'city-*', '-p', 'cells-*']);
+      return true;
+    } catch (error) {
+      fs.rmSync(stage, { recursive: true, force: true });
+      if (left <= 1)
+        throw new Error(`The download failed, but the build is on GitHub. Get it with: npm run city:bring -- ${run}`, {
+          cause: error,
+        });
+    }
+}
+
 export function bringBack(gh, target, run) {
   const stage = path.join(ONLINE, `run-${run}`);
   fs.rmSync(stage, { recursive: true, force: true });
   fs.mkdirSync(stage, { recursive: true });
-  try {
-    gh(['run', 'download', String(run), '-R', target, '-D', stage, '-p', 'city-*', '-p', 'cells-*']);
-  } catch {
+  if (!downloadResult(gh, target, run, stage)) {
     console.log('No city was finished, so there is nothing to bring back.');
     fs.rmSync(stage, { recursive: true, force: true });
     return;
@@ -153,6 +171,9 @@ async function keep(id, folder = COPY) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, id, folder, ...rest] = process.argv.slice(2);
-  if (mode !== 'keep' || !id || rest.length) throw new Error(USAGE);
-  if (!(await keep(id, folder))) process.exitCode = 1;
+  if (!['bring', 'keep'].includes(mode) || !id || rest.length || (mode === 'bring' && folder)) throw new Error(USAGE);
+  const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (mode === 'bring')
+    bringBack(gh, gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']).trim(), id);
+  else if (!(await keep(id, folder))) process.exitCode = 1;
 }
