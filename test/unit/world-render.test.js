@@ -192,3 +192,20 @@ test('dense ground cover and tree data yield before a cell is complete', () => {
   assert.ok(slices > 64);
   assert.deepEqual(part.value, decodeCover(bytes));
 });
+
+test('a short bridge at street level ends at the same place in its cell as in the whole town', () => {
+  const town = gridTown();
+  const k = town.nodes.length;
+  town.nodes.push([-96, -20, 0], [-120, -11, 0], [-120, -29, 0]);
+  town.edges.push([0, k, 'zone', 0, 10, 0, []], [k, k + 1, 'zone', 0, 10, 0, []], [k, k + 2, 'zone', 0, 10, 0, []]);
+  town.ways = [{ c: 'residential', bridge: true, p: [-60, -20, -96, -20] }];
+  const { world, records, details } = bakeWorld(town);
+  const bridges = [];
+  for (const key of world.detail) {
+    const { roads } = workerDetail(key, cellText(records, key));
+    assert.deepEqual(roads, details.get(key).roads, key);
+    bridges.push(...roads.filter((road) => road.flat));
+  }
+  assert.ok(bridges.length, 'the town has a bridge at street level');
+  assert.ok(bridges.every(({ flat, len, trimA, trimB }) => flat[0][0] >= trimA && flat[0][1] <= len - trimB));
+});
