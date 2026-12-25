@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { readOnline } from '../../tools/add_city.js';
 import { assemble, modulesOf, packSteps, runSteps, stepsNamed, whyAgain } from '../../tools/city_steps.js';
 import {
   bringRaw,
@@ -300,4 +301,17 @@ test('a second download says how many files are different', (t) => {
   put(before, 'checksums.txt', 'aa  graph.json\nbb  t_0_0.bin\n');
   put(now, 'checksums.txt', 'aa  graph.json\ncc  t_0_0.bin\n');
   assert.deepEqual(newFiles(before, now), { all: 2, other: 1 });
+});
+
+test('only a complete and ready download from GitHub can be published', (t) => {
+  const dir = folder(t);
+  put(path.join(dir, 'build'), 'graph.json', 'streets');
+  collect(path.join(dir, 'build'), dir);
+  put(dir, 'inputs.json', '{"files":{}}');
+  put(dir, 'check.json', '{"problems":[]}');
+  assert.deepEqual(readOnline(dir), { dir: path.join(dir, 'city'), inputs: { files: {} } });
+  put(dir, 'check.json', '{"problems":["a trap"]}');
+  assert.throws(() => readOnline(dir), /not ready: a trap/);
+  put(path.join(dir, 'city'), 'graph.json', 'half');
+  assert.throws(() => readOnline(dir), /not complete: graph\.json/);
 });

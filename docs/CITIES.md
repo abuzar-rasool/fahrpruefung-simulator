@@ -81,15 +81,31 @@ writes its time and the peak memory so far.
    It takes about 10 minutes. `--result=<file>` puts the result of `--json` on the page.
 8. Run `npm test`. The build of the website stops when all maps together are too large.
 
-If a build stops, run the same command again: it goes on where it stopped. It starts again from the beginning if the record or a tool
-changed, or with `--fresh`. With `--offline` it uses only files that it has downloaded before.
-The build notes which raw files it really reads. When one of them changes, the steps that need it run again. `tools/inputs/<id>.json` keeps
-the list of the published city: address, day, size and checksum of each group. With `--same` the build stops when the raw data differ from that list.
+If a build stops, run the same command again: it goes on where it stopped. A finished step runs again only when its own tool, the record, a
+file that it reads or its raw data changed. The build says why. `--fresh` makes all steps again. With `--offline` it uses only files that it
+has downloaded before. `tools/inputs/<id>.json` keeps the list of the raw data of the published city: address, day, size and checksum
+of each group. With `--same` the build stops when the raw data differ from that list.
 
-**Build on GitHub.** `npm run test:online -- build bamberg` builds a city there, without your computer, and keeps the finished files for three days.
-Raw data are never offered for download. `build bamberg bamberg` builds it twice on two computers and compares every file. Build a city for a release
-always there: another kind of processor can round the last digit of a number in another way. `extractDate` in the record (for example `261201`)
-takes the street map of a fixed day. Geofabrik keeps the first day of a month for about three months.
+### Build on GitHub
+
+```
+npm run city:online -- bamberg munich
+```
+
+This builds and checks the cities there, each in its own jobs, and brings the files back to `.district-cache/online/<id>/`. Your computer
+only waits. `result.txt` says if the city is ready, which steps were made and which raw data changed.
+When you have looked at the city, publish it with `npm run city:add -- bamberg --from=.district-cache/online/bamberg`.
+
+- **A second run** makes only what changed. It must come from the same branch: GitHub keeps finished steps and raw data for each branch.
+- **All data new:** add `--fresh`. **Proof that a build can be repeated:** `bamberg bamberg` builds it on two sets of computers and compares every file.
+- **Raw data** stay in the cache of GitHub, never in a download. Cities may use at most 5 of its 10 GB; the tests need the rest. GitHub
+  deletes what nobody used for 7 days. The next build then loads it again and names each source that changed.
+- **A dated copy** on your computer: `npm run city:keep -- bamberg` puts the raw data with their checksums into `~/glowlane-map-data/`. It takes
+  only files that are on this computer and are the same as on GitHub.
+- **The same day again:** `extractDate` in the record (for example `261201`) takes the street map of a fixed day. Geofabrik keeps the first day
+  of a month for about three months.
+- **North Rhine-Westphalia:** GitHub cannot reach the servers of this state. Build such a city on your computer.
+- Build a city for a release always there: another kind of processor can round the last digit of a number in another way.
 
 ## Whole city or district
 
