@@ -6,7 +6,7 @@ import { decodeBuildingTile } from '../../js/core/tiles.js';
 import { MAP } from '../../js/core/map.js';
 import { pierFootings } from '../../js/render/bridges.js';
 import { GeoB } from '../../js/render/lod2mesh.js';
-import { RIVER, RIVER_ORDER, riverMeshes, riverPieces } from '../../js/render/river.js';
+import { RIVER, RIVER_ORDER, bridgeDecks, riverMeshes, riverPieces } from '../../js/render/river.js';
 import { ripples } from '../../js/render/river-water.js';
 import { PROP_FIELDS, TREE_FIELDS, LAMP_TOPS, tileGround } from '../../js/render/stream-detail.js';
 import {
@@ -114,6 +114,55 @@ test('piers stand in the water and not above it', () => {
   const [below] = pierFootings([pier, [5, 5, 7, 0, 9, 0.8, 1.2, 0xc2beb5], [1, 0.4, 1, 0, 4, 0.8, 0.1, 0x8f959b]]);
   assert.equal(pierFootings([pier]).length, 1);
   assert.ok(below[1] + below[5] / 2 >= 0 && below[1] - below[5] / 2 < RIVER.deep);
+});
+
+const DECK = [150, 20, 190, 20, 190, 60, 150, 60];
+const road = (x, more) => ({ hw: 3, sw: 0, pts: [0, 80].map((z) => ({ x, z })), ...more });
+const TWO_ROADS = [road(158, { flat: [[5, 75]] }), road(182, { flat: [[5, 75]] })];
+
+test('a deck closes the gap between two roads of a bridge, and the river goes on below it', () => {
+  const decks = bridgeDecks([{ ground: { decks: [DECK] } }], TWO_ROADS, [0, 0, 256, 256]);
+  assert.deepEqual(decks, [DECK]);
+  const open = meshesOf([WEST]);
+  const { river, bed, surface } = meshesOf([WEST], { decks });
+  const top = points(bed).filter(([, y]) => y === -0.05);
+  for (const [x, z] of pairsOf(DECK)) assert.ok(top.some((p) => p[0] === x && p[2] === z));
+  assert.ok(river.inWater(170, 40));
+  assert.equal(points(surface).filter(([, y]) => y === RIVER.deep).length, points(open.surface).length);
+  assert.ok(points(surface).some(([x, y, z]) => x === 150 && z === 20 && y > RIVER.deep && y < RIVER.deep + 0.1));
+});
+
+test('a deck has a side over the water, and no bank runs along it', () => {
+  const beside = (g) => lowest(g).filter(([x, , z]) => Math.abs(x - 150) < 3 && z > 25 && z < 55);
+  const { bed } = meshesOf([WEST], { decks: [DECK] });
+  assert.deepEqual(beside(bed), []);
+  const side = points(bed).filter(([x, y]) => x === 150 && y < -0.5 && y > -1);
+  assert.ok(side.length > 10 && side.every(([, , z]) => z > 17 && z < 63), `${side.length}`);
+});
+
+test('a deck at a map square has no side across the bridge', () => {
+  const long = [230, 20, 280, 20, 280, 60, 230, 60];
+  const roads = [road(240, { flat: [[5, 75]] })];
+  const [piece] = bridgeDecks([{ ground: { decks: [long] } }], roads, [0, 0, 256, 256]);
+  const { bed } = meshesOf([WEST], { decks: [piece] });
+  assert.ok(!points(bed).some(([x, y, z]) => x === 256 && y < -0.5 && y > -1 && z > 25 && z < 55));
+});
+
+test('only a bridge with a street at street level gets a deck', () => {
+  const decks = [{ ground: { decks: [DECK] } }, { ground: null }];
+  const square = [0, 0, 256, 256];
+  assert.deepEqual(bridgeDecks(decks, [road(158), road(230, { flat: [[5, 75]] })], square), []);
+});
+
+test('no edge stone stands on a deck', () => {
+  const parts = [
+    ['r', [130, 10, 8, 6, 0], [], []],
+    ['r', [190, 10, 8, 6, 0], [], []],
+  ];
+  const wide = [120, 20, 250, 20, 250, 60, 120, 60];
+  const on = ({ plain }) => points(plain).filter(([x]) => x > 123 && x < 247);
+  assert.ok(on(meshesOf([WEST], { parts })).length > 0);
+  assert.deepEqual(on(meshesOf([WEST], { parts, decks: [wide] })), []);
 });
 
 test('the waves repeat without a seam and are flat on average', () => {

@@ -1,6 +1,7 @@
 import { BUILDING_TILE } from '../core/tiles.js';
-import { hyp } from '../core/util.js';
+import { Poly, hyp } from '../core/util.js';
 import { GeoB, fill, wallSeed } from './lod2mesh.js';
+import { clipPolygon, pairs } from './stream-detail.js';
 
 export const RIVER = { deep: -1.9, shallow: -0.7, lid: -0.03, pond: 4000, piece: 2.5, houses: 22, quay: 12 };
 export const RIVER_ORDER = { car: -3, bed: -2, lid: -1 };
@@ -19,6 +20,7 @@ const PROFILE = [
 const SEAM = { unknown: 0.5, grass: 1 };
 const COPING = { width: 0.42, height: 0.14, colour: 0xc2bbac };
 const UNDER_BRIDGE = 0x5c5c5c;
+const DECK = { y: -0.05, down: 0.75, near: 12, step: 4, colour: 0x77746c, side: 0xaaa598 };
 
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
 
@@ -250,7 +252,6 @@ function footings(g, parts, { levelAt }) {
 
 function bridgeOver(bed, water, road, { levelAt }, inTile) {
   const reach = road.hw + road.sw + 0.34;
-  const deck = 0.75;
   for (const [from, to] of road.flat) {
     const n = Math.max(1, Math.ceil((to - from) / 2));
     const at = (k, side, y) => {
@@ -262,9 +263,9 @@ function bridgeOver(bed, water, road, { levelAt }, inTile) {
       if (!inTile(q.x, q.z)) continue;
       const level = levelAt(q.x, q.z);
       if (level === null) continue;
-      bed.color(0xaaa598);
+      bed.color(DECK.side);
       for (const side of [-1, 1])
-        bed.quad(at(k, side, 0.05), at(k + 1, side, 0.05), at(k + 1, side, -deck), at(k, side, -deck));
+        bed.quad(at(k, side, 0.05), at(k + 1, side, 0.05), at(k + 1, side, -DECK.down), at(k, side, -DECK.down));
       const y = level + 0.02;
       const corner = (along, side) => {
         water.color(Math.abs(side) === 1 ? 0xffffff : UNDER_BRIDGE);
@@ -280,7 +281,80 @@ function bridgeOver(bed, water, road, { levelAt }, inTile) {
   }
 }
 
-export function riverMeshes(river, { plain, parts = [], around = parts, roads = [], onRoad = null, inTile }) {
+function carriesRoad(deck, roads) {
+  const [x0, z0, x1, z1] = [Math.min, Math.max].flatMap((f) => [0, 1].map((k) => f(...deck.map((q) => q[k]))));
+  const beside = (x, z) =>
+    x > x0 - DECK.near && x < x1 + DECK.near && z > z0 - DECK.near && z < z1 + DECK.near && closeTo(x, z, deck);
+  return roads.some((road) => {
+    if (!road.flat) return false;
+    const line = new Poly(road.pts);
+    return road.flat.some(([from, to]) => {
+      for (let s = from; s <= to; s += DECK.step) {
+        const q = line.at(s);
+        if (beside(q.x, q.z)) return true;
+      }
+      return false;
+    });
+  });
+}
+
+function closeTo(x, z, p) {
+  return (
+    pointIn(x, z, p) ||
+    p.some(([ax, az], i) => {
+      const [bx, bz] = p[(i + 1) % p.length];
+      const [ex, ez] = [bx - ax, bz - az];
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+      return hyp(ax + ex * t - x, az + ez * t - z) < DECK.near;
+    })
+  );
+}
+
+export function bridgeDecks(decoded, roads, square) {
+  return decoded
+    .flatMap(({ ground }) => ground?.decks || [])
+    .map((flat) => ({ whole: pairs(flat), piece: clipPolygon(pairs(flat), ...square) }))
+    .filter(({ whole, piece }) => piece.length > 2 && carriesRoad(whole, roads))
+    .map(({ piece }) => piece.flat());
+}
+
+function deckOver(bed, water, { p, box }, { pieces, levelAt }, onDeck) {
+  const wet = pieces.filter((o) => o.box[0] < box[2] && o.box[2] > box[0] && o.box[1] < box[3] && o.box[3] > box[1]);
+  if (!wet.length) return;
+  const level = wet.some((o) => o.deep) ? RIVER.deep : RIVER.shallow;
+  for (const [g, y, colour] of [
+    [bed, DECK.y, DECK.colour],
+    [water, level + 0.04, UNDER_BRIDGE],
+  ]) {
+    g.color(colour);
+    fill(
+      g,
+      p.map(([x, z]) => [x, y, z]),
+      p,
+      p.map(() => [0, 0]),
+    );
+  }
+  bed.color(DECK.side);
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length];
+    if (onBorder(a, b)) return;
+    const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+    const L = hyp(ex, ez);
+    const n = Math.max(1, Math.ceil(L / RIVER.piece));
+    const at = (k, y) => [a[0] + (ex * k) / n, y, a[1] + (ez * k) / n];
+    for (let k = 0; k < n; k++) {
+      const [x, , z] = at(k + 0.5, 0);
+      const [ox, oz] = [x + (ez / L) * PROBE, z - (ex / L) * PROBE];
+      if (levelAt(ox, oz) === null || onDeck(ox, oz)) continue;
+      bed.quad(at(k, DECK.y), at(k + 1, DECK.y), at(k + 1, -DECK.down), at(k, -DECK.down));
+    }
+  });
+}
+
+export function riverMeshes(
+  river,
+  { plain, parts = [], around = parts, roads = [], onRoad = null, inTile, decks = [] },
+) {
   const { pieces, inWater } = river;
   if (!pieces.length) return [];
   const [bed, water, lid] = [new GeoB(), new GeoB(), new GeoB()];
@@ -294,6 +368,8 @@ export function riverMeshes(river, { plain, parts = [], around = parts, roads = 
   const stoneAt = (x, z) => houses.some(([hx, hz, r]) => hyp(hx - x, hz - z) < r);
   const shores = pieces.map((piece) => shoreOf(piece, inWater));
   const cornerAt = shoreCorners(shores);
+  const over = riverPieces(decks);
+  const covered = ({ x, z, normal }) => onRoad?.(x, z) || over.inWater(x + normal[0] * PROBE, z + normal[1] * PROBE);
   pieces.forEach((piece, k) => {
     const level = piece.deep ? RIVER.deep : RIVER.shallow;
     const flat = piece.p;
@@ -313,11 +389,12 @@ export function riverMeshes(river, { plain, parts = [], around = parts, roads = 
       const [a, b] = part;
       const tint = 0.9 + 0.2 * wallSeed({ x: Math.round(a.x), z: Math.round(a.z) }, 3, 1);
       bank(bed, part, level, tint);
-      if (!onRoad || !(onRoad(a.x, a.z) || onRoad(b.x, b.z))) coping(plain, part, tint);
+      if (!covered(a) && !covered(b)) coping(plain, part, tint);
     }
     for (const { a, b, normal, land } of shores[k]) if (land) wallBehind(bed, a, b, normal, level);
   });
   footings(bed, parts, river);
+  for (const deck of over.pieces) deckOver(bed, water, deck, river, over.inWater);
   for (const road of roads) if (road.flat) bridgeOver(bed, water, road, river, inTile);
   return [
     { mat: 'plain', g: bed, order: RIVER_ORDER.bed },

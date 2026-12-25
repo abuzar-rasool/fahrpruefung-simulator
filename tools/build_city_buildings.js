@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
+import clip from 'polygon-clipping';
 import { shopLabel, storeDirectory } from './city_shops.js';
 import { groundKind, partGeometry, shopKind } from './build_buildings.js';
 import { CITY, cityTown, defaultCache, loadGround, loadRegion, projector, rings } from './build_city.js';
@@ -148,9 +149,29 @@ export function tileParts(parts, flagOf, stripsOf = () => undefined) {
     });
 }
 
+function boxAround(pts) {
+  const [xs, zs] = [pts.map((p) => p.x), pts.map((p) => p.z)];
+  const [least, most] = [(a, b) => Math.min(a, b), (a, b) => Math.max(a, b)];
+  return [xs.reduce(least), xs.reduce(most), zs.reduce(least), zs.reduce(most)];
+}
+
+function decksOverWater(polys) {
+  const ring = ({ pts }) => [pts.map((p) => [p.x, p.z])];
+  const water = polys.filter(({ kind }) => kind === 'water').map((poly) => ({ box: boxAround(poly.pts), poly }));
+  return polys.flatMap((poly) => {
+    if (poly.kind !== 'decks') return [poly];
+    const [x0, x1, z0, z1] = boxAround(poly.pts);
+    const under = water.filter(({ box }) => box[0] < x1 && box[1] > x0 && box[2] < z1 && box[3] > z0);
+    if (!under.length) return [];
+    return clip
+      .intersection(ring(poly), clip.union(...under.map((w) => ring(w.poly))))
+      .map(([outer]) => ({ kind: 'decks', pts: outer.slice(0, -1).map(([x, z]) => ({ x, z })) }));
+  });
+}
+
 export function cityGround(elements, toGame) {
   const out = { polys: [], lines: [], trees: [], lamps: [], stops: [], shops: [] };
-  const polyKinds = new Set(GROUND.polys);
+  const polyKinds = new Set([...GROUND.polys, 'decks']);
   const pt = (q) => toGame(q.lat, q.lon);
   const centre = (g) =>
     pt({ lat: g.reduce((a, q) => a + q.lat, 0) / g.length, lon: g.reduce((a, q) => a + q.lon, 0) / g.length });
@@ -170,7 +191,7 @@ export function cityGround(elements, toGame) {
       else if (t.natural === 'tree') out.trees.push(pt(el));
       continue;
     }
-    const kind = groundKind(t);
+    const kind = t.man_made === 'bridge' ? 'decks' : groundKind(t);
     if (!kind) continue;
     if (el.type === 'relation') {
       if (!polyKinds.has(kind)) continue;
@@ -203,6 +224,7 @@ export function cityGround(elements, toGame) {
     if (!closed) continue;
     out.polys.push({ kind: kind === 'lane' || kind === 'service' ? 'parking' : kind, pts: pts.slice(0, -1) });
   }
+  out.polys = decksOverWater(out.polys);
   return out;
 }
 
@@ -306,7 +328,7 @@ export function tileGround(ground, size = BUILDING_TILE.size) {
   for (const { kind, pts } of ground.polys)
     span(pts, (i, j, x0, z0, x1, z1) => {
       const piece = clipPolygon(pts, x0, z0, x1, z1);
-      if (piece.length >= 3) at(i, j)[kind].push(flat(piece));
+      if (piece.length >= 3) (at(i, j)[kind] ??= []).push(flat(piece));
     });
   for (const { kind, pts } of ground.lines)
     span(pts, (i, j, x0, z0, x1, z1) => {

@@ -59,6 +59,7 @@ function reader(bytes, at) {
       }
       return u % 2 ? -(u + 1) / 2 : u / 2;
     },
+    more: () => at < bytes.length,
   };
 }
 
@@ -267,6 +268,10 @@ function encodeGround(i, j, ground) {
     shop.put(shops[k + 2]);
   }
   line(pts);
+  if (g.decks?.length) {
+    count.put(g.decks.length);
+    for (const flat of g.decks) line(flat);
+  }
   return [count, xy, shop];
 }
 
@@ -295,6 +300,7 @@ function decodeGround(i, j, count, xy, shop) {
   const pts = line();
   ground.shops = [];
   for (let k = 0; k + 1 < pts.length; k += 2) ground.shops.push(pts[k], pts[k + 1], shop.get());
+  if (count.more()) ground.decks = Array.from({ length: count.get() }, line);
   return ground;
 }
 
