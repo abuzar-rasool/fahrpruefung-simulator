@@ -49,6 +49,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Radfahrer überholen.** Es ist ein Fehler, wenn du zu früh wieder einscherst und der Radfahrer stark bremsen muss.
 - **Gleichmäßige Bewegung.** Lenkrad, Reifenlinien auf der Straße und Fußgänger auf der Fahrbahn ruckeln nicht mehr. Das hilft bei Bildschirmen mit 60, 120 und 144 Hz.
 - **Früher im Menü.** Auf Computern mit WebGPU erscheint das Menü rund 5 Sekunden früher. Das Spiel bereitet die Straße dahinter vor. Startest du sofort, siehst du, wie weit es ist.
+- **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
 - **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Version im Ladebildschirm.** Unten steht klein, welche Version du spielst. Das hilft, wenn du einen Fehler meldest.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.

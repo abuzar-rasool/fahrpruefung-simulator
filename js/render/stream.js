@@ -505,14 +505,12 @@ function placeRoads(key, made, samples, parent) {
         ? supportMesh(boxes, sample.material)
         : new THREE.Mesh(geo, material || sample.material);
     const geometry = mesh.geometry;
-    if (material) {
-      mesh.userData.ownMaterial = true;
-      STREAM.opts.patch?.(material);
-    }
+    if (material) mesh.userData.ownMaterial = true;
     geometry.userData.bytes = geometryBytes(geometry);
     STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + geometry.userData.bytes;
     if (geo) fixedFrustum(mesh, geometry.boundingBox);
     mesh.receiveShadow = sample.receiveShadow;
+    if (material) STREAM.opts.patch?.(material);
     if (geo && !material && ROAD_LAYERS[name]) {
       mesh.name = name;
       mesh.userData.sheet = true;
