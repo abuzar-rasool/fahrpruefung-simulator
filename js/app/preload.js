@@ -1,10 +1,14 @@
-import { preloadFleet } from '../render/fleet.js';
 import { MAP } from '../core/map.js';
 import { envTexturesReady } from '../render/env.js';
-import { init3D, warmUp } from '../render/view.js';
+import { completeStreet, init3D, warmUp } from '../render/view.js';
+import { fetchModels } from '../render/model-files.js';
+import { loadPictures } from '../render/surfaces.js';
 import { loadModels } from '../render/world.js';
 import { voicePrefetch } from '../audio/sound.js';
 import { OPENING_LINES } from '../ui/modes.js';
+import { busOn } from '../core/events.js';
+import { STREET_LABEL } from '../ui/street-wait.js';
+import { resumes } from './lost-picture.js';
 import { LOAD_WEIGHTS, loadMeasure } from './progress.js';
 
 const paint = () =>
@@ -25,7 +29,8 @@ function voiceDownload() {
 }
 
 async function models(report) {
-  await within(new Promise((ok) => loadModels(ok, report)), 60000);
+  await fetchModels();
+  await within(loadModels(report), 60000);
 }
 
 async function world(report) {
@@ -39,15 +44,25 @@ async function world(report) {
   report(1, 1);
 }
 
-async function shaders(report) {
+async function shaders(report, voice, stages) {
   await paint();
-  await within(warmUp(report), 20000);
+  stages.pictures = Math.round((await within(warmUp(report), 20000)) ?? 0);
 }
 
 async function audio(report, voice) {
   voice.listen = report;
   report(voice.done, voice.total);
   await within(voice.finished, 8000);
+}
+
+const drivesAtOnce = () =>
+  resumes() || ['boot-skip', 'boot-quick'].some((name) => document.documentElement.classList.contains(name));
+
+async function street(report) {
+  const complete = completeStreet();
+  if (!drivesAtOnce()) return;
+  busOn('streetPart', report);
+  await complete;
 }
 
 const STAGES = [
@@ -63,13 +78,15 @@ const STAGES = [
     label: { de: 'Die Stimme des Prüfers wird geladen', en: "Loading the examiner's voice" },
     run: audio,
   },
+  { stage: 'street', label: STREET_LABEL, run: street },
 ];
 
 export async function preload(onProgress) {
   const begin = performance.now();
   const sum = Object.values(LOAD_WEIGHTS).reduce((total, weight) => total + weight, 0);
   const result = { ms: 0, sincePageStart: 0, stages: {}, failed: [] };
-  if (MAP.info?.city) preloadFleet();
+  fetchModels().catch(() => {});
+  loadPictures();
   const voice = voiceDownload();
   const download = performance.getEntriesByName('preload:download')[0];
   if (download) result.stages.download = Math.round(download.duration);
@@ -92,7 +109,7 @@ export async function preload(onProgress) {
     const start = performance.now();
     report(0, 0);
     try {
-      await s.run(report, voice);
+      await s.run(report, voice, result.stages);
     } catch (e) {
       result.failed.push(s.stage);
       console.warn('[preload] ' + s.stage, e);

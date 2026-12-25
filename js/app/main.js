@@ -54,6 +54,9 @@ import { analyticsInit } from './analytics.js';
 import { followFacts, startFacts } from './city-facts.js';
 import { bindInterrupts } from './interrupts.js';
 import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
+import { whenStreetComplete } from '../ui/street-wait.js';
+import { askForCityPictures } from '../render/city-pictures.js';
+import { preloadFleet } from '../render/fleet.js';
 import { preload } from './preload.js';
 import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
@@ -72,6 +75,9 @@ function resultSoon(runId, wait) {
 
 export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
+  whenStreetComplete(() => startNow(mode, practice, wanted));
+}
+function startNow(mode, practice, wanted) {
   const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
   if (connected()) {
     prepareStart(mode, spot)
@@ -406,7 +412,11 @@ function boot() {
             });
           })
         : Promise.resolve();
-  if (MAP.city || world) cityProgress(0);
+  if (MAP.city || world) {
+    cityProgress(0);
+    askForCityPictures();
+    preloadFleet();
+  }
   city
     .then(() => {
       failure = 'game';
@@ -422,8 +432,8 @@ function boot() {
       loadKeyLayout();
       seedUiInit();
       refreshHome();
-      if (result.failed.includes('world')) {
-        loadFail(noGraphics || failure);
+      if (result.failed.includes('models') || result.failed.includes('world')) {
+        loadFail(noGraphics || (result.failed.includes('models') ? 'download' : failure));
         return;
       }
       loadDone(result);

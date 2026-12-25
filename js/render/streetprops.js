@@ -6,6 +6,7 @@ import { RB, cityFacts, groupOf, leftArrow } from '../core/map.js';
 import { TRAM, nearTrack, tramways } from '../core/tramways.js';
 import { CW } from '../core/carriageway.js';
 import { closureSigns } from '../core/closures.js';
+import { isLit } from '../core/town-limits.js';
 import { groundHeight, profileLine, roadProfiles } from './road-height.js';
 import { roadIndex } from './carriageways.js';
 import { sharePosts } from './sign-posts.js';
@@ -620,7 +621,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           0.9,
           2.3,
         );
-    if (e.kind === 'main')
+    if (e.kind === 'main' && isLit(e))
       for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) {
         const p = core.at(q);
         const sd = e.median ? -e.median.sd : k % 2 ? 1 : -1;

@@ -178,7 +178,9 @@ export function roadProfiles(map) {
     const b = r.b >= r.e.len - SPAN.touch && street(r.e.nb) ? Math.min(r.b, Math.max(r.e.len - ramp, last)) : r.b;
     if (b > a) {
       profile.levels.push([a, b, r.level]);
-      profile.spans.push([a, b, r.level]);
+      const from = r.a <= SPAN.touch && raisedAt.get(r.e.na) > 1 ? 0 : a;
+      const to = r.b >= r.e.len - SPAN.touch && raisedAt.get(r.e.nb) > 1 ? r.e.len : b;
+      profile.spans.push([from, to, r.level]);
     } else profile.levels.push([(a + b) / 2, (a + b) / 2, r.level * Math.max(0, 1 - (a - b) / (2 * ramp))]);
   }
   for (const [e, profile] of profiles) {

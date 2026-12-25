@@ -5,12 +5,14 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { pictureReport } from '../render/view.js';
+import { STREET } from '../render/street-parts.js';
 import { APP } from '../ui/actions.js';
 import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from '../ui/device.js';
 import { frameStats } from './frame-stats.js';
+import { hiddenMs } from './hidden-time.js';
 import { ANALYTICS, ANONYMOUS, APP_VERSION, fromDevelopment, loadLibrary } from './usage.js';
 
 export { ANALYTICS, APP_VERSION };
@@ -25,7 +27,7 @@ const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
 
-const ph = { state: 'none', pending: null, loadFailure: '', loadMs: null };
+const ph = { state: 'none', pending: null, loadFailure: '', load: {} };
 const drive = {
   on: false,
   agreed: false,
@@ -319,6 +321,17 @@ function stopPerf() {
   perf.sent = true;
   perf.frames = [];
 }
+export function loadTimes(result, now, hidden) {
+  const { models = 0, world = 0, shaders = 0, pictures = 0 } = Object(result?.stages);
+  const ms = result?.ms ?? 0;
+  return {
+    load_ms: Math.round(now),
+    load_hidden_ms: hidden,
+    load_download_ms: Math.max(0, Math.round(now - ms)) + models + pictures,
+    load_town_ms: world,
+    load_graphics_ms: Math.max(0, shaders - pictures),
+  };
+}
 function sendPerf() {
   const { chip, renderer, picture } = pictureReport();
   track('perf_sample', {
@@ -326,7 +339,7 @@ function sendPerf() {
     gpu: chip || 'unknown',
     renderer,
     ...picture,
-    load_ms: ph.loadMs,
+    ...ph.load,
   });
   stopPerf();
 }
@@ -530,8 +543,11 @@ function wire() {
     ph.loadFailure = reason;
     sendLoadFailure();
   });
-  busOn('loaded', () => {
-    ph.loadMs = Math.round(performance.now());
+  busOn('loaded', (result) => {
+    Object.assign(ph.load, loadTimes(result, performance.now(), hiddenMs()));
+  });
+  busOn('streetPart', () => {
+    if (STREET.state.whole) ph.load.load_street_ms ??= Math.round(performance.now());
   });
   busOn('beforeDrive', () => endDrive('restarted'));
   busOn('driveStart', startDrive);

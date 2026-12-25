@@ -1,14 +1,23 @@
 import * as THREE from 'three';
 import { GeoB } from './lod2mesh.js';
 import { cityDetails } from './city-details.js';
+import { STREET } from './street-parts.js';
 import { photoPending } from './surfaces.js';
 
 let walls = null;
 
-export function placeWalls() {
+export function placeWalls(later = false) {
   if (walls) return walls;
   const href = new URL('../../assets/textures/civic.webp', import.meta.url).href;
-  photoPending(new Promise((ok, failed) => (walls = new THREE.TextureLoader().load(href, ok, undefined, failed))));
+  if (!later)
+    photoPending(new Promise((ok, failed) => (walls = new THREE.TextureLoader().load(href, ok, undefined, failed))));
+  else {
+    walls = new THREE.Texture();
+    STREET.later(async () => {
+      walls.image = await new THREE.ImageLoader().loadAsync(href);
+      walls.needsUpdate = true;
+    });
+  }
   walls.colorSpace = THREE.SRGBColorSpace;
   return walls;
 }
@@ -69,7 +78,7 @@ export function buildPlaces(scene, town, paving) {
       const uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++)
         uv.setXY(i, 0.01 + 0.48 * uv.getX(i) + 0.5 * (section % 2), 0.01 + 0.48 * uv.getY(i) + (section < 2 ? 0.5 : 0));
-      const wall = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: placeWalls(), roughness: 0.9 }));
+      const wall = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: placeWalls(true), roughness: 0.9 }));
       wall.position.set(x, y, z);
       wall.receiveShadow = true;
       group.add(wall);

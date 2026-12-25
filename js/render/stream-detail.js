@@ -99,6 +99,8 @@ export function streetOf(roads, ri) {
     zone: r.kind === 'zone',
     town: r.kind === 'zone' || r.kind === 'town' || r.kind === 'main',
     lot: r.lot,
+    lit: r.lit,
+    sections: r.sections || [],
     oneway: r.oneway,
     bay: r.bay || null,
     bus: r.bus,
@@ -148,6 +150,7 @@ export function rowOf(streets) {
 }
 
 const KERB_OFF = 0.9;
+const DRIVE_WIDTH = { service: 4.6, lane: 3.2 };
 const TRUNK = 0.5;
 const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
 const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
@@ -166,7 +169,7 @@ function clampS(v, a, b) {
 
 export function driveways(streets, ground, x0, z0, x1, z1) {
   const out = [];
-  for (const kind of ['service', 'lane'])
+  for (const [kind, w] of Object.entries(DRIVE_WIDTH))
     for (const flat of ground[kind]) {
       const p = pairs(flat);
       for (const [x, z] of [p[0], p[p.length - 1]]) {
@@ -178,15 +181,13 @@ export function driveways(streets, ground, x0, z0, x1, z1) {
           const gap = pr.dist - e.hw;
           if (gap > -1 && gap < e.sw + 4 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
         }
-        if (best) {
-          const w = kind === 'service' ? 4.6 : 3.2;
+        if (best)
           out.push({
             ri: best.e.ri,
             s0: best.pr.s - w / 2 - 0.6,
             s1: best.pr.s + w / 2 + 0.6,
             side: best.pr.d > 0 ? 1 : -1,
           });
-        }
       }
     }
   return out;
@@ -297,13 +298,12 @@ export function tileDetail(job) {
   const trunks = [];
   for (let k = 0; k + 1 < ground.trees.length; k += 2) trunks.push({ x: ground.trees[k], z: ground.trees[k + 1] });
   const lamps = [];
-  for (let k = 0; k + 1 < ground.lamps.length; k += 2) lamps.push({ x: ground.lamps[k], z: ground.lamps[k + 1] });
   for (const l of worldLamps || [])
     if (inTile(l.x, l.z)) {
       lamps.push({ x: l.x, z: l.z });
       put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)), { y: l.y });
     }
-  furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trunks, !!worldLamps);
+  furniture(streets, near, inTile, put, kerbFree, footprintFree, R2, rr, pick, trunks);
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
     let x = ground.lamps[k];
     let z = ground.lamps[k + 1];
@@ -321,10 +321,19 @@ export function tileDetail(job) {
       x = q.x - q.dz * parapet;
       z = q.z + q.dx * parapet;
     }
+    lamps.push({ x, z });
     put(best && best.e.kind === 'zone' ? 'lamp_post' : 'lamp_led', x, z, q ? Math.atan2(q.dz * sd, -q.dx * sd) : 0, {
       y: best ? streetHeight(best.e, best.pr.s) : 0,
     });
   }
+  const nextDoor = (job.houses || [])
+    .filter(
+      ([, [x, z, hl, hw]]) =>
+        !inTile(x, z) && x > x0 - hl - hw && x < x1 + hl + hw && z > z0 - hl - hw && z < z1 + hl + hw,
+    )
+    .map(([, [x, z, hl, hw, ang]]) => footprint(x, z, Math.cos(ang), Math.sin(ang), hl * 2, hw * 2));
+  const noHouse = (f) => footprintFree(f) && nextDoor.every((o) => apart(o, f));
+  streetLamps({ near, ground, inTile, put, kerbFree, lamps, noHouse, trunks, mainLamps: !!worldLamps, river });
   const blocked = (x, z, r) =>
     nearRoad(x, z, r) || footprints.some((f) => hyp(f.x - x, f.z - z) < Math.hypot(f.hw, f.hd) * 0.8 + r);
   const onCarriageway = carriagewayOf(near);
@@ -427,12 +436,22 @@ const inOtherRoad = (roads, own, q, height = 0) =>
     return at.dist < o.hw && Math.abs(streetHeight(o, at.s) - height) < OTHER_LEVEL;
   });
 
-function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trunks, mainLamps) {
-  const onSide = (e, s, sd, o) => {
-    const p = e.poly.at(s);
-    return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd), s };
-  };
-  const osmLamp = (q, r = 14) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < r);
+function onSide(e, s, sd, o) {
+  const p = e.poly.at(s);
+  return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd), s };
+}
+
+const lineOf = (flat) => new Poly(pairs(flat).map(([x, z]) => ({ x, z })));
+
+const onRoadway = (roads, q, height) =>
+  roads.some((e) => {
+    const reach = e.hw + LAMP.room;
+    if (q.x < e.bb[0] - reach || q.x > e.bb[1] + reach || q.z < e.bb[2] - reach || q.z > e.bb[3] + reach) return false;
+    const at = e.poly.project(q.x, q.z);
+    return at.dist < reach && Math.abs(streetHeight(e, at.s) - height) < OTHER_LEVEL;
+  });
+
+function furniture(streets, near, inTile, put, kerbFree, footprintFree, R2, rr, pick, trunks) {
   for (const e of streets) {
     const free = (q, r) =>
       footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: r, hd: r }) &&
@@ -508,16 +527,58 @@ function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R
         else put('citybike', q.x, q.z, q.ry + Math.PI / 2, { y });
       }
     }
-    if (mainLamps && e.kind === 'main') continue;
-    const spacing = e.kind === 'zone' ? 35 : 34;
-    const name = e.kind === 'zone' ? 'lamp_post' : e.kind === 'main' ? 'lamp_led' : 'lamp_peitsche';
-    const off = KERB_OFF;
-    for (let s = s0 + (e.kind === 'zone' ? 8 : 10), k = 0; s < s1 - 4; s += spacing, k++) {
+  }
+}
+
+const LAMP_PLACES = [1, -1].flatMap((side) => [0, 4, -4].map((along) => [side, along]));
+const LAMP = { osm: 14, room: 0.4, foot: 0.3 };
+const FILL_EDGE = 0.32;
+
+function lampSpot(e, s, sd) {
+  const y = streetHeight(e, s);
+  const section = e.sections.find(({ s0, s1 }) => s >= s0 && s <= s1);
+  const flat = e.flat?.some(([a, b]) => s >= a && s <= b);
+  const beside = { off: e.hw + KERB_OFF, y };
+  if (e.sw) return { ...beside, bridge: flat || section?.kind === 'deck' };
+  if (flat) return null;
+  if (!section) return beside;
+  if (section.kind === 'deck') return { off: e.hw + BRIDGE.beside, y, bridge: true };
+  const slope = section.kind === 'fill' ? Math.min(...(sd > 0 ? section.wr : section.wl)) : 0;
+  const out = KERB_OFF - FILL_EDGE;
+  return slope ? { ...beside, y: y * (1 - Math.min(1, out / slope)) } : null;
+}
+
+function streetLamps({ near, ground, inTile, put, kerbFree, lamps, noHouse, trunks, mainLamps, river }) {
+  const drives = Object.entries(DRIVE_WIDTH).flatMap(([kind, width]) =>
+    ground[kind].map((flat) => ({ poly: lineOf(flat), reach: width / 2 + LAMP.foot })),
+  );
+  const inBay = ({ bay }, s, sd) => bay?.side === sd && s > bay.s0 - 1 && s < bay.s1 + 1;
+  const mapped = (q) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < LAMP.osm);
+  const free = (roads, q, y) =>
+    noHouse(footprint(q.x, q.z, 1, 0, LAMP.foot * 2, LAMP.foot * 2)) &&
+    !onRoadway(roads, q, y) &&
+    !drives.some(({ poly, reach }) => poly.project(q.x, q.z).dist < reach) &&
+    !trunks.some((t) => hyp(t.x - q.x, t.z - q.z) < LAMP.foot + TRUNK);
+  for (const e of near) {
+    if (!e.lit || e.lot || (mainLamps && e.kind === 'main')) continue;
+    const zone = e.kind === 'zone';
+    const name = zone ? 'lamp_post' : e.kind === 'main' ? 'lamp_led' : 'lamp_peitsche';
+    const end = e.len - e.trimB - 10;
+    for (let s = e.trimA + (zone ? 14 : 16), k = 0; s < end; s += zone ? 35 : 34, k++) {
       const sd = e.oneway ? 1 : k % 2 ? 1 : -1;
-      if (!kerbFree(e, s, sd)) continue;
-      const q = onSide(e, s, sd, e.hw + off);
-      if (!here(q) || osmLamp(q) || !free(q, 0.3)) continue;
-      put(name, q.x, q.z, q.ry, { y: streetHeight(e, s) });
+      const wanted = onSide(e, s, sd, e.hw + KERB_OFF);
+      if (!inTile(wanted.x, wanted.z) || mapped(wanted)) continue;
+      for (const [side, along] of LAMP_PLACES) {
+        const at = s + along;
+        const spot = lampSpot(e, at, sd * side);
+        if (!spot || !kerbFree(e, at, sd * side) || inBay(e, at, sd * side)) continue;
+        const { off, y, bridge } = spot;
+        const q = onSide(e, at, sd * side, off);
+        const roads = bridge ? near.filter((o) => o !== e) : near;
+        if (!inTile(q.x, q.z) || !free(roads, q, y) || (!bridge && river.inWater(q.x, q.z))) continue;
+        put(name, q.x, q.z, q.ry, { y });
+        break;
+      }
     }
   }
 }

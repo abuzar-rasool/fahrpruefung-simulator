@@ -208,7 +208,7 @@ async function choose(name, id) {
   } else if (cars.visible) {
     $('output').textContent = 'Loading…';
     ready ??= import('../render/world.js').then(async (world) => {
-      await new Promise((resolve) => world.loadModels(resolve));
+      await world.loadModels();
       world.vehInit(cars, null, true);
       return world;
     });

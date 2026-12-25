@@ -1,3 +1,4 @@
+import { CITY_PICTURES } from './city-pictures.js';
 import * as THREE from 'three';
 import { FACADE_ROWS } from './facades.js';
 import { FACADE_CODE, toGlsl } from './facade-shader.js';
@@ -151,8 +152,8 @@ const GLASS = `
 
 export function facadePhotos() {
   return {
-    walls: photo(new URL('../../assets/textures/walls.webp', import.meta.url).href),
-    rooms: photo(new URL('../../assets/textures/apartments.webp', import.meta.url).href),
+    walls: photo(CITY_PICTURES.walls),
+    rooms: photo(CITY_PICTURES.homes),
   };
 }
 

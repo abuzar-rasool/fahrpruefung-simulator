@@ -19,6 +19,7 @@ import { bindPractice, closePractice, openPractice } from './practice-list.js';
 import { bindStart, closeStart, driveFrom, openStart, startWithHints } from './start-screen.js';
 import { APP } from './actions.js';
 import { testFromHere } from './test-here.js';
+import { bindStreetWait } from './street-wait.js';
 import { bindLastStop } from './last-stop.js';
 import { roundState } from './again.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
@@ -452,6 +453,7 @@ export function bindScreens() {
   bindTabs();
   bindKeys();
   bindProgress();
+  bindStreetWait();
   bindBoot();
   reloadStaleReturn();
 }

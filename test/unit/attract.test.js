@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { DT, SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { ATTRACT, attractCamera, attractStart, shownCar } from '../../js/render/attract.js';
+import { STREET } from '../../js/render/street-parts.js';
+
+STREET.state.whole = true;
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { P } from '../../js/sim/player.js';
 import { realTown } from '../helpers/real-town.js';

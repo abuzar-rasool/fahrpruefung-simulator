@@ -4,6 +4,7 @@ import { bayDepth } from '../core/bays.js';
 import { MAP, kerbFree, realTown } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { addDrive } from '../core/kerbs.js';
+import { isLit } from '../core/town-limits.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
 import { Batch, VR, W3, vehStyle, wr } from './world.js';
@@ -1173,7 +1174,8 @@ export function buildScenery(scene) {
             const q = onSide(e, e.zebra + ds, sd, e.hw + 0.3);
             put('bollard', q.x, q.z, q.ry);
           }
-    } else if (e.kind === 'zone') {
+    } else if (!isLit(e)) continue;
+    else if (e.kind === 'zone') {
       for (let s = s0 + 8, k = 0; s < s1 - 4; s += 35, k++) {
         const sd = k % 2 ? 1 : -1;
         if (!kf(e, s, sd)) continue;

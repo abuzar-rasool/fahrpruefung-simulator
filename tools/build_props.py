@@ -1,4 +1,4 @@
-import bpy, bmesh, math, os, base64, random
+import bpy, bmesh, math, os, random, shutil
 from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
 
@@ -575,11 +575,8 @@ def run():
     add('treeguard', treeguard(), dist=0.5); add('postbox', postbox(), dist=0.5); add('cabinet', cabinet(), dist=0.6)
     export(os.path.join(ROOT, 'models', 'props_street.glb'), street)
     compact_glb(os.path.join(ROOT, 'models', 'props_street.glb'), lambda n: n in ('litfass_poster', 'hedge', 'shelter_lit'))
-    out = {}
-    for n in ('trees', 'street'):
-        with open(os.path.join(ROOT, 'models', 'props_' + n + '.glb'), 'rb') as f: out[n] = base64.b64encode(f.read()).decode()
-    with open(os.path.join(ROOT, 'js', 'data', 'models_props.js'), 'w') as f:
-        f.write("export const MODELS_PROPS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
-    print('MODELS_PROPS', {k: len(v) for k, v in out.items()})
+    for n in ('props_trees.glb', 'props_street.glb'):
+        shutil.copyfile(os.path.join(ROOT, 'models', n), os.path.join(ROOT, 'tools', 'glb', n))
+    print('Now run: node tools/pack_models.js')
 
 if __name__ == '__main__': run()

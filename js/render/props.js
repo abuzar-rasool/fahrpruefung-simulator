@@ -1,8 +1,7 @@
 import { furnitureModels } from './furniture.js';
-import { PLANTER } from '../data/planter.js';
 import * as THREE from 'three';
 import { eggCrown, leafyHeart } from './crown.js';
-import { MODELS_PROPS } from '../data/models_props.js';
+import { modelFile, readGlb } from './model-files.js';
 import { hedgeTexture, posterTexture } from './textures.js';
 
 export const LAMP_HEADS = [
@@ -62,16 +61,10 @@ export function propsLoad() {
   const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   const LUT = new Float32Array(256);
   for (let i = 0; i < 256; i++) LUT[i] = lin(i / 255);
-  const sources = { ...MODELS_PROPS, planter: PLANTER };
-  for (const key in sources) {
+  for (const key of ['props_trees', 'props_street', 'props_planter']) {
+    const file = modelFile(key);
     try {
-      const s = atob(sources[key]);
-      const u = new Uint8Array(s.length);
-      for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-      const dv = new DataView(u.buffer);
-      const jl = dv.getUint32(12, true);
-      const J = JSON.parse(new TextDecoder().decode(u.subarray(20, 20 + jl)));
-      const bo = 20 + jl + 8;
+      const { json: J, views } = readGlb(file);
       const read = (ai) => {
         const a = J.accessors[ai];
         const v = J.bufferViews[a.bufferView];
@@ -81,7 +74,8 @@ export function propsLoad() {
         ];
         const es = T.BYTES_PER_ELEMENT;
         const st = (v.byteStride || es * n) / es;
-        const src = new T(u.buffer, bo + (v.byteOffset || 0) + (a.byteOffset || 0), (a.count - 1) * st + n);
+        const { buffer, byteOffset } = views[a.bufferView];
+        const src = new T(buffer, byteOffset + (a.byteOffset || 0), (a.count - 1) * st + n);
         return { src, st, n, count: a.count, norm: !!a.normalized, ct: a.componentType };
       };
       for (const nd of J.nodes) {

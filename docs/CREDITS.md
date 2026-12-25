@@ -31,6 +31,9 @@ tracking (MediaPipe) comes from outside servers, and only when the camera is swi
 | three.js and its GLTFLoader (npm package `three`, bundled by Vite; full notice in `public/licenses/three.txt`) | MIT, © 2010-present three.js authors | https://threejs.org |
 | MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
 
+Only `tools/pack_models.js` uses glTF Transform (MIT, © 2024 Don McCurdy, https://gltf-transform.dev) and meshoptimizer (MIT, © Arseny
+Kapoulkine, https://github.com/zeux/meshoptimizer). They are not part of the page.
+
 ## Real town maps (`js/data/towns.js`)
 
 The streets of Offenbach am Main and Hanau come from OpenStreetMap: map data © OpenStreetMap contributors,
@@ -278,7 +281,6 @@ Changed for the game:
 
 - **Textures** (`assets/textures/*.jpg`): downloaded at 1K, then levelled, desaturated, resized and compressed again.
 - **Sky images** (`assets/hdri/*.rgbe`): downloaded at 1K (.hdr), box-filtered to 512 x 256, the sun clamped, stored as raw RGBE.
-- `js/data/models_tex.js` holds the same data inside the page.
 
 | Asset | Author | Source | Licence | Used for |
 |---|---|---|---|---|

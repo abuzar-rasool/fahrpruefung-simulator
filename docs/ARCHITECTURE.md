@@ -47,13 +47,14 @@ do not delete it. `test/unit/fields.test.js` checks this.
 
 ```
 app/entry.js                       small first file, runs at once
-  ├─ download the files that main.js needs, then import('./main.js')
+  ├─ download the files that main.js needs and the models, then import('./main.js')
   └─ app/main.js  boot()           settings, statistics, input, town and route
        └─ app/preload.js  preload()
-            ├─ models    render/world.js  loadModels()
+            ├─ models    render/world.js  loadModels()   from assets/models.bin
             ├─ world     render/view.js   init3D(), then the sky pictures
             ├─ shaders   render/view.js   warmUp()    compile every material, then one picture
-            └─ audio     audio/sound.js   voicePrefetch()
+            ├─ audio     audio/sound.js   voicePrefetch()
+            └─ street    render/view.js   completeStreet()   behind the menu
        then requestAnimationFrame(frame)
 ```
 
@@ -61,6 +62,14 @@ app/entry.js                       small first file, runs at once
 - The progress also goes out as the window event `glowlane:load`, because the loading screen (`public/boot.js`) runs before any game code.
   At the end, `loadDone` sets `<html data-boot="ready">` and sends `glowlane:ready`.
 - Every wait has a time limit, and a failing stage is only logged, so the game still starts. Only without a 3D world does it not start.
+- **Models and pictures are files, not code.** `node tools/pack_models.js` packs `tools/glb/*.glb` into `assets/models.bin`;
+  `render/model-files.js` reads it. `loadPictures()` (`render/surfaces.js`) loads only the pictures that the place uses, and
+  `render/env.js` first loads the sky of the first drive.
+- **People, rich trees and street things load behind the menu.** They register with `STREET.later(load)` (`render/street-parts.js`). Loading
+  begins when all files of the first picture are there. Until `STREET.state.whole`, the menu shows the picture of the place, and a drive waits
+  under the loading screen (`whenStreetComplete()`, `ui/street-wait.js`). Links that start a drive, and automated tests, wait before the start.
+- `test/e2e/loading.test.js` limits the size of the first download and finds files that load twice.
+- The statistics tell download, town and graphics apart (`loadTimes()`, `app/analytics.js`). Time in a hidden tab stands alone.
 - Each `js/data/` file and three.js is a file of its own in the build, so it stays in the browser cache between releases.
 
 ## One frame
@@ -401,6 +410,8 @@ part. Unclear matches stay without data. Everything else on a front is an estima
   `facade-material.js` and `gpu-facades.js`. WebGPU tone-maps the finished picture, so display colours pass through `untone` (`js/render/tone.js`).
 - **Ground and skyline.** `ground-cover.js` keeps a window of 2.56 km in one texture. `skyline.js` draws the towers beyond the tiles at their true angle.
 - **Signs** are placed once for the whole city (`streetprops.js`), because they make room for each other.
+- **Street lamps** stand on every street that `isLit` (`js/core/town-limits.js`) calls lit: `e.lit` from the map, else in town yes, outside town and on
+  the Autobahn no. `streetprops.js` places them on main streets, `streetLamps` in `stream-detail.js` on all others. Mapped lamps come first.
 - **People and cars** far away use lighter bodies of the same model (`crowd-far.js`, `tools/build_fleet.js`), so nobody changes clothes.
 
 Small real towns use `scenery.js`. The rules for where scenery may stand are in `js/render/placement.js`, so tests can run them without a browser.
@@ -560,7 +571,8 @@ Sources and licences are in [CREDITS.md](CREDITS.md).
 |---|---|
 | Tevy models | put the files as `<slug>.glb` into a folder, then `node tools/pack_street_assets.js <folder>` (needs ffmpeg, cwebp) |
 | Innerscene people | `python3 tools/build_people.py <folder>` (needs gltfpack 1.3, cwebp) |
-| Plant | Blender: `--background --disable-autoexec --python tools/build_planter.py -- path/to/plant.gltf` |
+| Cockpit, own cars, trees, street furniture | Blender with `tools/build_models.py`, `build_traffic.py` or `build_props.py`, then `node tools/pack_models.js` (needs cwebp) |
+| Plant | Blender: `--background --disable-autoexec --python tools/build_planter.py -- path/to/plant.gltf`, then `node tools/pack_models.js` |
 | Rocketbox people | `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_rocketbox.py -- <folder>`, then `node tools/build_crowd.js` |
 | Cars at three distances | `node tools/build_fleet.js` |
 | Shops in Offenbach | `node tools/build_city_buildings.js --shops-only --cached-ground` |

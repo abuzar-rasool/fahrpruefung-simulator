@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eggCrown } from '../../js/render/crown.js';
 import { propsLoad } from '../../js/render/props.js';
+import '../helpers/models.js';
 
 const radiusNear = (positions, y, band) => {
   let r = 0;
