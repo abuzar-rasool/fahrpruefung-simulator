@@ -22,6 +22,7 @@ export const LIMITS = {
   menu: { name: 'time until the menu is ready', unit: 's', ratio: 1.5 },
   download: { name: 'first download', unit: 'MB', ratio: 1.5 },
   picture: { name: 'time for one picture', unit: 'ms', ratio: 1.5 },
+  memory: { name: 'memory of the game', unit: 'MB', ratio: 1.5 },
 };
 
 const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
@@ -66,8 +67,9 @@ ${rows.join('\n')}
 `;
 }
 
-function watchMenu() {
-  const { document, MutationObserver } = globalThis;
+function beforeTheGame() {
+  const { document, localStorage, MutationObserver } = globalThis;
+  localStorage.setItem('fahrsimConsent', 'no');
   new MutationObserver((_, watcher) => {
     if (document.documentElement?.dataset.boot !== 'ready') return;
     globalThis.menuAt = performance.now();
@@ -75,14 +77,31 @@ function watchMenu() {
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-boot'] });
 }
 
+async function bytesOf(url, tries = 5) {
+  try {
+    return Buffer.from(await (await fetch(url)).arrayBuffer());
+  } catch (error) {
+    if (!tries) throw error;
+    await new Promise((done) => setTimeout(done, 1000));
+    return bytesOf(url, tries - 1);
+  }
+}
+
 async function packedSize(page) {
   const urls = await page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name));
   let size = 0;
   for (const url of new Set(urls.filter((name) => name.startsWith('http')))) {
-    const bytes = Buffer.from(await (await fetch(url)).arrayBuffer());
+    const bytes = await bytesOf(url);
     size += Math.min(bytes.length, zlib.gzipSync(bytes).length);
   }
   return size / 1e6;
+}
+
+async function memoryOf(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('HeapProfiler.collectGarbage');
+  const { usedSize, embedderHeapUsedSize = 0, backingStorageSize = 0 } = await session.send('Runtime.getHeapUsage');
+  return (usedSize + embedderHeapUsedSize + backingStorageSize) / 1e6;
 }
 
 async function pictureTime() {
@@ -101,14 +120,24 @@ async function pictureTime() {
   return times.toSorted((a, b) => a - b)[times.length >> 1];
 }
 
-async function visit(chrome, url, address, shot) {
-  const { page, errors } = await openGame(chrome, url, address + '&nointro&mute&seed=7', watchMenu);
+async function visit(chrome, url, address, { shot, measured = true }) {
+  const { page, errors } = await openGame(chrome, url, address + '&nointro&mute&seed=7', beforeTheGame);
   const menu = (await page.evaluate(() => globalThis.menuAt)) / 1000;
-  await page.click('#consentNo', { timeout: 3000 }).catch(() => {});
   if (address.includes('go=')) await page.waitForFunction(() => globalThis.SIM.state === 'drive');
+  await page.evaluate(() => {
+    const { P, SIM } = globalThis;
+    if (SIM.env.dark || SIM.env.rain) P.lights = true;
+    if (SIM.env.rain) P.wiper = true;
+  });
   await page.waitForFunction(() => !globalThis.streamIdle || globalThis.streamIdle());
   await page.waitForTimeout(SETTLE);
-  const result = { menu, errors, download: await packedSize(page), picture: await page.evaluate(pictureTime) };
+  const result = { menu, errors };
+  if (measured)
+    Object.assign(result, {
+      download: await packedSize(page),
+      picture: await page.evaluate(pictureTime),
+      memory: await memoryOf(page),
+    });
   if (shot) await page.screenshot({ path: shot, type: 'jpeg', quality: 75 });
   await page.context().close();
   return result;
@@ -118,6 +147,7 @@ const best = (visits) => ({
   menu: Math.min(...visits.map(({ menu }) => menu)),
   download: Math.max(...visits.map(({ download }) => download)),
   picture: middle(visits.map(({ picture }) => picture)),
+  memory: Math.max(...visits.map(({ memory }) => memory)),
 });
 
 export async function takePictures(id, { dir = packDir(id), cells, out, looks = LOOKS }) {
@@ -145,14 +175,17 @@ export async function takePictures(id, { dir = packDir(id), cells, out, looks = 
       spot.pictures = [];
       for (const [look, query] of looks) {
         const file = `${k + 1}-${look}.jpg`;
-        const seen = await visit(chrome, server.url, `${spot.address}&${query}`, path.join(out, file));
+        const seen = await visit(chrome, server.url, `${spot.address}&${query}`, {
+          shot: path.join(out, file),
+          measured: look === LOOKS[0][0],
+        });
         spot.pictures.push({ look, file });
         for (const error of seen.errors) errors.add(error);
-        if (look === 'day') visits.city.push(seen);
+        if (look === LOOKS[0][0]) visits.city.push(seen);
       }
       if (k < Math.max(ROUNDS, modelSpots.length))
         visits.model.push(
-          await visit(chrome, server.url, `${start(MODEL, modelSpots[k % modelSpots.length])}&${LOOKS[0][1]}`),
+          await visit(chrome, server.url, `${start(MODEL, modelSpots[k % modelSpots.length])}&${LOOKS[0][1]}`, {}),
         );
       console.log(`${spot.name}${spot.street ? ', ' + spot.street : ''}`);
     }

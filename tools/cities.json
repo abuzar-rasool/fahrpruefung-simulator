@@ -110,19 +110,44 @@
     "id": "berlin",
     "name": "Berlin",
     "state": "DE-BE",
-    "relation": 62422,
     "mapillary": false,
     "extract": "europe/germany/berlin",
     "extractDate": "261201",
     "lat": 52.5174,
     "lon": 13.3951,
     "seed": 7,
-    "start": {
-      "lat": 52.46445,
-      "lon": 13.36925
-    },
+    "cities": [
+      {
+        "id": "berlin",
+        "name": "Berlin",
+        "relation": 62422
+      }
+    ],
     "startConfirmed": false,
-    "startSource": "Alboinstraße 56: named by a driving school, not confirmed by TÜV or DEKRA",
+    "startSource": "Alboinstraße 56 and Ullsteinstraße 86–94: named by a driving school, not confirmed by TÜV or DEKRA",
+    "testArea": 8000,
+    "starts": [
+      {
+        "id": "tuev-berlin-schoeneberg",
+        "name": "TÜV Berlin-Schöneberg",
+        "lat": 52.46445,
+        "lon": 13.36925,
+        "test": true
+      },
+      {
+        "id": "dekra-berlin-tempelhof",
+        "name": "DEKRA Berlin-Tempelhof",
+        "lat": 52.45305,
+        "lon": 13.39223,
+        "test": true
+      },
+      {
+        "id": "berlin-start",
+        "name": "Berlin Mitte",
+        "lat": 52.51678,
+        "lon": 13.39524
+      }
+    ],
     "trees": "berlin",
     "plates": [
       "B",

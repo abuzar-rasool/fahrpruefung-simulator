@@ -11,6 +11,7 @@ import {
   buildCityNet,
   cityAttrs,
   cityLimit,
+  cityOut,
   closeTurns,
   cutsNothing,
   projector,
@@ -140,7 +141,8 @@ function cityOf(elements) {
   const read = readCity(data, P.to);
   const start = P.back(-100, 0);
   const town = { lat: 50.1, lon: 8.68, start, id: 'x', shift: { dx: 0, dz: 0 }, exit: null };
-  return { read, ...buildCityNet(read, () => true, town, data) };
+  const region = { inside: () => true, outer: [], exits: {} };
+  return { read, town, region, ...buildCityNet(read, region.inside, town, data) };
 }
 const named = ({ from, to }) => [from.name, to.name];
 
@@ -154,6 +156,76 @@ test('an OSM turn restriction becomes a closed turn of the junction it stands at
     ['Weg 10', 'Weg 12'],
     ['Weg 10', 'Weg 13'],
   ]);
+});
+
+const lanesOf = (lanes) => {
+  const tags = { oneway: 'yes', lanes: String(lanes.split('|').length), 'turn:lanes': lanes };
+  const { read, region, net, site, lone, bans, town } = cityOf(
+    RING_ROAD.map((el) => (el.id === 10 ? street(10, [2, 1], tags) : el)),
+  );
+  const out = cityOut(town, read, region, net, site, lone, bans);
+  const i = out.edges.findIndex((e) => out.names[e[5]] === 'Weg 10');
+  const painted = out.markings.find((row) => row[0] === i);
+  return [out.turns.find((row) => row[0] === i)?.[1], painted?.[5], out.lefts.some((row) => row[0] === i)];
+};
+
+test('a lane without a known arrow is not painted and may be used for each way its place allows', () => {
+  assert.deepEqual(lanesOf('|through|right'), ['LS|S|R', '-|S|R', false]);
+  assert.deepEqual(lanesOf('left|none|'), ['L|S|SR', 'L|-|-', true]);
+  assert.deepEqual(lanesOf('through|through|right'), ['S|S|R', 'S|S|R', false]);
+  assert.equal(lanesOf('none|none')[0], undefined);
+});
+
+test('a turn restriction over a short street inside a junction closes the turn', () => {
+  const light = { highway: 'traffic_signals' };
+  const oneWay = (id, nodes, name) => street(id, nodes, { name, oneway: 'yes' });
+  const crossing = [
+    spot(1, -6, 6, light),
+    spot(2, 6, 6, light),
+    spot(3, 6, -6, light),
+    spot(4, -6, -6, light),
+    spot(5, -200, 6),
+    spot(6, 200, 6),
+    spot(7, 200, -6),
+    spot(8, -200, -6),
+    spot(9, -6, -200),
+    spot(10, 6, -200),
+    spot(11, -6, 200),
+    spot(12, 6, 200),
+    oneWay(20, [5, 1], 'Allee Ost'),
+    oneWay(21, [1, 2], 'Allee Ost'),
+    oneWay(22, [2, 6], 'Allee Ost'),
+    oneWay(23, [7, 3], 'Allee West'),
+    oneWay(24, [3, 4], 'Allee West'),
+    oneWay(25, [4, 8], 'Allee West'),
+    oneWay(26, [9, 4], 'Damm Süd'),
+    oneWay(27, [4, 1], 'Damm Süd'),
+    oneWay(28, [1, 11], 'Damm Süd'),
+    oneWay(29, [12, 2], 'Damm Nord'),
+    oneWay(30, [2, 3], 'Damm Nord'),
+    oneWay(31, [3, 10], 'Damm Nord'),
+    street(32, [8, 9, 10, 7, 6, 12, 11, 5, 8], { highway: 'tertiary' }),
+  ];
+  const over = (more) => {
+    const relation = rule('no_left_turn', 20, 21, 30, more);
+    relation.members[1].type = 'way';
+    return relation;
+  };
+  assert.deepEqual(cityOf(crossing).bans, []);
+  const closed = cityOf([...crossing, over()]).bans.map(named);
+  assert.ok(closed.some(([from, to]) => from === 'Allee Ost' && to === 'Damm Nord'));
+  assert.ok(closed.every(([from]) => from === 'Allee Ost'));
+  assert.ok(!closed.some(([, to]) => to === 'Damm Süd'));
+  assert.deepEqual(cityOf([...crossing, over({ except: 'motorcar' })]).bans, []);
+});
+
+test('a turn that only residents may use is closed', () => {
+  const residents = { 'restriction:conditional': 'none @ destination' };
+  assert.equal(turnRules([rule('no_left_turn', 10, 1, 13, residents)]).length, 1);
+  assert.deepEqual(
+    turnRules([rule('no_left_turn', 10, 1, 13, { 'restriction:conditional': 'none @ (22:00-06:00)' })]),
+    [],
+  );
 });
 
 test('two one-way streets on one line become one street with both directions, a real pair stays apart', () => {

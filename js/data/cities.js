@@ -96,6 +96,13 @@ export const WORLDS = [
     en: 'Munich',
     plates: ['M', 'DAH', 'FFB', 'STA', 'EBE', 'ED', 'FS'],
   },
+  {
+    id: 'berlin',
+    version: 1,
+    de: 'Berlin',
+    en: 'Berlin',
+    plates: ['B', 'P', 'OHV', 'BAR', 'MOL', 'LDS', 'TF', 'PM', 'HVL'],
+  },
 ];
 
 export const WORLD_BY_ID = Object.fromEntries(WORLDS.map((w) => [w.id, w]));

@@ -3,6 +3,7 @@ export const AREAS = [
   { id: 'muenchen', connected: false },
   { id: 'paderborn', connected: false },
   { id: 'bamberg', connected: false },
+  { id: 'berlin', connected: false },
 ];
 
 export const PLACE_CITIES = [
@@ -43,6 +44,7 @@ export const PLACE_CITIES = [
     en: 'Paderborn',
   },
   { id: 'bamberg', area: 'bamberg', state: 9, shortDe: 'Bamberg', shortEn: 'Bamberg', de: 'Bamberg', en: 'Bamberg' },
+  { id: 'berlin', area: 'berlin', state: 11, shortDe: 'Berlin', shortEn: 'Berlin', de: 'Berlin', en: 'Berlin' },
 ];
 
 export const PLACES = [
@@ -147,6 +149,35 @@ export const PLACES = [
     start: true,
     de: 'Bamberg',
     en: 'Bamberg',
+  },
+  {
+    id: 'tuev-berlin-schoeneberg',
+    city: 'berlin',
+    at: [52.46445, 13.36925],
+    testCentre: true,
+    de: 'TÜV Schöneberg',
+    en: 'TÜV Schöneberg',
+    lineDe: 'Stadtstraßen, Tempo 30 und die A 100',
+    lineEn: 'City streets, 30 zones and the A 100',
+  },
+  {
+    id: 'dekra-berlin-tempelhof',
+    city: 'berlin',
+    at: [52.45305, 13.39223],
+    testCentre: true,
+    de: 'DEKRA Tempelhof',
+    en: 'DEKRA Tempelhof',
+    lineDe: 'Breite Stadtstraßen und die A 100',
+    lineEn: 'Wide city streets and the A 100',
+  },
+  {
+    id: 'berlin-start',
+    city: 'berlin',
+    at: [52.51678, 13.39524],
+    testCentre: false,
+    start: true,
+    de: 'Berlin',
+    en: 'Berlin',
   },
 ];
 

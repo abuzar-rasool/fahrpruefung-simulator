@@ -14,7 +14,7 @@ import { osmPart } from '../../tools/build_districts.js';
 import { patiently } from '../../tools/photo_dates.js';
 import { roadElements } from '../../tools/build_street_facts.js';
 import { cityRegion, motorwayExits, openRegion } from '../../tools/city_region.js';
-import { STATES, cityRecord, fallbacks } from '../../tools/city_sources.js';
+import { STATES, cityRecord, fallbacks, relationsOf } from '../../tools/city_sources.js';
 import { combineBuildings } from '../../tools/district_geometry.js';
 import { countLines, countStations } from '../../tools/city_traffic.js';
 import { heightFromCrown, municipalTrees, readTreeSpecies, treeRows } from '../../tools/city_trees.js';
@@ -357,7 +357,7 @@ test('traffic counts follow the fields, the zone and the state of the city', () 
 test('Paderborn and Berlin are whole cities with official buildings and photographs', () => {
   for (const id of ['paderborn', 'berlin']) {
     const record = cityRecord(id);
-    assert.ok(record.relation && record.extract && !record.radius);
+    assert.ok(relationsOf(record) && record.extract && !record.radius);
     assert.ok(!fallbacks(record).some((line) => /^no (official 3D buildings|aerial photographs)/.test(line)));
   }
 });

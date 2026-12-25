@@ -284,9 +284,14 @@ export function lanesOf(tags, ow) {
   return [f, b];
 }
 
+export const UNKNOWN = '-';
+export const openWays = (lanes) =>
+  lanes.map((lane, k) => (lane === UNKNOWN ? (k === 0 ? 'L' : '') + 'S' + (k === lanes.length - 1 ? 'R' : '') : lane));
+
 const turnOf = (lane) => {
+  if (['', 'none'].includes(lane.trim())) return UNKNOWN;
   const set = new Set();
-  for (const p of String(lane).split(';'))
+  for (const p of lane.split(';'))
     set.add(/merge/.test(p) ? 'S' : /left|reverse/.test(p) ? 'L' : /right/.test(p) ? 'R' : 'S');
   return ['L', 'S', 'R'].filter((k) => set.has(k)).join('');
 };
