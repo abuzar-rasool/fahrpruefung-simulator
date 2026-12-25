@@ -6,12 +6,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
+- **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
 
 ### Fixed
 - **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
+- **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 
 ## 2.5.0 (2026-12-25)
@@ -31,7 +33,6 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Railings on bridges.** Bridges at street level have a railing now, for example the Untere Brücke in Bamberg.
 - **Real rivers.** The water lies below the street, with quay walls in town and green banks outside. It has waves and mirrors the sky, the sun and the lamps. Islands in rivers and lakes are there too.
 - **Starts faster, drives smoother.** The menu needs less than half of the download from before. People and trees come while you read it. Each picture of the drive takes less work.
-- **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
 
 ### Fixed
 - **Bridges over rivers.** No wall stands in the middle of a bridge any more, for example at the Marienbrücke in Bamberg. Bridges with two roads have no gap between them.
@@ -46,7 +47,6 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Echte Flüsse.** Das Wasser liegt unter der Straße, mit Kaimauern in der Stadt und grünen Ufern draußen. Es hat Wellen und spiegelt Himmel, Sonne und Lampen. Auch die Inseln in Flüssen und Seen sind da.
 - **Leichter lenken mit der Tastatur.** Kurzes Drücken wirkt früher, und das Lenkrad kommt schneller zurück. Du bleibst leichter in deiner Spur.
 - **Startet schneller, fährt flüssiger.** Das Menü braucht weniger als die Hälfte des Downloads von vorher. Menschen und Bäume kommen, während du es liest. Jedes Bild der Fahrt braucht weniger Rechenzeit.
-- **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Straße suchen.** Die Fahrt beginnt auf der gewählten Straße. Geht das dort nicht, sagt der Knopf, dass du in der Nähe startest.
 
 ## 2.4.1 (2026-12-24)
