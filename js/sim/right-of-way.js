@@ -20,10 +20,11 @@ export function brakesHardFor(W, P) {
 
 export function noteForced(P, isExcused) {
   for (const W of TR.veh) {
-    if (P.v < 1) W.forced = null;
-    W.hardFrom = brakesHardFor(W, P) ? (W.hardFrom ?? TR.time) : null;
+    if (P.v < 1) Object.assign(W, { forced: null, hardFrom: null });
+    if (brakesHardFor(W, P) && !isExcused(W)) W.hardFrom ??= TR.time;
+    else if (W.brakesFor !== P) W.hardFrom = null;
     const hard = W.hardFrom != null && TR.time - W.hardFrom >= (W.waitsForLearner ? LASTS.atLine : LASTS.ahead);
-    if (hard && !isExcused(W)) W.forced = { t: TR.time, atLine: W.waitsForLearner, inside: !!P.jx };
+    if (hard) W.forced = { t: TR.time, atLine: W.waitsForLearner, inside: !!P.jx };
     else if (hadToBrake(W) && W.brakesFor === P) W.forced.t = TR.time;
   }
 }
