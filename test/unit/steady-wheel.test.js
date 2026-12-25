@@ -153,3 +153,16 @@ test('a small head turn to the other side of the turn hides the road, so the whe
   }
   assert.equal(P.wheel, wheel);
 });
+
+test('a look that comes again because the car gets slow does not hold the wheel a second time', () => {
+  for (const pressed of [DT, 0.6]) {
+    inARightTurn();
+    INPUT.held.add(LOOK());
+    drive(1.2, keys({ right: true }));
+    const wheel = P.wheel;
+    drive(pressed, keys(), 1.5);
+    INPUT.held.delete(LOOK());
+    drive(0.6 - pressed, keys(), 1.5);
+    assert.ok(P.wheel < wheel / 2, `the key held ${pressed} s longer: ${wheel} → ${P.wheel}`);
+  }
+});

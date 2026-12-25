@@ -10,6 +10,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **Short shoulder check.** While you drive, the view comes back by itself after about half a second. For a new look, look ahead or press again.
+- **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
 - **Steady wheel while you look.** With keys, the wheel does not run back in a turn while you cannot see the road. The steering keys work as always.
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Even movement.** The steering wheel, the tyre lines on the road and people who cross no longer jerk. This helps on screens with 60, 120 and 144 Hz.
