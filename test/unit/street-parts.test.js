@@ -25,6 +25,28 @@ test('nothing loads before the first picture is there, then at most four parts a
   assert.equal(open.length, 5);
 });
 
+test('the graphics are prepared before the other parts, and each of their steps is heard', async () => {
+  const { open, load } = slowLoads();
+  const heard = [];
+  const street = streetParts((done, total) => heard.push(`${done}/${total}`));
+  for (let i = 0; i < 4; i++) street.later(load);
+  let step;
+  street.first((told) => {
+    step = told;
+    return load();
+  }, 3);
+  street.start();
+  await settle();
+  assert.equal(open.length, 4);
+  step();
+  step();
+  step();
+  assert.deepEqual(heard, ['1/8', '2/8']);
+  open[0].ok();
+  await settle();
+  assert.equal(heard.at(-1), '3/8');
+});
+
 test('a drive waits until every part is there and prepared, and hears real progress', async () => {
   const { open, load } = slowLoads();
   const heard = [];

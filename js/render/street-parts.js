@@ -50,6 +50,11 @@ export function streetParts(onChange) {
         next();
       });
     },
+    first(load, steps = 1) {
+      state.total += steps;
+      waiting.unshift({ load, steps, ok: () => {} });
+      next();
+    },
     start() {
       performance.mark('street-parts');
       open = true;

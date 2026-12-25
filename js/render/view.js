@@ -593,35 +593,46 @@ export const completeStreet = () =>
     await programsReady(renderer.compile(scene, camera), () => {});
     await warmCrowd(drawOnePoint);
   });
-export async function warmUp(onStep) {
+const WARM_STEPS = 4;
+const rest = () => new Promise((ok) => setTimeout(ok, 0));
+async function warmNative(onStep) {
   const start = performance.now();
-  let filesReady;
   const tiles = cityReady(90000, true);
   await VR.fleetReady;
-  if (native) {
-    await Promise.all([tiles, picturesReady()]);
-    filesReady = performance.now() - start;
+  await Promise.all([tiles, picturesReady()]);
+  const filesReady = performance.now() - start;
+  onStep(1, WARM_STEPS);
+  const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
+  const clear = warmStandIns(scene);
+  try {
+    await compileView(sceneTarget(), camera);
+    onStep(2, WARM_STEPS);
+    compileMirror();
+  } finally {
+    clear();
+    cool?.();
+  }
+  const driverView = () => pipelines.drawUntilReady(() => render(SIM.state === 'street', undefined, true));
+  await practiseCrash(fleetCars(), VR.list ?? [], driverView, rest);
+  onStep(3, WARM_STEPS);
+  if (sceneTarget()) await pipelines.drawUntilReady(() => ['plain', 'day', 'night'].forEach((kind) => drawMain(kind)));
+  render(SIM.state === 'street', undefined, true);
+  onStep(WARM_STEPS, WARM_STEPS);
+  return filesReady;
+}
+export async function warmUp(onStep) {
+  if (native && MAP.info?.city) {
+    STREET.first(warmNative, WARM_STEPS);
     STREET.start();
-    onStep(1, 3);
-    const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
-    const clear = warmStandIns(scene);
-    try {
-      await compileView(sceneTarget(), camera);
-      onStep(2, 3);
-      compileMirror();
-    } finally {
-      clear();
-      cool?.();
-    }
-    await practiseCrash(fleetCars(), VR.list ?? [], () =>
-      pipelines.drawUntilReady(() => render(SIM.state === 'street')),
-    );
-    if (sceneTarget())
-      await pipelines.drawUntilReady(() => ['plain', 'day', 'night'].forEach((kind) => drawMain(kind)));
-    render(SIM.state === 'street');
-    onStep(3, 3);
+    return null;
+  }
+  if (native) {
+    const filesReady = await warmNative(onStep);
+    STREET.start();
     return filesReady;
   }
+  const tiles = cityReady(90000, true);
+  await VR.fleetReady;
   const main = renderer.compile(scene, camera);
   const count = main.size;
   const total = count * 3;
@@ -636,7 +647,7 @@ export async function warmUp(onStep) {
   const compiled = performance.now();
   await tiles;
   await picturesReady();
-  filesReady = performance.now() - compiled;
+  const filesReady = performance.now() - compiled;
   STREET.start();
   if (MAP.info?.city) drawOnePoint();
   await practiseCrash(fleetCars(), VR.list ?? [], () => {
@@ -819,7 +830,10 @@ function applyLevel(next) {
   if (STREAM.props) STREAM.props.reach = heldBack >= 3 ? PROPS_CUT : 1;
   if (STREAM.trees) reachTrees(STREAM.trees.T, treeReach(level, lowEnd));
 }
+export const behindThePlacePicture = () =>
+  !STREET.state.whole && document.documentElement.classList.contains('street-coming');
 export function drawFrame(now, startedAt) {
+  if (behindThePlacePicture()) return;
   if (!standing.due(SIM.state, now, !$('settings').hidden)) return;
   const driving = SIM.state === 'drive';
   const side = driving ? 'drive' : menuShown() ? 'menu' : 'other';
@@ -865,7 +879,8 @@ const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 const trafficView = trafficVisibility();
 const mirrorExtras = () => [SIM.birds.mesh, ...Object.values(W3.sigLenses ?? {})];
-export const render = (street = false, shownAt = performance.now()) => onePicture(() => drawPicture(street, shownAt));
+export const render = (street = false, shownAt = performance.now(), driver = false) =>
+  onePicture(() => drawPicture(street, shownAt, driver));
 let finish = null;
 const SUN_DIR = new THREE.Vector3();
 const SUN_POS = new THREE.Vector3();
@@ -910,10 +925,10 @@ function drawMain(kind = null) {
   if (look === 'day') updateSunGlare();
   finish[look].render();
 }
-function drawPicture(street, shownAt) {
+function drawPicture(street, shownAt, driver) {
   placePlayer();
   const now = performance.now();
-  const attract = street || attractMode(shownAt);
+  const attract = street || (!driver && attractMode(shownAt));
   if (street) centreOn(camera.position.x, camera.position.z);
   else if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {
