@@ -40,8 +40,8 @@ const TIPS = {
     'Check the interior and door mirrors before every turn, braking and lane change.',
   ],
   sh: [
-    'Der Schulterblick deckt den toten Winkel ab. Rechts achtest du damit auf Radfahrer, links auf Überholer.',
-    'The shoulder check covers the blind spot: cyclists on the right, overtaking vehicles on the left.',
+    'Der Schulterblick deckt den toten Winkel ab. Rechts achtest du damit auf Radfahrer, links auf Überholer. Schau kurz, bevor du lenkst: Beim Schulterblick siehst du die Straße vor dir nicht.',
+    'The shoulder check covers the blind spot: cyclists on the right, overtaking vehicles on the left. Take a short look before you steer: during the look you cannot see the road ahead.',
   ],
   indon: [
     'Nach dem Fahrstreifenwechsel oder Abbiegen prüfen, ob der Blinker aus ist – nach kleinen Lenkbewegungen stellt er sich nicht selbst zurück.',

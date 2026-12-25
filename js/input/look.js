@@ -1,7 +1,7 @@
 import { EX } from '../sim/examiner.js';
 import { INPUT, down } from './controls.js';
 import { P } from '../sim/player.js';
-import { HT_CFG, htMode, htSnapView } from './headtrack.js';
+import { HT_CFG, SHORT_LOOK, drivingForwards, htMode, htSnapView } from './headtrack.js';
 
 const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
 const BACK_YAW = -2.9;
@@ -15,6 +15,17 @@ function backStep(key, dt) {
   } else if (pressed) P.lookBackT += dt;
   else if (P.lookBackKey && P.lookBackT > BACK_HOLD) P.lookBack = false;
   P.lookBackKey = pressed;
+}
+const isShoulder = (key) => key === 'shL' || key === 'shR';
+function untilLookIsOver(key, dt) {
+  if (key !== P.lookHeld || INPUT.tap === key) {
+    P.lookShown = 0;
+    P.lookShort = drivingForwards();
+  }
+  P.lookHeld = key;
+  if (!isShoulder(key)) return key;
+  if (drivingForwards()) P.lookShown += dt;
+  return P.lookShown > SHORT_LOOK.seconds ? null : key;
 }
 export function lookStep(dt, ht) {
   let ty = 0;
@@ -35,7 +46,7 @@ export function lookStep(dt, ht) {
     ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF;
   }
   if (P.padLook != null && INPUT.lookKeys) ty = P.padLook;
-  const keyP = !INPUT.lookKeys
+  const held = !INPUT.lookKeys
     ? null
     : down('shL')
       ? 'shL'
@@ -44,6 +55,7 @@ export function lookStep(dt, ht) {
         : down('mirror')
           ? 'mirror'
           : INPUT.tap || null;
+  const keyP = untilLookIsOver(held, dt);
   const pressed = keyP || snapNow;
   const began = keyP && (P.lookKey !== keyP || INPUT.tap === keyP);
   INPUT.tap = null;
@@ -65,6 +77,7 @@ export function lookStep(dt, ht) {
     [ty, tp] = LOOK_AT[P.apLook];
     fast = 9;
   }
+  if (P.lookShort && isShoulder(key) && !P.apLook && !reversing) ty = Math.sign(ty) * SHORT_LOOK.yaw;
   if (reversing && (P.lookBack || ty < -1.25)) {
     ty = BACK_YAW;
     tp = 0;

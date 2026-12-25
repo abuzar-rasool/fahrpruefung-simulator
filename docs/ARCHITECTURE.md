@@ -174,6 +174,9 @@ There is one car (`js/sim/player.js`). Only the way from the input to the angle 
 - **Keys need help to drive straight.** A real driver corrects all the time; a key cannot. So a released wheel comes to rest parallel to the lane
   (`laneHeadingForKeySteering`), with at most 0.6 m/s². It uses only the heading, never the position in the lane. It is off below 14 km/h, at more
   than 0.1 rad from the lane, in junctions, bays and basic tasks, on slip roads, beside the road and for all other devices.
+- **The wheel stays while the driver looks aside,** only with keys and only in a turn (`js/sim/steady-wheel.js`). While the road is out of view, and
+  0.35 s after it, a released or held key does not move the wheel. A new key works at once. It ends after 1.5 s. It is off below 4 km/h, in reverse,
+  in basic tasks, and where the lane help steers.
 - **Gas and brake keys** build up over time. Shift gives full power or full braking. In an emergency stop the brake key alone brakes fully.
 - **Tyre paths** show where both front tyres go with the present steering and grip. A key (at first `G`) switches them for each mode.
 
@@ -236,6 +239,15 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
   examiner asks for the lane.
 - The planner avoids hurried lane changes (`UNHURRIED`, `RUSHED_S`, `countRushed`).
 - A call that came too late is never judged (`IND_TIME`, `unfairOut`).
+
+### Shoulder check
+
+- **While driving forwards** faster than 5 km/h, the view turns 105° and comes back by itself after `SHORT_LOOK.seconds` (`js/input/headtrack.js`), also
+  when the head or the key stays. 105° shows the whole blind spot; further round, the head-rest hides a part of it.
+- **For a new look** the key must be pressed again, or the head must come back to less than 10°. Until the head is in the middle, or turns out again,
+  the view stays ahead (`HT.dAhead`).
+- **Standing and in reverse** the view stays as long as the head or the key.
+- The examiner sees the look as long as it lasts. The demo driver has its own looks (`P.apLook`).
 
 ### Looks at junctions
 
