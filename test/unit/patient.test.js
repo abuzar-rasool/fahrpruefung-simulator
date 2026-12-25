@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { patientPipelines, wholeShaders } from '../../js/render/patient.js';
+import { drawnInShares, patientPipelines, wholeShaders } from '../../js/render/patient.js';
 
 const graphicsCard = () => {
   const made = [];
@@ -85,4 +85,48 @@ test('a shader made in the background is finished before anything else gets a tu
   const nextPicture = async () => turns.push('picture');
   assert.equal(await nodes.getForRenderAsync('bench', nextPicture), 'bench shader');
   assert.deepEqual(turns, ['bench starts', 'bench ends']);
+});
+
+test('a shader may pause while the picture of the place covers the town', async () => {
+  const pauses = [];
+  const nodes = {
+    getForRender: () => 'at once',
+    getForRenderAsync: async (object, pause) => {
+      await pause();
+      return 'in steps';
+    },
+  };
+  let covered = true;
+  wholeShaders(nodes, () => covered);
+  const pause = async () => pauses.push('pause');
+  assert.equal(await nodes.getForRenderAsync('road', pause), 'in steps');
+  covered = false;
+  assert.equal(await nodes.getForRenderAsync('road', pause), 'at once');
+  assert.deepEqual(pauses, ['pause']);
+});
+
+test('all shares together draw every object one time, and then pictures are whole again', () => {
+  const drawn = [];
+  const renderer = { renderObject: (object, how) => drawn.push(`${object.id} ${how}`) };
+  const objects = Array.from({ length: 7 }, (_, id) => ({ id }));
+  const picture = (how) => () => objects.forEach((object) => renderer.renderObject(object, how));
+  const drawShare = drawnInShares(renderer);
+  const sizes = [0, 1, 2].map((share) => {
+    const before = drawn.length;
+    drawShare(share, 3, picture('share'));
+    return drawn.length - before;
+  });
+  assert.deepEqual(sizes, [3, 2, 2]);
+  assert.deepEqual(
+    drawn.toSorted(),
+    objects.map(({ id }) => `${id} share`),
+  );
+  assert.throws(() =>
+    drawShare(0, 3, () => {
+      throw new Error('picture');
+    }),
+  );
+  drawn.length = 0;
+  picture('whole')();
+  assert.equal(drawn.length, 7);
 });

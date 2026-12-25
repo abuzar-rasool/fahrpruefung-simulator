@@ -128,7 +128,7 @@ export function loadCrowd(
     .then(async () => {
       if (studio || light.filter(Boolean).length < residents.length) return;
       const answer = await fetch(new URL('../../assets/people/crowd.bin', import.meta.url).href);
-      far = farCrowd(light, await answer.arrayBuffer(), { capacity, shadow });
+      far = await farCrowd(light, await answer.arrayBuffer(), { capacity, shadow });
       patch(far.mesh.material);
       scene.add(far.mesh);
     })
