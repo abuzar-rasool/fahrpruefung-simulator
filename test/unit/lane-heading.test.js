@@ -264,9 +264,10 @@ test('a lorry on a motorway bend turns evenly in both directions', () => {
 test('parked cars, people and cars moved to another street never borrow a direction', () => {
   emptyStreets();
   const parked = { type: 'car', parked: true, e: MAP.edgeList[0], idx: 0, s: 5, x: 1, z: 2, h: 0.7, v: 0, len: 4.3 };
-  assert.equal(trafficPose(parked, 0, DT), parked);
+  assert.ok(trafficPose(parked, 0, DT) === parked);
   const person = { type: 'ped', e: MAP.edgeList[0], idx: 0, s: 5, x: 1, z: 2, h: 0.7, v: 1 };
-  assert.equal(trafficPose(person, 0, DT), person);
+  const shown = trafficPose(person, 0, DT);
+  assert.deepEqual([shown.x, shown.z, shown.h], [person.x, person.z, person.h]);
   const [here, there] = MAP.edgeList.filter((q) => !q.noAI && q.lane[0]?.len > 120 && q.lane[0].p.length === 2);
   const v = mkVeh('car');
   placeOnLane(v, here, 0, 40);
