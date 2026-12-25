@@ -5,7 +5,7 @@ import { TRAM } from '../../js/core/tramways.js';
 import { ms } from '../../js/core/util.js';
 import { boxGap, endNode, mkVeh, mustWait, placeOnLane, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
 import { driveStep } from '../../js/sim/drive.js';
-import { makeRoomOnTracks, trackPoint } from '../../js/sim/trams.js';
+import { makeRoomOnTracks, trackPoint, wayOf } from '../../js/sim/trams.js';
 import {
   DT,
   P,
@@ -259,6 +259,53 @@ test('a car that a situation puts on the tracks takes the place of a tram that n
   assert.equal(staysWhen({ learner: 900, car: 0 }), false);
   assert.equal(staysWhen({ learner: 900, car: 200 }), true);
   assert.equal(staysWhen({ learner: 20, car: 0 }), true);
+});
+
+const FAST = 11;
+const streetsOverTracks = () =>
+  openLines()
+    .flatMap((line) => line.zones.flatMap((zone) => zone.meets.map((m) => ({ line, zone, m }))))
+    .filter(({ m }) => !m.conn && m.p0 > 30 && m.path.len - m.p1 > 14);
+function standsOnTracks({ line, zone, m }, beyond) {
+  const start = Math.max(4, m.p0 - 45);
+  const spot = quietDrive(m.e, m.idx, start, { v: FAST });
+  const put = (tail, v, v0f, lane = null) => {
+    const w = Object.assign(mkVeh('car'), { v0f, aggr: false });
+    placeOnLane(w, m.e, m.idx, tail + w.len / 2);
+    const poly = lane || w.poly;
+    const { x, z, dx, dz } = poly.at(w.s);
+    return Object.assign(w, { poly, x, z, h: Math.atan2(dz, dx), v, after: null });
+  };
+  const ahead = put(start + 15, FAST, 1);
+  const obstacle = put(m.p1 + beyond + ahead.len + 2, 0, 0, ahead.poly);
+  const brakesFrom = m.p1 + beyond + ahead.len / 2 - FAST ** 2 / 7;
+  TR.veh = [ahead];
+  demoFrom(spot);
+  const tram = sendTram(line, zone.hold, 70, 0);
+  let still = 0;
+  for (let t = 0; t < 25 && still < 1; t += DT) {
+    tram.v = 0;
+    if (TR.veh.length === 1 && (ahead.conn || ahead.s > brakesFrom)) TR.veh.push(obstacle);
+    driveStep(DT, { keySteer: false }, null);
+    still = t > 4 && P.v < 0.05 ? still + DT : 0;
+  }
+  const room = wayOf(P, m);
+  return still >= 1 && room !== null && room < 0 && room + m.p1 - m.p0 + P.len > 0;
+}
+
+test('who follows another car over the tracks waits before them when there is no room behind them', () => {
+  const stand = [];
+  let places = 0;
+  for (const id of cities) {
+    useTown(id);
+    for (const place of streetsOverTracks()) {
+      places++;
+      for (const beyond of [0.5, 2.5, 3.5, 4.5])
+        if (standsOnTracks(place, beyond)) stand.push(`${id} ${place.m.e.id}: car ahead stops ${beyond} m behind them`);
+    }
+  }
+  assert.deepEqual(stand, []);
+  assert.ok(places > 3, `only ${places} places`);
 });
 
 const LONG_TRAM = 7 * TRAM.module;

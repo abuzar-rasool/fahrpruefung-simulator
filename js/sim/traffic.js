@@ -585,10 +585,11 @@ function queueBeside(v, W) {
   const street = v.conn ? v.conn.out : v.next?.out;
   if (W.v > QUEUED.stands || W.conn || (W.e !== street && W.e !== v.e) || W.poly === v.poly) return;
   if (hyp(W.x - v.x, W.z - v.z) > QUEUED.near) return;
+  const look = Math.max(QUEUED.look, v.looksPast || 0);
   let metres = 0;
   let s = v.s;
   for (const line of linesAhead(v)) {
-    for (; line && s <= line.len && metres < QUEUED.look; s += QUEUED.step, metres += QUEUED.step) {
+    for (; line && s <= line.len && metres < look; s += QUEUED.step, metres += QUEUED.step) {
       if (!frontTouches(v, line.at(s), W)) continue;
       const gap = Math.max(0, metres - QUEUED.keeps);
       if (gap < LEAD.gap) Object.assign(LEAD, { gap, lv: 0, w: W });
@@ -1750,6 +1751,7 @@ export function stepVeh(v, dt) {
       if (rc >= 0 && d > -1 && !(rc < 1 && d < (v.v * v.v) / 6)) stopGap = Math.min(stopGap, Math.max(d, 0));
     }
   }
+  v.looksPast = 0;
   if (TR.trams.length) {
     stopGap = Math.min(stopGap, tramGap(v, stopGap));
     const stop = tramStopRule(v);
@@ -1769,7 +1771,7 @@ export function stepVeh(v, dt) {
   }
   v0 = overtakeStep(TR, v, v0, dt);
   v0 = makeRoom(v, TR.veh, v0, dt);
-  const L = leader(v);
+  const L = leader(v, v.looksPast);
   v.lead = L.w;
   v.leadGap = L.gap;
   if (v.lead) freeHeadLock(v, dt);
