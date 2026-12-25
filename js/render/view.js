@@ -184,7 +184,7 @@ export async function init3D() {
   renderer = await createRenderer();
   if (native) {
     pipelines = patientPipelines(renderer.backend);
-    wholeShaders(renderer._nodes, behindThePlacePicture);
+    wholeShaders(renderer._nodes, menuIsUsed);
     drawShare = drawnInShares(renderer);
   }
   graphicsSetting = SIM.opt.gfx;
@@ -491,6 +491,13 @@ export async function cityReady(limit = 90000, near = false) {
   }
   return false;
 }
+async function treesReady() {
+  const from = performance.now();
+  do {
+    streamUpdate(cameraAt(), 0, 8, 2e7);
+    await rest();
+  } while ((STREAM.trees?.dirty || STREAM.trees?.next) && performance.now() - from < TREES_MS);
+}
 export const ownRoad = { x: 0, y: 0, z: 0, h: 0, pitch: 0, c: 1, s: 0 };
 export function standOnRoad(lead) {
   const { x, z, h } = leadPose(P, lead);
@@ -604,7 +611,7 @@ export const completeStreet = () =>
 const WARM_STEPS = 12;
 const COMPILE_STEPS = 8;
 const SHARES = 4;
-const REST_OF_TOWN = 2000;
+const TREES_MS = 2000;
 async function warmNative(onStep) {
   const start = performance.now();
   const tiles = cityReady(90000, true);
@@ -631,25 +638,27 @@ async function warmNative(onStep) {
     cool?.();
   }
   await mirror;
-  if (SIM.cityStream) await cityReady(REST_OF_TOWN);
+  if (SIM.cityStream) await treesReady();
   const driverView = async () => {
     dashDraw(cockpit.dash, false);
-    await rest();
-    for (const part of [...cockpit.mirrors, 'windscreen'])
-      for (let share = 0; share < SHARES; share++) {
+    await pause();
+    for (const part of [...cockpit.mirrors, 'windscreen']) {
+      const shares = menuIsUsed() ? SHARES : 1;
+      for (let share = 0; share < shares; share++) {
         await pipelines.drawUntilReady(() => {
           SIM.sun.shadow.needsUpdate = true;
-          drawShare(share, SHARES, () => render(SIM.state === 'street', undefined, part));
+          drawShare(share, shares, () => render(SIM.state === 'street', undefined, part));
         });
-        await rest();
+        await pause();
       }
+    }
   };
-  await practiseCrash(fleetCars(), VR.list ?? [], driverView, rest);
+  await practiseCrash(fleetCars(), VR.list ?? [], driverView, pause);
   upTo(WARM_STEPS - 1);
   if (sceneTarget())
     for (const kind of ['plain', 'day', 'night']) {
       await pipelines.drawUntilReady(() => drawMain(kind));
-      await rest();
+      await pause();
     }
   upTo(WARM_STEPS);
   return filesReady;
@@ -866,6 +875,8 @@ function applyLevel(next) {
 }
 export const behindThePlacePicture = () =>
   !STREET.state.whole && document.documentElement.classList.contains('street-coming');
+const menuIsUsed = () => behindThePlacePicture() && !document.documentElement.classList.contains('booting');
+const pause = () => (menuIsUsed() ? rest() : null);
 export function drawFrame(now, startedAt) {
   if (behindThePlacePicture()) return;
   if (!standing.due(SIM.state, now, !$('settings').hidden)) return;

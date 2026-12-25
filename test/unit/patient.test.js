@@ -87,11 +87,14 @@ test('a shader made in the background is finished before anything else gets a tu
   assert.deepEqual(turns, ['bench starts', 'bench ends']);
 });
 
-test('a shader may pause while the picture of the place covers the town', async () => {
+test('a long shader may pause while the picture of the place covers the town', async () => {
   const pauses = [];
   const nodes = {
     getForRender: () => 'at once',
     getForRenderAsync: async (object, pause) => {
+      await pause();
+      const end = performance.now() + 30;
+      while (performance.now() < end);
       await pause();
       return 'in steps';
     },
