@@ -155,7 +155,7 @@ for (const detailed of [true, false])
     const attribute = (size) => new THREE.Float32BufferAttribute(new Float32Array(2 * size), size);
     const glow = { pos: attribute(3), col: attribute(3), size: attribute(1) };
     const beams = [new THREE.Vector4()];
-    const axes = [new THREE.Vector2()];
+    const axes = [new THREE.Vector3()];
     for (const sign of [1, -1]) {
       const cam = { x: 10 * sign, z: 0 };
       const { ns, gi } = trafficLights(cam, true, glow, beams, axes, 0);

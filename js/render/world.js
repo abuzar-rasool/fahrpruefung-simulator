@@ -1932,14 +1932,14 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
-function vehicleHeight(v, profiles, x, z) {
+export function vehicleHeight(v, profiles, x, z) {
   if (!profiles) return 0;
   if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, x, z);
   const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
   const profile = profiles.get(e);
   return profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
 }
-function vehiclePitch(v, profiles, y, { x, z, h }) {
+export function vehiclePitch(v, profiles, y, { x, z, h }) {
   if (!y) return 0;
   const c = Math.cos(h) * 1.5;
   const s = Math.sin(h) * 1.5;

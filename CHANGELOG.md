@@ -6,9 +6,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
+- **Car lights on bridges.** At night headlights, tail lights and brake lights now also shine on bridges, ramps and in underpasses. Your own headlights light the road there.
 
 ### Kurz auf Deutsch
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
+- **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.
 
 ## 2.5.0 (2026-12-25)
 

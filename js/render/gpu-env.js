@@ -274,13 +274,13 @@ export function rain(u) {
     .add(vec3(0, 4, 0));
   const p = rel.add(b.uCam);
   const d = p.sub(b.uHead.xyz);
-  const fw = dot(d.xz, b.uHD);
+  const fw = dot(d.xz, b.uHD.xy);
   const lat = dot(d.xz, vec2(b.uHD.y.negate(), b.uHD.x)).div(max(0.5, fw));
   const light = varying(
     fw.greaterThan(0.5).select(
       smoothstep(0.1, 0.6, abs(lat))
         .oneMinus()
-        .mul(smoothstep(0, 0.25, d.y.div(max(0.5, fw))).oneMinus())
+        .mul(smoothstep(0, 0.25, d.y.div(max(0.5, fw)).sub(b.uHD.z)).oneMinus())
         .mul(26)
         .div(dot(d, d).mul(0.05).add(6))
         .mul(b.uHead.w),

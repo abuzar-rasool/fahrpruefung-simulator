@@ -487,8 +487,8 @@ export async function cityReady(limit = 90000, near = false) {
   }
   return false;
 }
-function placePlayer() {
-  const lead = frameLead();
+export const ownRoad = { x: 0, y: 0, z: 0, h: 0, pitch: 0, c: 1, s: 0 };
+export function standOnRoad(lead) {
   const { x, z, h } = leadPose(P, lead);
   const c = Math.cos(h);
   const s = Math.sin(h);
@@ -508,8 +508,13 @@ function placePlayer() {
       if (y) pitch = Math.atan2(ground(ox + c * 2.6, oz + s * 2.6) - y, 2.6);
     }
   }
+  return Object.assign(ownRoad, { x: ox, y, z: oz, h, pitch, c, s });
+}
+function placePlayer() {
+  const lead = frameLead();
+  const { x, y, z, h, pitch } = standOnRoad(lead);
   const lean = ownLean(P.ride.body, lead, calmView());
-  carGroup.position.set(ox, y + lean.heave - lean.pitch * CAR.cRear, oz);
+  carGroup.position.set(x, y + lean.heave - lean.pitch * CAR.cRear, z);
   carGroup.rotation.set(-lean.roll, -h, pitch + lean.pitch, 'YZX');
 }
 function cameraAt() {
