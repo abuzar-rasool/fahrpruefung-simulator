@@ -8,12 +8,13 @@ import { hyp, ms } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { bikeGapNeed } from '../../js/sim/cyclist-room.js';
+import { BIKE_GAP, bikeGapNeed, onAdvisoryLane } from '../../js/sim/cyclist-room.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { TR, laneIndex, mkVeh, placeOnLane, setPose, stepVeh, waitingPoint } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
 import { emptyTraffic, town } from '../helpers/game.js';
+import { turnsRed } from '../helpers/red-light.js';
 import { demoFrom } from '../helpers/topic-drive.js';
 
 const PER_CITY = 3;
@@ -28,7 +29,7 @@ const waysInto = (c) => (startOf(c).conns || []).filter((q) => !q.bike && q.out 
 const crossesLate = (c, o) => c.node.cr[c.id + '|' + o.id]?.[0] > 8;
 const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
 
-function showTheWay(ways, { v = 8, front = 45, seconds = 40, others = [], each = () => {} } = {}) {
+function showTheWay(ways, { v = 8, front = 45, seconds = 40, after = 0, others = [], each = () => {} } = {}) {
   const [first] = ways;
   TR.density = 0;
   putCar(first.in, first.inIdx, front, v);
@@ -36,9 +37,11 @@ function showTheWay(ways, { v = 8, front = 45, seconds = 40, others = [], each =
   demoFrom({ dir: first.inIdx, s: lengthOf(first) - front - P.len / 2, v });
   TR.veh.push(...others);
   const last = ways.at(-1).out;
-  for (let t = 0; t < seconds && !(P.e === last && !P.jx && EX.t > 1); t += DT) {
+  let behind = 0;
+  for (let t = 0; t < seconds && behind <= after; t += DT) {
     driveStep(DT, { keySteer: false }, null);
     each();
+    if (P.e === last && !P.jx && EX.t > 1) behind += DT;
   }
   AP.on = false;
   return EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
@@ -569,6 +572,40 @@ test('the demo drive stays behind a cyclist over two junctions close together', 
       assert.ok(!faults.some((code) => code.startsWith('bikegap')), `${name}: ${faults}`);
     }
   }
+});
+
+test('the demo drive passes a cyclist who starts at the same green light with 1.5 m, across the whole junction', () => {
+  let driven = 0;
+  const goesOn = (c) =>
+    c.turn === 'straight' &&
+    !!c.node.bconnMap[c.in.id] &&
+    onAdvisoryLane({ e: c.in, idx: c.inIdx, s: lengthOf(c) }) &&
+    onAdvisoryLane({ e: c.out, idx: c.outIdx, s: 0 });
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP).filter(
+      (c) => c.node.type === 'light' && goesOn(c) && isOpen(c) && lengthOf(c) > 40 && c.out.lane[c.outIdx].len > 30,
+    );
+    for (const c of places) {
+      const rider = Object.assign(mkVeh('bike'), { v: 0, vb: 5 });
+      placeOnLane(rider, c.in, c.inIdx, lengthOf(c) - P.len / 2 + 1);
+      const light = turnsRed(c);
+      let least = Infinity;
+      const each = () => {
+        const along = (rider.x - P.x) * Math.cos(P.h) + (rider.z - P.z) * Math.sin(P.h);
+        const aside = (rider.z - P.z) * Math.cos(P.h) - (rider.x - P.x) * Math.sin(P.h);
+        const passes = Math.abs(along) < (rider.len + P.len) / 2 && P.v > rider.v + 0.2;
+        if (passes) least = Math.min(least, Math.abs(aside) - (rider.wid + P.wid) / 2);
+      };
+      const faults = showTheWay([c], { front: 38, after: 3, others: [rider], each });
+      light.restore();
+      if (least === Infinity) continue;
+      driven++;
+      assert.ok(least >= BIKE_GAP.town, `${id} ${c.id}: passes with ${least.toFixed(2)} m`);
+      assert.ok(!faults.some((code) => code.startsWith('bikegap')), `${id} ${c.id}: ${faults}`);
+    }
+  }
+  assert.ok(driven >= 20, `only ${driven} places`);
 });
 
 test('the demo drive stays behind a cyclist before it turns right, so they need not brake', () => {
