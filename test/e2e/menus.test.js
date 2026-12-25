@@ -55,11 +55,13 @@ test('the home screen marks neither free roam nor the mock test, and keys reach 
   assert.equal(await g.page.locator('#startHints').isChecked(), false, 'who has driven before sees no change');
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode]), ['drive', 'exam']);
+  await g.page.waitForFunction(() => camera.getObjectByName('sideMirror').visible);
 
   await g.page.keyboard.press('Escape');
   await g.page.click('#bMenu');
   await g.page.waitForFunction(() => document.activeElement.id === 'bRoam');
   assert.equal((await look('#bRoam')).ring, false, 'back with the mouse, nothing is marked either');
+  await g.page.waitForFunction(() => !camera.getObjectByName('sideMirror').visible);
   assert.deepEqual(g.errors, []);
 });
 

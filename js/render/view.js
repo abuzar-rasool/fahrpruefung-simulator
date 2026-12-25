@@ -988,6 +988,7 @@ function drawPicture(street, shownAt, driverPart) {
   reverseGuide(!attract);
   SIM.frame++;
   if (attract) {
+    cockpit.side.show(false);
     (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
     pipelines.draw(() => drawMain());
