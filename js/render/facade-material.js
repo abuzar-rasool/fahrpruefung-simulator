@@ -1,4 +1,5 @@
 import { CITY_PICTURES } from './city-pictures.js';
+import { pictureTexture } from './pictures.js';
 import * as THREE from 'three';
 import { FACADE_ROWS } from './facades.js';
 import { FACADE_CODE, toGlsl } from './facade-shader.js';
@@ -23,9 +24,8 @@ export function facadesReady() {
 function photo(url) {
   const map = { value: null };
   const enabled = { value: 0 };
-  const ready = new THREE.TextureLoader()
-    .loadAsync(url)
-    .then((texture) => {
+  const ready = pictureTexture(url)
+    .ready.then((texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
       map.value = texture;

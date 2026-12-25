@@ -3,7 +3,8 @@ import { CITY_TOWN, cityGraphUrl } from '../core/map.js';
 import { cityDetails } from './city-details.js';
 import { fixedFrustum, staticInstanceCells, instanceSource, showProps } from './visibility.js';
 import * as THREE from 'three';
-import { blendFacade, glazing, grainAtStreetLevel, loadPictures, paverPhoto } from './surfaces.js';
+import { pictureTexture } from './pictures.js';
+import { blendFacade, glazing, grainAtStreetLevel, loadPictures, paverPhoto, photoPending } from './surfaces.js';
 import { facadeMaterial, facadePhotos } from './facade-material.js';
 import { coverGround, loadCover, worldCover } from './ground-cover.js';
 import { shellWindows } from './shell-windows.js';
@@ -120,7 +121,8 @@ function pbr(options, simple = false) {
 }
 
 function loadNormal(href, repeat = 2) {
-  const t = new THREE.TextureLoader().load(href);
+  const { texture: t, ready } = pictureTexture(href);
+  photoPending(ready);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat, repeat);
   t.anisotropy = 4;

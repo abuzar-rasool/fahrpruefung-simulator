@@ -1,6 +1,7 @@
 import { CITY_PICTURES } from './city-pictures.js';
 import * as THREE from 'three';
 import { MAP } from '../core/map.js';
+import { pictureTexture } from './pictures.js';
 
 const PICTURES = {
   asph_d: CITY_PICTURES.asphalt,
@@ -223,9 +224,8 @@ export function surfaceSharpness(level) {
 function photo(url, repeat = false) {
   const map = { value: null };
   const enabled = { value: 0 };
-  const ready = new THREE.TextureLoader()
-    .loadAsync(url)
-    .then((tex) => {
+  const ready = pictureTexture(url)
+    .ready.then((tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = sharpness;
       if (repeat) tex.wrapS = THREE.RepeatWrapping;

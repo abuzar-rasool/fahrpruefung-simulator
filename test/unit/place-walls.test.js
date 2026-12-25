@@ -8,11 +8,13 @@ const drawing = new Proxy({}, { get: () => () => {}, set: () => true });
 test('special places of all cells share one wall picture, and it stays when a cell is left', (t) => {
   let loads = 0;
   let dropped = 0;
-  t.mock.method(THREE.TextureLoader.prototype, 'load', () => {
+  const wall = { width: 2, height: 2 };
+  t.mock.method(THREE.ImageLoader.prototype, 'loadAsync', async () => {
     loads++;
-    const picture = new THREE.Texture();
-    picture.addEventListener('dispose', () => dropped++);
-    return picture;
+    return wall;
+  });
+  t.mock.method(THREE.Texture.prototype, 'dispose', function () {
+    if (this.image === wall) dropped++;
   });
   globalThis.document = { createElement: () => ({ getContext: () => drawing }) };
   t.after(() => delete globalThis.document);

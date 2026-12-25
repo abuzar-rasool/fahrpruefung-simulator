@@ -3,21 +3,16 @@ import { GeoB } from './lod2mesh.js';
 import { cityDetails } from './city-details.js';
 import { STREET } from './street-parts.js';
 import { photoPending } from './surfaces.js';
+import { fillPicture } from './pictures.js';
 
 let walls = null;
 
 export function placeWalls(later = false) {
   if (walls) return walls;
   const href = new URL('../../assets/textures/civic.webp', import.meta.url).href;
-  if (!later)
-    photoPending(new Promise((ok, failed) => (walls = new THREE.TextureLoader().load(href, ok, undefined, failed))));
-  else {
-    walls = new THREE.Texture();
-    STREET.later(async () => {
-      walls.image = await new THREE.ImageLoader().loadAsync(href);
-      walls.needsUpdate = true;
-    });
-  }
+  walls = new THREE.Texture();
+  if (later) STREET.later(() => fillPicture(walls, href));
+  else photoPending(fillPicture(walls, href));
   walls.colorSpace = THREE.SRGBColorSpace;
   return walls;
 }
