@@ -614,11 +614,19 @@ async function warmNative(onStep) {
     cool?.();
   }
   await mirror;
-  const driverView = () => pipelines.drawUntilReady(() => render(SIM.state === 'street', undefined, true));
+  const driverView = async () => {
+    for (const part of ['mirrors', 'windscreen']) {
+      await pipelines.drawUntilReady(() => render(SIM.state === 'street', undefined, part));
+      await rest();
+    }
+  };
   await practiseCrash(fleetCars(), VR.list ?? [], driverView, rest);
   onStep(3, WARM_STEPS);
-  if (sceneTarget()) await pipelines.drawUntilReady(() => ['plain', 'day', 'night'].forEach((kind) => drawMain(kind)));
-  render(SIM.state === 'street', undefined, true);
+  if (sceneTarget())
+    for (const kind of ['plain', 'day', 'night']) {
+      await pipelines.drawUntilReady(() => drawMain(kind));
+      await rest();
+    }
   onStep(WARM_STEPS, WARM_STEPS);
   return filesReady;
 }
@@ -881,8 +889,8 @@ const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 const trafficView = trafficVisibility();
 const mirrorExtras = () => [SIM.birds.mesh, ...Object.values(W3.sigLenses ?? {})];
-export const render = (street = false, shownAt = performance.now(), driver = false) =>
-  onePicture(() => drawPicture(street, shownAt, driver));
+export const render = (street = false, shownAt = performance.now(), driverPart = '') =>
+  onePicture(() => drawPicture(street, shownAt, driverPart));
 let finish = null;
 const SUN_DIR = new THREE.Vector3();
 const SUN_POS = new THREE.Vector3();
@@ -927,10 +935,10 @@ function drawMain(kind = null) {
   if (look === 'day') updateSunGlare();
   finish[look].render();
 }
-function drawPicture(street, shownAt, driver) {
+function drawPicture(street, shownAt, driverPart) {
   placePlayer();
   const now = performance.now();
-  const attract = street || (!driver && attractMode(shownAt));
+  const attract = street || (!driverPart && attractMode(shownAt));
   if (street) centreOn(camera.position.x, camera.position.z);
   else if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {
@@ -971,7 +979,8 @@ function drawPicture(street, shownAt, driver) {
   camera.updateMatrix();
   localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
   mirrorFrustum.setFromProjectionMatrix(localViewProjection, camera.coordinateSystem);
-  drawMirrors(shownAt);
+  if (driverPart !== 'windscreen') drawMirrors(shownAt);
+  if (driverPart === 'mirrors') return;
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   pipelines.draw(() => drawMain());
