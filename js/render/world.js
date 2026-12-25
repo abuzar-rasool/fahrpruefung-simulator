@@ -1294,6 +1294,7 @@ export function buildWorld(scene) {
     else scene.add(wholeMesh(kind, batch, mat));
   };
   const asphT = asphaltTexture();
+  const pavingT = pavingTexture();
   const grassT = grassTexture();
   grassT.repeat.set(1400, 560);
   if (!city) scene.add(meadow(lam(0x788d57, { map: grassT, vertexColors: true })));
@@ -1311,7 +1312,7 @@ export function buildWorld(scene) {
     [6, 'cobbles', 0xb4bfd0],
     [7, 'paving', 0xb6bdc6],
   ]) {
-    const material = lam(color, { map: pavingTexture() });
+    const material = lam(color, { map: pavingT });
     material.userData.roadKind = roadKind;
     add(kind, B[kind], material);
   }
@@ -1319,10 +1320,10 @@ export function buildWorld(scene) {
   add('bay', B.bay, bayMat);
   add('red', B.red, lam(0x9a4c3d, { map: asphT, ...mark }));
   add('white', B.white, lam(0xe9e8e3, { ...mark, map: roadPaintTexture() }));
-  const walkMat = lam(0xa6a29a, { map: pavingTexture() });
+  const walkMat = lam(0xa6a29a, { map: pavingT });
   const kerbMat = lam(0x9b9790);
   const kerbVMat = lam(0x7b7871);
-  const gutterMat = lam(0x6d6a64, { map: pavingTexture(), ...mark });
+  const gutterMat = lam(0x6d6a64, { map: pavingT, ...mark });
   walkMat.userData.roadKind = 3;
   kerbMat.userData.roadKind = 4;
   kerbVMat.userData.roadKind = 4;

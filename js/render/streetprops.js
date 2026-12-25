@@ -71,6 +71,8 @@ const streetName = (e, seed) => {
 const TOWN_SIGN_ROOM = 20;
 const townSignFits = (e) => !e.town && e.kind !== 'ramp' && e.len >= TOWN_SIGN_ROOM;
 
+const SIGN_VIEW = 30.2;
+
 export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps = false } = {}) {
   const profiles = roadProfiles(M);
   let signs = [];
@@ -123,7 +125,8 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     return hh * 2;
   }
   function signView(A, B) {
-    if (Math.hypot(A.x - B.x, A.z - B.z) < 0.6) return true;
+    const apart = Math.hypot(A.x - B.x, A.z - B.z);
+    if (apart < 0.6 || apart > SIGN_VIEW + B.w / 2) return true;
     const dx = Math.cos(A.h);
     const dz = Math.sin(A.h);
     const sd = A.left ? 1 : -1;

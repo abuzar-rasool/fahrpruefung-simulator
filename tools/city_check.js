@@ -44,10 +44,15 @@ const place = (n) => `${n.id} (${[...new Set(n.arms.map((a) => a.e.street))].fil
 export function findings() {
   const problems = [];
   const notes = [];
+  const faults = [];
   return {
     problems,
     notes,
-    bad: (what, todo) => problems.push(`${what}. ${todo}`),
+    faults,
+    bad: (what, todo) => {
+      faults.push({ what, todo });
+      problems.push(`${what}. ${todo}`);
+    },
     note: (what) => notes.push(what),
     share(count, of, limit, what, todo) {
       if (!count) return;

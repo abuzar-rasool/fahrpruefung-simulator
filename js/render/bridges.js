@@ -106,22 +106,34 @@ export function heightLine(road) {
   };
 }
 
+const HAIR = 1e-6;
+
 export function lowerRoads(roads, index, size) {
   const lines = new Map();
   const lineOf = (i) => {
-    if (!lines.has(i)) lines.set(i, { poly: new Poly(roads[i].pts), y: heightLine(roads[i]) });
+    if (!lines.has(i)) {
+      const road = roads[i];
+      const poly = new Poly(road.pts);
+      const low = Math.min(...road.pts.map((p) => p.y || 0)) - HAIR;
+      lines.set(i, { road, poly, boxes: poly.boxes(), y: heightLine(road), low, reach: road.hw + (road.sw || 0) });
+    }
     return lines.get(i);
   };
   const near = { gap: Infinity, dx: 1, dz: 0 };
+  let tile = [NaN, NaN];
+  let nearby = [];
   const check = (self, x, z, y, pad) => {
     near.gap = Infinity;
-    const nearby = index.get(Math.floor(x / size) + ',' + Math.floor(z / size));
-    for (const i of nearby?.roads || []) {
-      const other = roads[i];
-      if (other === self || other.lot) continue;
-      const line = lineOf(i);
-      const at = line.poly.project(x, z);
-      const reach = other.hw + (other.sw || 0);
+    const i = Math.floor(x / size);
+    const j = Math.floor(z / size);
+    if (i !== tile[0] || j !== tile[1]) {
+      tile = [i, j];
+      nearby = [...(index.get(i + ',' + j)?.roads || [])].filter((k) => !roads[k].lot).map(lineOf);
+    }
+    for (const line of nearby) {
+      if (line.low > y - BRIDGE.lower || line.road === self) continue;
+      const { reach } = line;
+      const at = line.poly.project(x, z, line.boxes, reach + Math.min(pad + 20, near.gap) + HAIR);
       if (at.dist > reach + pad + 20) continue;
       if (line.y(at.s) > y - BRIDGE.lower) continue;
       if (at.dist - reach < near.gap) {

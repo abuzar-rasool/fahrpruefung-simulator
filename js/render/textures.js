@@ -3,6 +3,11 @@ import { TAU, mulberry32 } from '../core/util.js';
 import { LEAF_SCALE, smallLeaves } from './atlas.js';
 import { RAIL } from './road-geom.js';
 
+function once(make) {
+  let made = null;
+  return () => (made ??= make());
+}
+
 export function tileTexture(draw, size) {
   const c = document.createElement('canvas');
   c.width = c.height = size || 256;
@@ -435,7 +440,7 @@ export function hedgeTexture() {
   });
 }
 
-export function grassTexture() {
+const grassPicture = once(() => {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -473,13 +478,17 @@ export function grassTexture() {
     g.quadraticCurveTo(x + lean * 0.3, y - length * 0.6, x + lean, y - length);
     g.stroke();
   }
-  const t = new THREE.CanvasTexture(c);
+  return c;
+});
+
+export function grassTexture() {
+  const t = new THREE.CanvasTexture(grassPicture());
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
 }
 
-export function roadPaintTexture() {
+const roadPaintPicture = once(() => {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -492,7 +501,11 @@ export function roadPaintTexture() {
     ctx.fillStyle = random() < 0.16 ? '#777a79' : '#d1cfc6';
     ctx.fillRect(x, y, 1 + random() * 2.2, 1 + random() * 3.4);
   }
-  const texture = new THREE.CanvasTexture(canvas);
+  return canvas;
+});
+
+export function roadPaintTexture() {
+  const texture = new THREE.CanvasTexture(roadPaintPicture());
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(3, 3);
   texture.anisotropy = 8;
@@ -517,7 +530,7 @@ export function railTexture() {
   return texture;
 }
 
-export function pavingTexture() {
+const pavingPicture = once(() => {
   const S = 1024;
   const N = 16;
   const q = S / N;
@@ -564,7 +577,11 @@ export function pavingTexture() {
     g.arc(r() * S, r() * S, 1.5 + r() * 2, 0, 6.3);
     g.fill();
   }
-  const t = new THREE.CanvasTexture(c);
+  return c;
+});
+
+export function pavingTexture() {
+  const t = new THREE.CanvasTexture(pavingPicture());
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 16;
   t.repeat.set(0.75, 0.75);
@@ -572,7 +589,7 @@ export function pavingTexture() {
   return t;
 }
 
-export function asphaltTexture() {
+const asphaltPicture = once(() => {
   const S = 1024;
   const c = document.createElement('canvas');
   c.width = c.height = S;
@@ -644,7 +661,11 @@ export function asphaltTexture() {
         g.stroke();
       }
   }
-  const t = new THREE.CanvasTexture(c);
+  return c;
+});
+
+export function asphaltTexture() {
+  const t = new THREE.CanvasTexture(asphaltPicture());
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 16;
   t.repeat.set(0.5, 0.5);

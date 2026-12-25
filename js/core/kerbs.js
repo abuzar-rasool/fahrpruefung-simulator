@@ -411,14 +411,29 @@ const FIT_VERSION = (() => {
   const s = JSON.stringify([CORNER_FIT, DESIGN_CAR, SWEEP, FIT_STEPS.length]);
   return hashMix(2166136261, s).toString(36);
 })();
-function hashMix(h, s) {
+const ZERO = 48;
+export function hashFixed(h, v) {
+  const scaled = Math.abs(v) * 1e4;
+  if (!(scaled < 1e12) || Math.abs((scaled % 1) - 0.5) < 1e-3) return hashMix(h, v.toFixed(4));
+  const n = Math.round(scaled);
+  const whole = Math.floor(n / 1e4);
+  const part = n - whole * 1e4;
+  let out = v < 0 ? hashMix(h, '-') : h;
+  let unit = 1;
+  while (unit * 10 <= whole) unit *= 10;
+  for (; unit >= 1; unit /= 10) out = Math.imul(out ^ (ZERO + (Math.floor(whole / unit) % 10)), 16777619);
+  out = Math.imul(out ^ 46, 16777619);
+  for (unit = 1000; unit >= 1; unit /= 10) out = Math.imul(out ^ (ZERO + (Math.floor(part / unit) % 10)), 16777619);
+  return out >>> 0;
+}
+export function hashMix(h, s) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 }
 function polyKey(h, poly) {
   if (!poly) return hashMix(h, '-');
   let out = h;
-  for (const q of poly.p) out = hashMix(out, q.x.toFixed(4) + ',' + q.z.toFixed(4) + ';');
+  for (const q of poly.p) out = hashMix(hashFixed(hashMix(hashFixed(out, q.x), ','), q.z), ';');
   return out;
 }
 const KEY_REACH = 25;
