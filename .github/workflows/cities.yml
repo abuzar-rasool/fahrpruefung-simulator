@@ -135,4 +135,5 @@ jobs:
         with:
           pattern: city-*
           path: builds
-      - run: node tools/city_builds.js compare builds | tee -a "$GITHUB_STEP_SUMMARY"
+      - shell: bash
+        run: node tools/city_builds.js compare builds | tee -a "$GITHUB_STEP_SUMMARY"

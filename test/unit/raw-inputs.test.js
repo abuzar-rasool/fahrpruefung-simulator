@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { readOnline } from '../../tools/add_city.js';
+import { cached } from '../../tools/build_street_facts.js';
 import { assemble, modulesOf, packSteps, runSteps, stepsNamed, whyAgain } from '../../tools/city_steps.js';
 import {
   bringRaw,
@@ -314,4 +315,30 @@ test('only a complete and ready download from GitHub can be published', (t) => {
   assert.throws(() => readOnline(dir), /not ready: a trap/);
   put(path.join(dir, 'city'), 'graph.json', 'half');
   assert.throws(() => readOnline(dir), /not complete: graph\.json/);
+});
+
+test('a web page or an error in place of the raw data is asked for again and never kept', async (t) => {
+  const file = path.join(folder(t), 'counts.csv');
+  const answers = ['<!DOCTYPE html>\n<html>Wartung</html>', '{"remark": "runtime error"}', 'DZ_Nr;DTV_Kfz_W_Q\n1;2'];
+  const asked = [];
+  const answer = async () => {
+    asked.push(answers[asked.length]);
+    return new Response(asked.at(-1));
+  };
+  assert.equal(await cached(file, false, answer, 6, 0), file);
+  assert.equal(asked.length, 3);
+  assert.equal(fs.readFileSync(file, 'utf8'), answers[2]);
+  fs.rmSync(file);
+  await assert.rejects(
+    cached(file, false, async () => new Response(answers[0]), 2, 0),
+    /No answer/,
+  );
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('the time of an answer is not kept, so that the same borders have the same checksum', async (t) => {
+  const file = path.join(folder(t), 'borders.json');
+  const body = '{"numberReturned":1,"timeStamp":"2026-12-24T10:42:51.486Z","name":"Würzburg"}';
+  await cached(file, false, async () => new Response(body), 1, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"numberReturned":1,"name":"Würzburg"}');
 });

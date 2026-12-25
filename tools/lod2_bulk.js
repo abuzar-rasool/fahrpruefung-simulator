@@ -254,8 +254,13 @@ export async function fetchBulk(area, name, cache, log = console.log) {
   return download(url, file, log);
 }
 
+export const isPage = (body) => /^\s*(<!doctype html|<html)/i.test(Buffer.from(body).toString('latin1', 0, 200));
+
 async function* hashed(chunks, sum) {
+  let first = true;
   for await (const chunk of chunks) {
+    if (first && isPage(chunk)) throw new Error('the server sent a web page and not the file');
+    first = false;
     sum.update(chunk);
     yield chunk;
   }
