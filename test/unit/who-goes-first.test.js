@@ -4,7 +4,7 @@ import { MAP, yieldsTo } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { EX, rowCheck } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR, mkVeh, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
+import { RIDER, TR, mkVeh, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
 
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
@@ -109,6 +109,52 @@ test('a car that goes before the learner does not stop again and again while a t
     assert.ok(seconds < 12 && !halts, `${place}, third ${third.id}: ${seconds.toFixed(1)} s, ${halts} halts`);
   });
   assert.ok(met > 3, `only ${met} places with a third car`);
+});
+
+const wayFrom = (n, from, to) => n.conns.find((c) => isOpen(c) && c.ai === from && c.ao === to);
+function ringOfFour(n) {
+  const [own] = n.arms;
+  const right = n.arms.find((o) => across(own, o) < -0.7);
+  const left = n.arms.find((o) => across(own, o) > 0.7);
+  const ahead = n.arms.find((o) => along(own, o) < -0.7);
+  if (!right || !left || !ahead) return null;
+  const pairs = { learner: [own, left], right: [right, left], left: [left, right], rider: [ahead, right] };
+  const ways = Object.entries({ ...pairs, behind: [ahead, left] }).map(([who, arms]) => [who, wayFrom(n, ...arms)]);
+  return ways.every(([, way]) => way) ? Object.fromEntries(ways) : null;
+}
+function riderBefore(c, metres) {
+  const w = Object.assign(mkVeh('bike'), { carLane: true, lo: RIDER.lane, vb: 4.6 });
+  placeOnLane(w, c.in, c.inIdx, 5);
+  const poly = laneBefore(c);
+  return Object.assign(w, { poly, s: poly.len - w.len / 2 - metres, next: c, v: 0 });
+}
+function allDriveOff(waiting, learner, seconds) {
+  putCar(learner.in, learner.inIdx, 0.5);
+  Object.assign(TR, { density: 0, veh: waiting, player: P, time: 100 });
+  const left = new Set(waiting);
+  for (let t = 0; t < seconds && left.size; t += DT) {
+    TR.time += DT;
+    Object.assign(P, { apConn: learner, waitT: (P.waitT || 0) + DT });
+    for (const w of TR.veh) navInfo(w);
+    for (const w of TR.veh) stepVeh(w, DT);
+    for (const w of left) if (w.lastConn?.node === learner.node) left.delete(w);
+  }
+  return left.size;
+}
+
+test('where a car or cyclist waits on each of four sides, somebody starts, also with more of them behind', () => {
+  let met = 0;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const rings = MAP.nodeList.filter((n) => n.type === 'rvl' && n.arms.length === 4).map(ringOfFour);
+    for (const { learner, right, left, rider, behind } of rings.filter(Boolean).slice(0, 8)) {
+      met++;
+      const queue = [riderBefore(rider, 0.6), carBefore(behind, 3.6), riderBefore(behind, 10)];
+      const stuck = allDriveOff([carBefore(right, 1), carBefore(left, 1), ...queue], learner, 60);
+      assert.equal(stuck, 0, `${id} ${learner.node.id}: ${stuck} still wait after a minute`);
+    }
+  }
+  assert.ok(met > CITIES.length, `only ${met} junctions`);
 });
 
 test('at a flat angle the examiner blames the learner only for taking the way of the car that goes first', () => {

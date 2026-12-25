@@ -7,7 +7,7 @@ export const STREET_FIELDS = blank(
     'nb poly len band hw tl bb vcap trimA trimB core lanes lane blane isl lowered drives msigns perDay levels short',
     'pk turns markings zebra zebraNear median slip bus dead realAt mid cut sign30 ring vb carSlots fstr private',
     'riders cond noThrough closure narrow res laneEnd bay inJx exit lot centre bikeStreet cf school temp rail walkBlocks dbl',
-    'advisory solids gaps outside maybeOutside lit surface bumps',
+    'advisory solids gaps outside maybeOutside lit surface bumps counterLane',
   ].join(' '),
 );
 
@@ -38,7 +38,7 @@ export const VEHICLE_FIELDS = blank(
     'passUntil trail cycleLo isGhost T after ahead aheadFor aheadLead beyond yc lv carLane rider held waitedAt stillAt',
     'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT unsureT own way mine',
     'theirs late fresh locked apart yields brakesFor forced passed cutOff waitsForLearner haz wreck over overT pairT pairIdle lineT',
-    'aside',
+    'aside rollUp looksPast',
   ].join(' '),
 );
 

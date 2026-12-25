@@ -198,8 +198,9 @@ stored drives stay the same.
 
 ### Exam route and time budget
 
-`EXAM` in `js/core/exam-route.js` is the one time budget: at most 30 minutes. Planner and examiner both use `planSeconds`: driving time, a waiting
-time for each kind of junction, and a usual time for each task. A new kind of junction or task needs its time there.
+`EXAM` in `js/core/exam-route.js` is the one time budget: at most 30 minutes, planned with 27.5 at most. Planner and examiner
+both use `planSeconds`: driving time, a waiting time for each kind of junction, and a usual time for each task. A new kind of junction or task needs its time there.
+The driving time counts the slow part before and in a bend. `js/core/bends.js` has these speeds for the planner, the demo drive, cars and buses.
 
 - `planExam` draws the kind of route from the seed. In Offenbach four in ten tests take the A 3 (`EXAM.autobahnShare`). All others visit a part of
   town and, if the time allows, a country road. It takes the first draft that fits the time and has enough 30 zone and 50 km/h streets.
@@ -271,6 +272,9 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **Cyclists on a dashed cycle lane** (advisory lane, `js/sim/cyclist-room.js`) need the same distance as on the road. Cars move aside in their own
   half (`makeRoom`). Where the half is too narrow (`needsWholeStreet`), they stay behind or overtake. Examiner, demo drive and lane help use the
   same numbers.
+- **Cyclists against a one-way street** come only in the planned situations `bikeAgainstOneWay` and `bikeOutOfOneWay`, and only where the sign
+  allows it (`e.cf`, from the table `bothWays` in `facts.json`). `js/core/counter-lane.js` makes their lane (`counterLane`) and their ways out of
+  the street (`counterWays`). Cars, demo drive and lane help keep right for them (`learnerAside`).
 - **Trams** drive near the car in every city with tracks. They have their own random numbers, so a city without tracks drives as before.
   - `tramways(MAP, facts)` (`js/core/tramways.js`) makes the lines from `graph.tram`. It moves a line up to 1.6 m, so that a tram stays on its
     side of the street. The game draws the rails on the same lines.
@@ -294,8 +298,8 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
     learner up, the others wait where nobody sees them.
   - People at a turn step out only when the learner can still stop. If they must stop or run (`pushedT`), it is a fault. At a light they come only
     where the green lasts long enough for them and the learner.
-  - A cyclist at a right turn rides beside the learner or ahead in the same lane (`inOurLane`). `RIDER_COMES` says how many mock tests may have
-    one. Nobody may drive between the learner and a cyclist ahead: `leaveToLearner` sends the cars that nobody sees another way.
+  - A cyclist at a right turn rides beside the learner or ahead in the same lane (`inOurLane`). Nobody may drive between the learner and a
+    cyclist ahead: `leaveToLearner` sends the cars that nobody sees another way. `COMES` says how many mock tests may have a planned cyclist.
   - `recordDrive` (`js/core/learning.js`) keeps how each situation went. `situationNeed` makes a weight from it: what went wrong or never came is
     chosen more often in free roam. The app hands the progress in as `SIM.learned`. The mock test never uses it.
   - `node tools/situation_drives.js <route numbers>` counts what a learner meets in every city. `1-20 places` tries every junction that fits.
@@ -331,7 +335,7 @@ A city is the folder `public/towns/<id>/v<version>/`. `npm run city:add` builds 
 | `graph.json` | streets, junctions, lanes, signs, turn bans, cycle lanes, zebras and stops | `js/core/map.js` |
 | `index.json`, `t_*.bin` | buildings (LoD2) in tiles of 512 m, shops | `js/core/tiles.js` |
 | `cover.bin` | green or paved for each 2.5 m, trees with a known species | `js/core/cover.js` |
-| `facts.json` | accidents, stops, crossings, schools, traffic counts | `js/core/facts.js` |
+| `facts.json` | accidents, stops, crossings, schools, traffic counts, one-way streets open to cyclists | `js/core/facts.js` |
 | `fits.json` | kerb corners that are already worked out | `js/core/kerbs.js` |
 | `bays.json` | places for parking in a bay | `js/core/bays.js` |
 | `houses.json` | only Bavaria: all house outlines, and the towers | `js/core/pavement-houses.js` |

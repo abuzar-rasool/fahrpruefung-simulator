@@ -1,10 +1,12 @@
+import { BEND, secondsOver } from '../core/bends.js';
+import { counterLane, counterWays } from '../core/counter-lane.js';
 import { MAP, limitNow, metresTogether, sigState, yieldsTo } from '../core/map.js';
 import { levelAt } from '../core/levels.js';
 import { onCarriageway } from '../core/pavement.js';
 import { preferred } from '../core/shared-lanes.js';
 import { SIM } from '../core/state.js';
 import { addAll, clamp, ms } from '../core/util.js';
-import { RIDER, TR, leadsOn, mkPed, sharesRoad, turnsAcross } from './traffic.js';
+import { RIDER, TR, leadsOn, meetsInMouth, mkPed, sharesRoad, turnsAcross } from './traffic.js';
 
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
 const dot = (a, b) => a.d.x * b.d.x + a.d.z * b.d.z;
@@ -12,12 +14,15 @@ export const fromRight = (arm, o) => cross(o, arm) > 0.5;
 export const fromLeft = (arm, o) => cross(o, arm) < -0.5;
 export const opposite = (arm, o) => dot(o, arm) < -0.7;
 export const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
+const cyclistsOnly = (n, arm) => n.arms.filter((o) => o !== arm && !o.canIn && counterWays(o.e).length);
 const drivesOn = ({ out, outIdx }) => !out.pairLink && leadsOn(out, outIdx) && !sharesRoad(out, outIdx);
 export function connFrom(n, o, turn) {
-  const ways = (n.connMap[o.e.id] || []).filter((c) => !c.bike && !c.closed && c.turn === turn);
+  const all = o.canIn ? n.connMap[o.e.id] || [] : counterWays(o.e);
+  const ways = all.filter((c) => !c.bike && !c.closed && c.turn === turn);
   return preferred(ways, drivesOn)[0] || null;
 }
 
+const START = { car: [30, 140], bike: [30, 110], ahead: [30, 200], against: [55, 160], step: 5, apart: 12 };
 export const BIKE = { pace: 5, slow: 3.2, fast: 6.4, near: 30, back: 62 };
 export const CAR = { pace: 9.5, share: 0.85, slow: 3, near: 45, back: 95 };
 export const SLOWEST = 0.65;
@@ -29,20 +34,35 @@ function sideBySide(a, b) {
 }
 export const range = (a, b) =>
   turnsAcross(a, b) || turnsAcross(b, a) ? sideBySide(a, b) : a.node.cr[a.id + '|' + b.id];
-export const carPace = (e) => Math.min(ms(limitNow(e, SIM.env)) * CAR.share, e.vcap || Infinity);
-export const usualPace = (type, way) => (type === 'bike' ? BIKE.pace : Math.min(...way.map((c) => carPace(c.in))));
+export const freePace = (e) => ms(limitNow(e, SIM.env)) * CAR.share;
+export const carPace = (e, line = e.poly, from = 0, cross = BEND.car) =>
+  (line.len - from) / secondsOver(line, freePace(e), cross, from);
+export function usualPace(type, way, toLine) {
+  if (type === 'bike') return BIKE.pace;
+  let pace = Infinity;
+  let left = toLine;
+  for (let k = way.length - 1; k >= 0 && (left > 0 || pace === Infinity); k--) {
+    const { in: e, inIdx } = way[k];
+    const lane = e.lane[inIdx];
+    pace = Math.min(pace, carPace(e, lane, clamp(lane.len - left, 0, lane.len - 1)));
+    left -= lane.len + (way[k - 1]?.poly.len ?? 0);
+  }
+  return pace;
+}
 
 export const givesWay = ({ node: n, in: e, turn }) =>
   n.type !== 'pass' && (n.type !== 'prio' || turn === 'left' || !n.prio.includes(e.id));
 
-const laneFor = (e, idx, cycle) => (cycle ? e.blane : e.lane)[idx];
+const laneFor = (e, idx, cycle) => (cycle ? e.blane : e.lane)[idx] || counterLane(e);
+const waysAt = (n, e, idx) => (e.lane[idx] ? n.conns : cyclistsOnly(n, null).flatMap((o) => counterWays(o.e)));
 
-export function upstream(e, idx, metres, { len = e.lane[idx].len, cycle = false } = {}) {
+export function upstream(e, idx, metres, { len = laneFor(e, idx).len, cycle = false } = {}) {
   const chain = [];
   while (len < metres) {
     const start = idx === 0 ? e.na : e.nb;
     if (start.type !== 'pass') break;
-    const c = start.conns.find((q) => !!q.bike === cycle && !q.closed && q.out === e && q.outIdx === idx && !q.in.noAI);
+    const ways = waysAt(start, e, idx);
+    const c = ways.find((q) => !!q.bike === cycle && !q.closed && q.out === e && q.outIdx === idx && !q.in.noAI);
     if (!c) break;
     chain.unshift(c);
     e = c.in;
@@ -122,12 +142,13 @@ const ROOM = 30;
 const roomOn = (o) => !sharesRoad(o.e, o.inIdx) && upstream(o.e, o.inIdx, ROOM).len >= ROOM;
 
 function atLine({ e, inIdx }) {
-  const { dx, dz } = e.lane[inIdx].at(e.lane[inIdx].len);
+  const lane = laneFor(e, inIdx);
+  const { dx, dz } = lane.at(lane.len);
   return { d: { x: -dx, z: -dz } };
 }
-function comer(c, side, turns, mayCome) {
+function comer(c, side, turns, mayCome, arms = otherArms) {
   const sees = atLine(c.ai);
-  for (const arm of otherArms(c.node, c.ai)) {
+  for (const arm of arms(c.node, c.ai)) {
     if (!side(c.ai, arm) || !side(sees, atLine(arm)) || !roomOn(arm)) continue;
     const conn = turns.map((t) => connFrom(c.node, arm, t)).find((x) => x && drivesOn(x) && mayCome(x));
     if (conn) return { arm, conn };
@@ -136,6 +157,8 @@ function comer(c, side, turns, mayCome) {
 }
 const first = (c, side, ...turns) => comer(c, side, turns, (x) => yieldsTo(c, x));
 const second = (c, side, ...turns) => comer(c, side, turns, (x) => yieldsTo(x, c));
+const firstRider = (c, side, ...turns) =>
+  comer(c, side, turns, (x) => yieldsTo(c, x) && !meetsInMouth(c, x), cyclistsOnly);
 
 function rider(c, { arm, conn }) {
   const cycle = c.node.bconnMap[arm.e.id];
@@ -149,6 +172,12 @@ const straightOn = (c) =>
 
 const fromSideRoad = ({ node, in: e }) =>
   node.type === 'prio' && node.prio.length === 2 && !node.prio.includes(e.id) && !node.stop.includes(e.id);
+
+const BEHIND_JUNCTION = 25;
+function rideTowards(c) {
+  if (c.out.lane[c.outIdx].len < START.against[0]) return null;
+  return ['right', 'straight', 'left'].map((turn) => connFrom(c.node, c.ao, turn)).find((x) => x && drivesOn(x));
+}
 
 const RIGHT_FIRST = ['row', 'rowH', 'rvlfast'];
 const LET_PASS = ['row', 'rowH'];
@@ -277,10 +306,32 @@ export const SITUATIONS = [
     de: 'Rechtsabbiegen: Der Radfahrer vor Ihnen fährt geradeaus und hat Vorrang. So kurz vor der Kreuzung nicht mehr überholen, sondern dahinter bleiben, bis er durch ist.',
     en: 'Turning right: the cyclist ahead of you goes straight on and has priority. Do not overtake so close to the junction, stay behind until they are through.',
   },
+  {
+    id: 'bikeOutOfOneWay',
+    kind: 'rvl',
+    faults: RIGHT_FIRST,
+    who(c) {
+      const right = c.node.type === 'rvl' && firstRider(c, fromRight, 'straight', 'left', 'right');
+      return right ? [{ ...right, type: 'bike', late: 0 }] : null;
+    },
+    de: 'Rechts vor links gilt auch hier: Radfahrer dürfen diese Einbahnstraße in beiden Richtungen befahren. Von rechts kommt kein Auto, aber ein Fahrrad.',
+    en: 'Right before left counts here, too: cyclists may use this one-way street in both directions. No car comes from the right, but a bicycle does.',
+  },
+  {
+    id: 'bikeAgainstOneWay',
+    kind: 'meet',
+    beyond: BEHIND_JUNCTION,
+    faults: ['bikegap'],
+    who(c) {
+      const conn = !c.ao.canIn && rideTowards(c);
+      return conn ? [{ arm: c.ao, conn, type: 'bike', late: 0 }] : null;
+    },
+    de: 'In dieser Einbahnstraße dürfen Radfahrer auch entgegenkommen (Zusatzzeichen unter dem blauen Schild). Rechts halten und langsam vorbeifahren.',
+    en: 'Cyclists may come towards you in this one-way street (extra plate below the blue sign). Keep right and pass slowly.',
+  },
 ];
 export const situationOf = (id) => SITUATIONS.find((s) => s.id === id);
 
-const START = { car: [30, 140], bike: [30, 110], ahead: [30, 200], step: 5, apart: 12 };
 const COME_IN = { hold: 4, behind: 1.5, usual: 0.85 };
 const PATIENCE = { light: 90, usual: 30 };
 function startsOf({ type, arm, conn }, theirs, [near, far]) {
@@ -292,7 +343,7 @@ function startsOf({ type, arm, conn }, theirs, [near, far]) {
   for (let back = most; back >= near; back -= START.step) {
     const place = startPlace(type, arm, conn, back);
     const { x, z, dx, dz } = place.lane.at(place.s);
-    const time = (place.back + theirs) / usualPace(type, [...place.chain, conn]);
+    const time = (place.back + theirs) / usualPace(type, [...place.chain, conn], place.back);
     list.push({ ...place, x: x + dz * side, z: z - dx * side, time });
   }
   return list;
@@ -301,10 +352,11 @@ function startsOf({ type, arm, conn }, theirs, [near, far]) {
 export function castOf(sit, c) {
   const who = sit.who(c);
   if (!who) return null;
+  const meets = ({ conn }) => (sit.beyond ? -sit.beyond : range(c, conn)[0]);
   const actors = who
     .map((actor) => ({
       ...actor,
-      starts: startsOf(actor, range(c, actor.conn)[0], START[sit.inOurLane ? 'ahead' : actor.type]),
+      starts: startsOf(actor, meets(actor), START[sit.beyond ? 'against' : sit.inOurLane ? 'ahead' : actor.type]),
     }))
     .filter((o) => o.starts.length || !o.maybe);
   const people = waitingPeople(c, sit.walkers || 0);

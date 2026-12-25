@@ -17,6 +17,7 @@ import {
   faultFrom,
   junctionsAhead,
   letWalk,
+  noteMeeting,
   notePace,
   notePassing,
   secondsLostBefore,
@@ -42,7 +43,7 @@ const APPROACH = 60;
 const LANE_ROOM = 12;
 const CLOSE_BEHIND = 40;
 const TURN_SEEN = { indicated: 40, line: 12 };
-const END = { left: 2, astray: 2, most: 120 };
+const END = { left: 2, astray: 2, most: 120, meeting: 15 };
 
 const need = (id) => situationNeed(SIM.learned, id, RUN.done);
 
@@ -131,7 +132,16 @@ function sceneAt({ n, e }, { sit, conn }) {
   return { id: sit.id, sit, node: n, conn, gives, t0: EX.t, share: RUN.share, lost: secondsLostBefore(n), actors: [] };
 }
 
-const arrives = (S, metres) => arrival(S, metres, !S.sit.inOurLane) + S.lost;
+const COMES_LATER = 9;
+const laterAt = ({ node, conn }) => COMES_LATER * mulberry32((textHash(node.id + '|' + conn.in.id) + MAP.seed) | 0)();
+function arrives(S, metres) {
+  const { inOurLane, kind } = S.sit;
+  if (kind !== 'rider') return arrival(S, metres) + S.lost;
+  const rides = arrival(S, metres, false);
+  if (inOurLane) return rides + S.lost;
+  S.later ??= laterAt(S);
+  return rides + Math.min(S.later, arrival(S, metres) - rides) + S.lost;
+}
 
 const laneFree = ({ e, idx, s }) =>
   !e.narrow?.live &&
@@ -139,6 +149,11 @@ const laneFree = ({ e, idx, s }) =>
 const mayComeIn = (q) => hidden(q) && (!q.lane || laneFree(q));
 
 function aim(S, v, late) {
+  const { beyond } = S.sit;
+  if (beyond) {
+    v.apart = v.path.in !== S.conn.out;
+    return Object.assign(v, v.apart && v.own, { yields: true, mine: S.conn.poly.len + beyond, theirs: -beyond, late });
+  }
   v.apart = !range(v.path, S.conn);
   v.yields = v.apart || !goesFirst(v, v.path, S.conn);
   return v.apart ? Object.assign(v, v.own) : aimAt(S, v, late);
@@ -241,9 +256,10 @@ export function runTraffic(dt) {
     if (!RUN.now && calm()) look();
   }
   const S = RUN.now;
-  if (!S || S.left) return;
+  if (!S || (S.left && !S.sit.beyond)) return;
   EX.hazardCoolT = Math.max(EX.hazardCoolT, EX.t + REST.others);
   TR.pedT = Math.max(TR.pedT, REST.others);
+  if (S.left) return;
   Object.assign(S, { share: RUN.share, lost: secondsLostBefore(S.node) });
   for (const v of S.actors) {
     driveActor(S, v);
@@ -262,7 +278,7 @@ function followWay(S) {
 }
 
 function over(S, dt) {
-  if (S.left) return EX.t - S.left > END.left;
+  if (S.left) return EX.t - S.left > (S.sit.beyond && !S.met ? END.meeting : END.left);
   S.astray = toLine(S) === FAR ? (S.astray || 0) + dt : 0;
   const stopped = EX.crash || EX.task || EX.quiet || EX.ab.zone != null;
   return stopped || S.astray > END.astray || EX.t - S.t0 > END.most;
@@ -285,7 +301,8 @@ export function runJudge(dt) {
   const S = RUN.now;
   if (!S) return;
   if (!S.left) followWay(S);
-  notePassing(S);
+  if (S.sit.beyond) noteMeeting(S);
+  else notePassing(S);
   if (S.met && !S.told) {
     S.told = true;
     EX.sit = { node: S.node, de: S.sit.de, en: S.sit.en };

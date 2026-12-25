@@ -96,6 +96,7 @@ export function playerReset(x, z, h, v) {
     leftJx: null,
     lastEdge: null,
     e: null,
+    ln: 0,
     loc: null,
     apNode: null,
     apConn: null,

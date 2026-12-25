@@ -8,7 +8,7 @@ export const FAULT_TITLES = {
   bikecut: ['Radfahrer geschnitten', 'Cut in on cyclist'],
   bikefollow: ['Radfahrer: zu dicht', 'Too close behind cyclist'],
   bikecross: ['Radstreifen ohne Blick', 'Cycle lane: no checks'],
-  bikegap: ['Radfahrer eng überholt', 'Passed cyclist too close'],
+  bikegap: ['Zu eng am Radfahrer', 'Too close to a cyclist'],
   bikelane: ['Auf dem Radfahrstreifen', 'Drove on the cycle lane'],
   bikeout: ['Ausscheren ohne Blick', 'Pulled out: no checks'],
   bus: ['Zu schnell am Bus', 'Too fast past the bus'],

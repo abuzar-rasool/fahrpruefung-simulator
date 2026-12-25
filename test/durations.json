@@ -96,5 +96,7 @@
   "integration/trams.test.js": 38,
   "unit/world-trams.test.js": 15,
   "unit/keyboard-steering.test.js": 20,
-  "integration/testbot-turns.test.js": 40
+  "integration/testbot-turns.test.js": 40,
+  "unit/beside-at-red.test.js": 11,
+  "unit/against-one-way.test.js": 15
 }

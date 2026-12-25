@@ -4,9 +4,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
+
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
+- **Cyclists beside you at a red light.** They come up beside you while you wait, where there is room. Let them go first when you turn right.
+- **Turning right in front of a cyclist.** The examiner now also sees it when the cyclist waited beside you at the light.
 - **Footbridges.** Many footbridges over rivers are there now, with a railing on both sides. Service roads over water have railings too.
 
 ### Fixed
@@ -17,12 +22,22 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Clear view at night.** White railings, lane markings and wet roads near the car no longer put a grey fog over the dashboard and bonnet.
 - **Endless traffic jams.** Cars no longer turn back round a traffic island into their queue. They keep junctions free, and one starts when all wait for each other.
 - **Queue behind a junction.** It now also moves on when you wait further back, for example before tram tracks.
+- **Waiting on all four sides.** Where somebody waits in each street, one of them now starts, also with more cars or cyclists behind. Before, nobody could drive any more.
 - **People at a red light.** They also wait when you stand on the stop line, and cross when your light turns green.
 - **Right before left.** Where streets meet at a flat angle, two cars no longer both wait. You no longer get a mistake there although you may go first.
 - **Cars at a side street.** They no longer stand in your lane where two streets run together. They also do not start and stop again when you come.
 - **Trams in Frankfurt.** A tram keeps the junction free when you or another car wait on its track at red. Before, a drive could stop there for good.
 - **Right of way.** You get a mistake only when somebody with priority must brake hard because of you, not because of a queue, a red light or a person. The report says who had to brake, and from which street.
 - **Demo drive.** Before a right turn it stays behind a cyclist. Before, it could pass them just before the junction, and they had to brake hard.
+- **Trams above a tunnel.** You no longer get a mistake for a tram or car on the street above you.
+- **Slow car in front.** A parked car that pulls out in front of you now drives at a normal speed afterwards.
+- **Slow bends.** Cars slow down only before a tight bend, not on the whole street. On many long streets they now drive as fast as the limit allows.
+- **Time in the mock test.** The planned route is shorter, so you can also finish when you drive slowly.
+- **Waiting at your line.** At some junctions another car touched you there. Now it stops when there is not enough room.
+- **End of a cycle lane.** A cyclist no longer brakes hard behind you when their lane ends before a red light.
+- **Tram tracks.** Cars and the demo drive wait before the tracks until there is room behind them.
+- **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too. When it must stop while it overtakes, it goes back into its lane.
+- **Pulling out near a junction.** A car that comes out of another street no longer counts as "pulled out in front of traffic". There only the right of way counts.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
@@ -33,8 +48,17 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Klare Sicht bei Nacht.** Weiße Geländer, Markierungen und nasse Straßen nah am Auto legen keinen grauen Nebel mehr über Armaturenbrett und Motorhaube.
 - **Fußgängerbrücken.** Viele Fußgängerbrücken über Flüsse sind jetzt da, mit Geländer auf beiden Seiten. Auch Zufahrten über Wasser haben Geländer.
 - **Geländer an breiten Brücken.** Das Geländer steht am Rand der Brücke, nicht mitten darauf.
-- **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide.
+- **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide. Wartet auf allen vier Seiten jemand, fährt jetzt einer los.
 - **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
+- **Straßenbahn über dem Tunnel.** Du bekommst keinen Fehler mehr für Fahrzeuge auf der Straße über dir.
+- **Langsames Auto vor dir.** Ein parkendes Auto, das vor dir ausfährt, fährt danach normal schnell weiter.
+- **Zeit in der Probeprüfung.** Die geplante Strecke ist kürzer. So schaffst du sie auch, wenn du langsam fährst.
+- **Enge Kurven.** Autos bremsen nur noch vor der Kurve, nicht mehr auf der ganzen Straße.
+- **Radfahrende neben dir.** An einer roten Ampel fahren sie neben dir vor, wo Platz ist. Lass sie zuerst fahren, wenn du rechts abbiegst.
+- **Radfahrende gegen die Einbahnstraße.** Wo ein Schild es erlaubt, kommen sie dir entgegen. Fahr rechts und langsam.
+- **Warten an deiner Linie.** An einigen Kreuzungen berührte dich dort ein anderes Auto. Jetzt hält es an, wenn der Platz nicht reicht.
+- **Straßenbahngleise.** Autos warten davor, bis dahinter Platz ist.
+- **Anfahren kurz vor einer Kreuzung.** Ein Auto aus einer anderen Straße zählt dabei nicht mehr als Fehler. Dort gilt nur die Vorfahrt.
 
 ## 2.5.0 (2026-12-25)
 

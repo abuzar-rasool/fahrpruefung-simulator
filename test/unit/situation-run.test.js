@@ -4,7 +4,7 @@ import { quietStraight } from '../../js/core/exam-route.js';
 import { defaultProgress, recordDrive } from '../../js/core/learning.js';
 import { MAP } from '../../js/core/map.js';
 import { DT, SIM } from '../../js/core/state.js';
-import { hyp, mulberry32, setRng } from '../../js/core/util.js';
+import { Poly, hyp, mulberry32, setRng } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, exInit, pedChecks } from '../../js/sim/examiner.js';
@@ -25,6 +25,7 @@ import {
   updatePlayerNav,
 } from '../../js/sim/traffic.js';
 import { useRoute } from '../helpers/mock-test.js';
+import { openOneWays } from '../helpers/one-way.js';
 import { driveAgain, driveWithCare, driveWithoutLooking, placesOnMap, tryPlace } from '../helpers/planned-place.js';
 
 const TRIES = 3;
@@ -47,6 +48,7 @@ test('a careful driver meets each kind of situation without a fault, one who ign
   for (const city of cities)
     await t.test(city.id, () => {
       useRoute(city, 1);
+      openOneWays();
       for (const { id } of SITUATIONS) if (meetsOne(id)) neverMet.delete(id);
     });
   assert.deepEqual([...neverMet], []);
@@ -347,6 +349,7 @@ test('people cross in front of a car that waits behind the crossing, not through
 
 test('who drives a mistake again meets the same situation at the same place', () => {
   useRoute(cities.at(-1), 1);
+  openOneWays();
   const repeated = [];
   for (const { id } of SITUATIONS) {
     const [planned] = placesOnMap(id);
@@ -421,26 +424,39 @@ function secondsOver(street, demo) {
   startSimDrive('free', true, spot);
   P.demo = demo;
   const { e } = P;
-  const { vcap, limit } = e;
+  const { poly, limit } = e;
   const S = { node: conn.node, conn };
   const usual = arrival(S, 0, false);
-  Object.assign(e, street);
+  Object.assign(e, street(e));
   const changed = arrival(S, 0, false);
-  Object.assign(e, { vcap, limit });
+  Object.assign(e, { poly, limit });
   return { usual, changed };
 }
 
 test('a slow street on the way makes the learner arrive later at the junction behind it', () => {
   for (const demo of [false, true]) {
-    const { usual, changed } = secondsOver({ limit: 15 }, demo);
+    const { usual, changed } = secondsOver(() => ({ limit: 15 }), demo);
     assert.ok(changed > usual + 3, `${usual.toFixed(1)} s, on the slow street ${changed.toFixed(1)} s`);
   }
 });
 
-test('one tight bend slows the demo drive on the whole street, but not a person', () => {
-  const demo = secondsOver({ vcap: 4 }, true);
-  assert.ok(demo.changed > demo.usual + 3, `${demo.usual.toFixed(1)} s, with the bend ${demo.changed.toFixed(1)} s`);
-  const person = secondsOver({ vcap: 4 }, false);
+const withOneBend = ({ len }) => {
+  const half = len / 2;
+  const points = [
+    [0, 0],
+    [half, 0],
+    [half + 2, 1],
+    [half + 3, 3],
+    [half + 3, half],
+  ];
+  return { poly: new Poly(points.map(([x, z]) => ({ x, z }))) };
+};
+
+test('one tight bend costs the demo drive a few seconds, not the whole street, and a person nothing', () => {
+  const demo = secondsOver(withOneBend, true);
+  const lost = demo.changed - demo.usual;
+  assert.ok(lost > 0.5 && lost < 8, `${demo.usual.toFixed(1)} s, with the bend ${demo.changed.toFixed(1)} s`);
+  const person = secondsOver(withOneBend, false);
   assert.equal(person.changed, person.usual);
 });
 

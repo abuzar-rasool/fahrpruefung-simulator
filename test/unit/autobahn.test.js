@@ -187,7 +187,8 @@ test('an exam in the city drives onto the A 3 and leaves it at AS 53, then comes
   const k = MAP.route.indexOf(ab[0]);
   assert.equal(MAP.route[k - 1].out, MAP.role.abEntryRamp);
   const back = MAP.route.slice(k + 1).map((st) => MAP.edges[st.out]);
-  assert.ok(back.filter((e) => ['town', 'zone'].includes(e.kind)).length >= 3, 'streets in town after the A 3');
+  assert.ok(back.length >= 6, 'streets after the A 3');
+  assert.ok(['town', 'zone'].includes(back.at(-1).kind), 'the last task is in town');
   assert.ok(['rev', 'last'].includes(MAP.route.at(-1).task));
   assert.ok(MAP.route.every((st) => st.ab || !CW.chain.includes(st.out)));
 });

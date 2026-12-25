@@ -112,6 +112,7 @@ export function applyStreetFacts(edges, facts) {
   for (const e of edges) {
     const { perDay } = facts.traffic.get(e.id) || {};
     if (perDay) e.perDay = perDay;
+    if (facts.bothWays?.has(e.id)) e.cf = true;
     if (e.bus) nameStop(e, facts, streets);
     const riders = Math.max(e.fstr ? 1 : 0, roomForRiders(e) ? Math.max(spots.get(e.a) || 0, spots.get(e.b) || 0) : 0);
     if (riders && !e.oneway) e.riders = riders;

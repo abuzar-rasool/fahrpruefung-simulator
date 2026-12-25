@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { bendsOf } from '../../js/core/bends.js';
 import { MAP } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { ms } from '../../js/core/util.js';
@@ -89,6 +90,7 @@ test('no surprise in the first minute, or shortly before, during or after a task
 const WEATHER = { dry: null, wet: { wet: true, rain: false } };
 const quietStreet = (e) =>
   e.sw && !e.noAI && !e.narrow && !e.cut && !e.bike && !e.bus && !e.zebraNear && e.zebra == null;
+const noTightBend = (e) => bendsOf(e.lane[0]).every(({ turn }) => turn < 0.45);
 const EVENTS = {
   child: {
     street: (e) => e.zone && e.limit === 30 && quietStreet(e) && e.core.len > 100,
@@ -101,7 +103,7 @@ const EVENTS = {
     hidden: () => true,
   },
   braking: {
-    street: (e) => !e.oneway && e.limit === 50 && quietStreet(e) && e.core.len > 230,
+    street: (e) => !e.oneway && e.limit === 50 && quietStreet(e) && e.core.len > 230 && noTightBend(e),
     begin() {
       const car = mkVeh('car');
       const { len } = P;

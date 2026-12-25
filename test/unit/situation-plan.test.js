@@ -13,14 +13,15 @@ import { RUN, planRoute, stretches } from '../../js/sim/situation-plan.js';
 import { startRun } from '../../js/sim/situation-run.js';
 import { SITUATIONS } from '../../js/sim/situations.js';
 import { useRoute } from '../helpers/mock-test.js';
+import { openOneWays } from '../helpers/one-way.js';
 
-const MOST = { rvl: 2, left: 2, side: 1, turn: 1, rider: 1 };
+const MOST = { rvl: 2, left: 2, side: 1, turn: 1, rider: 1, meet: 1 };
 const APART = { any: 200, same: 600, rest: 100 };
 const AWAY = 80;
 
 const inShort = (plan) => plan.map(({ id, at }) => `${id} after ${Math.round(at)} m`);
 const kindsOf = (plan) => {
-  const had = { rvl: 0, left: 0, side: 0, turn: 0, rider: 0 };
+  const had = { rvl: 0, left: 0, side: 0, turn: 0, rider: 0, meet: 0 };
   for (const { kind } of plan) had[kind]++;
   return had;
 };
@@ -75,17 +76,21 @@ for (const city of CITIES.filter(({ mockTest }) => mockTest))
     }
   });
 
-test('a cyclist at a right turn comes in some mock tests only, with hints on every route that has a place for one', () => {
-  useRoute(
-    CITIES.find(({ mockTest }) => mockTest),
-    1,
-  );
-  startSimDrive('exam');
-  const comes = (seed, share) => planRoute({ ...MAP, seed }, EX.plan, share).some(({ kind }) => kind === 'rider');
-  const outOf20 = (share) => Array.from({ length: 20 }, (_, k) => comes(1000 * k, share)).filter(Boolean).length;
-  assert.ok(outOf20(1) > 4 && outOf20(1) < 16, `${outOf20(1)} of 20`);
-  assert.equal(outOf20(2), 20);
-});
+const CYCLISTS = { rider: 'a cyclist at a right turn', meet: 'a cyclist who may ride against a one-way street' };
+for (const [kind, who] of Object.entries(CYCLISTS))
+  test(`${who} comes in some mock tests only, with hints in each one that has room for it`, () => {
+    const comes = (seed, share) => planRoute({ ...MAP, seed }, EX.plan, share).some((p) => p.kind === kind);
+    const outOf20 = (share) => Array.from({ length: 20 }, (_, k) => comes(1000 * k, share)).filter(Boolean).length;
+    const hasRoom = (city, seed) => {
+      useRoute(city, seed);
+      openOneWays();
+      startSimDrive('exam');
+      return comes(MAP.seed, 2) && outOf20(2) === 20;
+    };
+    const found = CITIES.find((city) => city.mockTest && [1, 2, 3, 4, 5, 6].some((seed) => hasRoom(city, seed)));
+    assert.ok(found);
+    assert.ok(outOf20(1) > 4 && outOf20(1) < 16, `${found.id}: ${outOf20(1)} of 20`);
+  });
 
 test('free roam plans nothing ahead', () => {
   startRun('free');

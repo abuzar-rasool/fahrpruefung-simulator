@@ -96,7 +96,10 @@ const inEnglish = (note) =>
   note
     .replace('bearbeitet', 'modified')
     .replace('Haltestellen und Fahrplan', 'Stops and timetable')
-    .replace('Querungen, Schulen, Kindergärten und Spielplätze', 'Crossings, schools, kindergartens and playgrounds');
+    .replace(
+      'Querungen, Schulen, Kindergärten, Spielplätze und für Radfahrer offene Einbahnstraßen',
+      'Crossings, schools, kindergartens, playgrounds and one-way streets open to cyclists',
+    );
 const withLinks = (note) =>
   escHtml(note).replace(LINK, (url) => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
 

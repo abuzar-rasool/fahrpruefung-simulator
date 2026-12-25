@@ -5,7 +5,9 @@ import { loopRoads } from './open-roads.js';
 import { mulberry32 } from './util.js';
 
 export const BOX_S = 60;
+const FOR_A_MISSING_TASK_S = 30;
 export const latestSeconds = () => EXAM.country.latest + BOX_S;
+export const longestSeconds = () => latestSeconds() + FOR_A_MISSING_TASK_S;
 const ROOMY_S = 23 * 60;
 const TOO_SHORT_S = 10 * 60;
 const NEEDED = 2;
@@ -227,14 +229,18 @@ export function completeTasks(M, seed, { start, usable, inLoop = false, abSecs =
   const boxes = boxPlaces(M);
   const planned = M.route;
   if (planned.length && (!endsWithTask(planned) || tasksOnTheWay(planned) < NEEDED)) {
-    const plan = planner(M, seed, { start, usable, inLoop, abSecs, latest: latestSeconds() });
+    let plan = planner(M, seed, { start, usable, inLoop, abSecs, latest: latestSeconds() });
     const parking = directed(plan.net, bothWays(M.edgeList.filter(parkingStreet)));
     const lists = [
       ['box', boxes],
       ['gb', bothWays(M.edgeList.filter(brakingStreet))],
       ['box', boxes],
     ];
-    const result = bestTrip(plan, planned, parking, lists);
+    let result = bestTrip(plan, planned, parking, lists);
+    if (tasksOnTheWay(result.route) < NEEDED) {
+      plan = planner(M, seed, { start, usable, inLoop, abSecs, latest: longestSeconds() });
+      result = bestTrip(plan, planned, parking, lists);
+    }
     if (result.ending) moveParking(result.ending.e, result.ending.side);
     for (const [kind, place] of result.added)
       if (kind === 'box') placeBoxes(place);

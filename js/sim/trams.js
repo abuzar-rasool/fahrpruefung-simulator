@@ -628,7 +628,11 @@ export function tramHasWay(v, c, front) {
     }
   return false;
 }
-const leadStands = (v, room) => !!v.lead && v.lead.v < 1.5 && v.leadGap - 2 < room;
+const LOOKS_PAST = { from: 25, metres: 5 };
+const COMES_TO_REST = { below: 1.5, brakes: -0.7 };
+const metresToRest = ({ v, acc }) =>
+  v < COMES_TO_REST.below ? 0 : acc < COMES_TO_REST.brakes ? (v * v) / (-2 * acc) : Infinity;
+const leadStands = (v, room) => !!v.lead && v.leadGap + metresToRest(v.lead) - 2 < room;
 export function tramGap(v, stopsIn = 1e9) {
   if (!TRAMS.list.length) return 1e9;
   const e = v.conn ? v.conn.out : v.e;
@@ -646,6 +650,7 @@ export function tramGap(v, stopsIn = 1e9) {
     }
   let gap = 1e9;
   if (!crossings) return gap;
+  v.looksPast = Math.max(...crossings.map(({ room, past }) => (room < LOOKS_PAST.from ? past + LOOKS_PAST.metres : 0)));
   for (const { room, past, taken } of crossings.sort((a, b) => b.room - a.room)) {
     const wouldStand = (leadStands(v, past + 1) || Math.min(stopsIn, gap) < past) && room > (v.v * v.v) / (2 * GRIP);
     if (wouldStand || taken) gap = Math.max(0, room - 1);

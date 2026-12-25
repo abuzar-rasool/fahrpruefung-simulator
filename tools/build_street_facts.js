@@ -27,6 +27,7 @@ import {
   crossings,
   placesByRoad,
 } from './city_crossings.js';
+import { BOTH_WAYS_FIELDS, bothWaysStreets } from './city_cyclists.js';
 import { TRAFFIC_FIELDS, countLines, countStations, edgeRefs, stationTraffic, streetTraffic } from './city_traffic.js';
 import { DAY_HOURS, STOP_FIELDS, readTimetable, transitStops } from './city_transit.js';
 import { writeFacts } from './facts_files.js';
@@ -44,7 +45,7 @@ export const SOURCES = {
   accidents:
     `Unfallatlas ${YEARS[0]}–${YEARS.at(-1)} · © Statistische Ämter des Bundes und der Länder · dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet · ` +
     'https://unfallatlas.statistikportal.de/',
-  map: 'Querungen, Schulen, Kindergärten und Spielplätze: © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
+  map: 'Querungen, Schulen, Kindergärten, Spielplätze und für Radfahrer offene Einbahnstraßen: © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
   timetable:
     'Haltestellen und Fahrplan: DELFI e.V. / GTFS.DE · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · https://gtfs.de/',
   stations:
@@ -59,6 +60,7 @@ export const LICENCES = {
   crossings: ['ODbL 1.0'],
   places: ['ODbL 1.0'],
   traffic: ['CC BY 4.0'],
+  bothWays: ['ODbL 1.0'],
 };
 
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'street-facts');
@@ -97,10 +99,15 @@ const download = (file, url, offline, attempts) =>
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
+const within = (box) =>
+  `[out:json][timeout:180][bbox:${[box.s, box.w, box.n, box.e].map((v) => v.toFixed(5)).join(',')}];`;
+
+export const onewayQuery = (box) =>
+  `${within(box)}way["highway"~"${DRIVABLE}"]["oneway"~"^(yes|1|true|-1|reverse)$"];out geom;`;
+
 export function mapQuery(box) {
-  const bbox = [box.s, box.w, box.n, box.e].map((v) => v.toFixed(5)).join(',');
   return (
-    `[out:json][timeout:180][bbox:${bbox}];way["highway"~"${DRIVABLE}"]->.r;(node(w.r)["highway"="crossing"];` +
+    `${within(box)}way["highway"~"${DRIVABLE}"]->.r;(node(w.r)["highway"="crossing"];` +
     'node["highway"="bus_stop"];node["railway"="tram_stop"];nwr["leisure"="playground"];' +
     'nwr["amenity"~"^(school|kindergarten)$"];way.r["ref"~"^[AB] ?[0-9]"];);out geom;'
   );
@@ -115,14 +122,22 @@ export function roadElements(elements) {
 }
 
 async function mapElements(cache, record, box, offline) {
-  const { id } = record;
   if (relationsOf(record)) {
     const inBox = (lat, lon) => lat >= box.s && lat <= box.n && lon >= box.w && lon <= box.e;
-    return roadElements(readExtract(await fetchExtract(record, offline), relationsOf(record), () => inBox).elements);
+    const elements = roadElements(
+      readExtract(await fetchExtract(record, offline), relationsOf(record), () => inBox).elements,
+    );
+    return { elements, oneways: elements };
   }
-  const query = mapQuery(box);
+  return {
+    elements: await overpass(cache, `facts-${record.id}`, mapQuery(box), offline),
+    oneways: await overpass(cache, `oneways-${record.id}`, onewayQuery(box), offline),
+  };
+}
+
+async function overpass(cache, name, query, offline) {
   const key = createHash('sha256').update(query).digest('hex').slice(0, 10);
-  const file = path.join(cache, 'osm', `facts-${id}-${key}.json`);
+  const file = path.join(cache, 'osm', `${name}-${key}.json`);
   await cached(file, offline, () =>
     fetch(OVERPASS, {
       method: 'POST',
@@ -209,7 +224,7 @@ export const junctionsOf = ({ id, geo, starts }) =>
     : JUNCTIONS[id] || [];
 
 export function factsOf(graph, sources) {
-  const { accidents, elements, timetable, municipalities, counts, known, stationTables, land, zone } = sources;
+  const { accidents, elements, oneways, timetable, municipalities, counts, known, stationTables, land, zone } = sources;
   const index = streetIndex(graph);
   const { to } = graphProjection(graph);
   const placed = accidents.map((a) => ({ ...a, ...to(a.lat, a.lon) }));
@@ -246,6 +261,7 @@ export function factsOf(graph, sources) {
     crossings: { kinds: CROSSING_KINDS, ...table(CROSSING_FIELDS, crossings(index, elements, to)) },
     places: { kinds: PLACE_KINDS, ...table(PLACE_FIELDS, placesByRoad(index, elements, to)) },
     traffic: table(TRAFFIC_FIELDS, flows),
+    bothWays: table(BOTH_WAYS_FIELDS, bothWaysStreets(index, oneways, to)),
   };
   for (const [name, own] of Object.entries(LICENCES)) {
     const licences = name === 'traffic' && local.length ? [...own, known.licence] : own;
@@ -258,7 +274,8 @@ function describe({ facts, index, spots, stops }) {
   console.log(
     `  ${facts.accidents.used} accidents, ${spots.length} hotspots, ${stops.length} stops, ` +
       `${facts.crossings.rows.length} crossings, ${facts.places.rows.length} places, ` +
-      `${facts.traffic.rows.length} edges with traffic (${facts.traffic.rows.filter((r) => r[2]).length} counted)`,
+      `${facts.traffic.rows.length} edges with traffic (${facts.traffic.rows.filter((r) => r[2]).length} counted), ` +
+      `${facts.bothWays.rows.length} one-way streets open to cyclists`,
   );
   for (const spot of spots.filter((s) => s.nodes.length).slice(0, 14))
     console.log(
@@ -274,11 +291,12 @@ export function regionOf(box, others) {
   return unionBox([box, ...others.filter((other) => nearby(box, other))]);
 }
 
-export function emptySources({ accidents, elements, timetable, counts, known, stationTables, land, zone }) {
+export function emptySources({ accidents, elements, oneways, timetable, counts, known, stationTables, land, zone }) {
   const nowhere = () => ({ x: 0, z: 0 });
   const found = {
     'accidents (Unfallatlas)': accidents.length,
     'crossings and schools (OpenStreetMap)': elements.length,
+    'one-way streets (OpenStreetMap)': oneways.length,
     'timetable (GTFS.DE)': Object.keys(timetable.stops).length,
     'traffic counts of the city': counts ? countLines(counts, nowhere, { fields: known?.fields, zone }).length : 1,
   };
@@ -302,9 +320,9 @@ export async function buildFacts(record, dir, { offline = false, cache = default
   }
   const { counts: known, utmZone: zone } = sourcesOf(record);
   const counts = known ? readJson(await download(path.join(cache, known.file), known.url, offline)) : null;
-  const elements = await mapElements(cache, record, graphBox(graph), offline);
+  const map = await mapElements(cache, record, graphBox(graph), offline);
   const land = record.state.slice(3);
-  const tables = { accidents, elements, timetable, municipalities, counts, known, stationTables, land, zone };
+  const tables = { accidents, ...map, timetable, municipalities, counts, known, stationTables, land, zone };
   const empty = emptySources(tables);
   if (empty.length)
     throw new Error(`These sources gave nothing: ${empty.join(', ')}. Delete their files and build again`);

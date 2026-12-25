@@ -2068,8 +2068,8 @@ function buildGraph() {
 }
 
 export function makeConn(n, ai, ao, bike, far = null, saved = null) {
-  const li = bike ? ai.e.blane[ai.inIdx] : ai.e.lane[ai.inIdx];
-  const lo = bike ? ao.e.blane[ao.outIdx] : ao.e.lane[ao.outIdx];
+  const li = bike ? ai.e.blane[ai.inIdx] : ai.e.lane[ai.inIdx] || ai.e.counterLane;
+  const lo = bike ? ao.e.blane[ao.outIdx] : ao.e.lane[ao.outIdx] || ao.e.counterLane;
   const p0 = li.at(li.len);
   const p1 = lo.at(0);
   const fa = { x: p0.dx, z: p0.dz };

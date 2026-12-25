@@ -345,6 +345,10 @@ window.BOT = {
     }
     return cap;
   },
+  roomForBike(w) {
+    if (ridesAgainstOneWay(w)) return 1;
+    return w.rollUp && !w.rollUp.on && w.rollUp.lo < RIDER.lane ? 2.7 : 1.35;
+  },
   lead(pts, offR) {
     let best = { gap: 1e9, v: 0, w: null };
     const ch = Math.cos(P.h);
@@ -369,7 +373,7 @@ window.BOT = {
     const X = this.wrong;
     for (const W of TR.veh)
       if (!(X.pullout && W.pull) && !(X.bikefollow && W.carLane))
-        chk(W, W.type === 'bike' ? 1.35 : P.jx && W.v < 0.3 ? 2.15 : 1.95 - offR);
+        chk(W, W.type === 'bike' ? this.roomForBike(W) : P.jx && W.v < 0.3 ? 2.15 : 1.95 - offR);
     for (const W of TR.trams) chk(W, 2.35);
     for (const W of TR.parked) if (!W.bay) chk(W, 1.6);
     for (const W of TR.peds) if (W.onRoad && !(X.ball && (W.ball || W.child))) chk(W, 1.6);
@@ -378,6 +382,12 @@ window.BOT = {
       chk({ x: q.x, z: q.z, h: P.h, len: 0.3, wid: 0.3, v: 0, type: 'door' }, 1.85);
     }
     return best;
+  },
+  turnsRightBefore(w, room) {
+    const st = this.step0();
+    const c = !P.jx && !w.conn && st?.node === P.apNode?.id ? connFor(P.apNode, P.e, st.out) : null;
+    if (c?.turn !== 'right' || c.in !== w.e) return false;
+    return comesWhileTurning(w, room, P.apDist, ms(EX.limitNow) * (this.speedK || 0.9));
   },
   behindBikes(pl, nx, s) {
     let pace = Infinity;
@@ -389,7 +399,7 @@ window.BOT = {
       const room = (beyond ? pl.len + beyond.s : here.s) - s - (P.len + w.len) / 2;
       const aside = beyond || P.jx ? 0 : learnerAside(P, [w]);
       const gap = Math.abs((beyond || here).d + aside) - (P.wid + w.wid) / 2;
-      if (room < -1 || gap >= bikeGapNeed(P.e, w)) continue;
+      if (room < -1 || (gap >= bikeGapNeed(P.e, w) && !this.turnsRightBefore(w, room))) continue;
       pace = Math.min(pace, Math.max(0, w.v + (room - 3 - w.v * 0.5) * 0.4));
     }
     return pace;
@@ -539,6 +549,7 @@ window.BOT = {
         const lcOff = this.laneHold(pl, pr);
         const lcQ = this.laneAhead(pl, pr, lcOff);
         const sir = TR.siren && !TR.siren.dead && EX.sir && !EX.sir.done && !B.wrong.siren;
+        const aside = learnerAside(P, TR.veh);
         const offR =
           B.wrong.keepright &&
           P.e &&
@@ -550,7 +561,7 @@ window.BOT = {
             ? -1.15
             : sir && P.e && !P.e.zone
               ? Math.min(0.45, P.e.lw / 2 - 1.1)
-              : -learnerAside(P, TR.veh);
+              : -aside;
         const inJ =
           P.jx ||
           (P.apDist < 6 && !(MAP.info.city && P.apNode && P.apNode.type === 'pass')) ||
@@ -597,6 +608,7 @@ window.BOT = {
         if (!P.jx || MAP.info.city) vt = Math.min(vt, this.bendCap(pl, nx, pr.s));
         if (lcQ) vt = Math.min(vt, ms(30));
         if (leaving && this.tight(leaving) && Math.abs(P.wheel) > 2) vt = Math.min(vt, ms(7));
+        if (aside < 0) vt = Math.min(vt, ms(20));
         const st = this.step0();
         const n = P.apNode;
         const d = P.apDist + (B.wrong.stopline && P.apNode && P.apNode.stop.includes(P.e.id) ? 1.7 : 0);
@@ -1025,7 +1037,7 @@ window.BOT = {
     const way = boxWay(P.e);
     const start = way.at(0);
     const dist = (start.x - P.x) * Math.cos(start.h) + (start.z - P.z) * Math.sin(start.h);
-    if (dist < 0 || dist > 35) return false;
+    if (dist < 0 || dist > 14) return false;
     this.bx = { way, ph: 'appr', t: 0, u: 0 };
     return true;
   },

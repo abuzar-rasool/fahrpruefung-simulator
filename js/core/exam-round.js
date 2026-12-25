@@ -5,8 +5,8 @@ import { countRushed } from './lane-choice.js';
 import { addAll, hyp } from './util.js';
 
 export const ROUND = {
-  target: [25 * 60, 28 * 60],
-  latest: 27.5 * 60,
+  target: [23.5 * 60, 26.5 * 60],
+  latest: 26 * 60,
   share: [0.4, 0.55],
   town: 900,
   homeReach: 500,

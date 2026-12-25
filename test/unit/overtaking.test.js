@@ -168,6 +168,30 @@ function askedToStopWhileOvertaking(e) {
   return { asked, stands: P.v < 0.05, aside: AP.g.poly.project(P.x, P.z).dist, crash: EX.crash };
 }
 
+const DOOR = { ahead: 16, aside: 2.8, warn: 0.5, hold: 5 };
+function openDoorAhead({ poly, s }) {
+  const q = poly.at(s + DOOR.ahead);
+  const c = { type: 'car', len: 4.3, wid: 1.8, door: 0, h: Math.atan2(q.dz, q.dx) };
+  Object.assign(c, { x: q.x - q.dz * DOOR.aside, z: q.z + q.dx * DOOR.aside });
+  EX.doorEv = { c, t0: EX.t, warn: DOOR.warn, hold: DOOR.hold };
+}
+function doorOpensWhileOvertaking(e) {
+  const rider = putDemoBehindRider(e, 0);
+  const seen = { opened: false, stood: false, alone: 0 };
+  for (let t = 0; t < 45 && !EX.crash && P.e === e && !P.jx; t += DT) {
+    driveStep(DT, { keySteer: false }, null);
+    if (!seen.opened && AP.g.over?.st === 'out' && AP.g.lo > 0.6) {
+      openDoorAhead(AP.g);
+      seen.opened = true;
+    }
+    seen.stood ||= !!EX.doorEv && P.v < 0.1;
+    if (seen.stood && AP.g.lo > 0.5 && seenFrom(rider, P).along < -25) seen.alone += P.v * DT;
+  }
+  AP.on = false;
+  EX.doorEv = null;
+  return { ...seen, crash: EX.crash, faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code) };
+}
+
 const START = 30;
 const atStart = (e) => [0, 1].map((idx) => ({ e, idx, at: START }));
 const overPieces = (e) => ({ e, idx: 0, at: e.lane[0].len - 20, ends: true });
@@ -234,6 +258,19 @@ for (const { id } of CITIES) {
         assert.ok(room >= roomNeeded(e), `${where}: only ${room.toFixed(2)} m of room`);
       }
     assert.ok(overtakes > 0, `the demo drive in ${id} never overtakes`);
+  });
+
+  test(`the demo drive in ${id} goes back into its lane when it had to stop and the cyclist rode away`, () => {
+    useTown(id);
+    const streets = MAP.edgeList.filter((e) => ['town', 'main'].includes(e.kind) && withoutStop(e));
+    const drives = evenly(streets, 4)
+      .map((e) => ({ id: e.id, ...doorOpensWhileOvertaking(e) }))
+      .filter(({ stood }) => stood);
+    assert.ok(drives.length, `the demo drive in ${id} never stops while it overtakes`);
+    for (const { id: street, alone, crash, faults } of drives) {
+      assert.deepEqual([crash, faults], [null, []], street);
+      assert.ok(alone < 30, `${street}: ${alone.toFixed(0)} m on the left with the cyclist far ahead`);
+    }
   });
 
   test(`the demo drive in ${id} is back in its lane before it stops for the end of the test`, () => {

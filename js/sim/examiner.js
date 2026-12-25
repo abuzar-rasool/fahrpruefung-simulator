@@ -20,6 +20,7 @@ import {
   learnerAside,
   onAdvisoryLane,
   outOfTown,
+  ridesAgainstOneWay,
 } from './cyclist-room.js';
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -65,6 +66,7 @@ import { surpriseCame, surpriseDue, surpriseInit } from './surprises.js';
 import {
   TR,
   abSwitch,
+  boxGap,
   carComing,
   edgeS,
   endNode,
@@ -74,6 +76,7 @@ import {
   laneS,
   letsOthersThrough,
   meetAtZebra,
+  meetsInMouth,
   mustWait,
   railClosed,
   spawnBall,
@@ -2478,6 +2481,7 @@ function specialChecks(dt) {
   } else EX.prevRs = null;
 }
 const BIKE_FAIR = { still: 0.3, junction: 40, moveOff: 5, closer: 0.2, react: 3 };
+const WAITED_TOGETHER = { seconds: 12, reach: 6, faster: 1 };
 const NOT_FAR_OFF = 1;
 const sideGap = (P, w, dy) => Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
 const atJunction = (P) => !!P.jx && P.jx.node.type !== 'pass';
@@ -2489,6 +2493,7 @@ function rememberBike(P, w, beside, gap, dx) {
     inFrontT: null,
     changedT: -99,
     stoodT: -99,
+    waitedT: -99,
     stoodGap: 0,
     beside: false,
     cameT: -99,
@@ -2501,25 +2506,33 @@ function rememberBike(P, w, beside, gap, dx) {
   b.ownLane = ownLane;
   if (!beside) b.cameT = -99;
   else if (w.v > P.v && (b.cameT > 0 || (!b.beside && dx < 0)))
-    Object.assign(b, { cameT: EX.t, cameGap: b.cameT > 0 ? b.cameGap : gap });
+    Object.assign(b, { cameT: EX.t, cameGap: b.cameT > 0 && P.v >= BIKE_FAIR.still ? b.cameGap : gap });
   b.beside = beside;
   if (!beside) b.stoodT = -99;
   else if (P.v < BIKE_FAIR.still && w.v < BIKE_FAIR.still && P.apNode && P.apDist < BIKE_FAIR.junction)
-    Object.assign(b, { stoodT: EX.t, stoodGap: gap });
+    Object.assign(b, { stoodT: EX.t, waitedT: EX.t, stoodGap: gap });
   return b;
 }
+const startsBeside = (P, w, { waitedT, stoodT }) =>
+  EX.t - waitedT < WAITED_TOGETHER.seconds &&
+  (atJunction(P) || !!w.conn || (stoodT > 0 && P.sv > w.v + WAITED_TOGETHER.faster));
 function fairBikeGap(P, w, b) {
   const need = bikeGapNeed(P.e, w);
   if (EX.t - b.cameT < BIKE_FAIR.moveOff) return Math.min(need, b.cameGap - BIKE_FAIR.closer);
-  if (EX.t - b.stoodT < BIKE_FAIR.moveOff) return Math.min(need, b.stoodGap - BIKE_FAIR.closer);
+  if (startsBeside(P, w, b) || EX.t - b.stoodT < BIKE_FAIR.moveOff)
+    return Math.min(need, b.stoodGap - BIKE_FAIR.closer);
   return EX.t - b.changedT < BIKE_FAIR.react ? Math.min(need, BIKE_GAP.lane) : need;
 }
 const PASS_ENDS = 5;
-function noteBikePassed(P, b) {
+function noteBikePassed(P, w, b) {
   if (EX.t - b.passedT > PASS_ENDS || b.street !== P.e || P.lat < b.lat) Object.assign(b, { street: P.e, lat: P.lat });
-  Object.assign(b, { passedT: EX.t, inFrontT: null });
+  Object.assign(b, { passedT: EX.t, inFrontT: null, at: { x: w.x, z: w.z } });
 }
-const movedBack = (P, b) => (b.street === P.e ? P.lat - b.lat : 0);
+const movedBack = (P, b) => (P.e && b.street === P.e ? P.lat - b.lat : 0);
+function swungOut(P, w, b) {
+  const [before, now] = [b.at, w].map(({ x, z }) => P.e.poly.project(x, z).d);
+  return P.dir === 0 ? before - now : now - before;
+}
 const TOO_CLOSE = {
   rural: [
     'Unterschreitung des Sicherheitsabstands zur Seite beim Überholen eines Radfahrers (außerorts mindestens 2 m, § 5 Abs. 4 StVO)',
@@ -2540,6 +2553,18 @@ function bikePass(P, w, gap, need) {
   EX.bikesNear.get(w).tooCloseT = EX.t;
   const [de, en] = TOO_CLOSE[outOfTown(P.e) ? 'rural' : advisory ? 'advisory' : 'town'];
   exFault('bikegap', advisory && gap >= NOT_FAR_OFF ? 1 : 2, 'FP', de, en, 8);
+}
+const MEETING_SECONDS = 0.07;
+function bikeMeeting(P, w) {
+  if (boxGap(P, w.x, w.z) - w.wid / 2 >= P.v * MEETING_SECONDS) return;
+  exFault(
+    'bikegap',
+    1,
+    'FP',
+    'Zu schnell und zu dicht an einem Radfahrer vorbeigefahren, der in der Einbahnstraße entgegenkommen darf (§ 1 Abs. 2 StVO)',
+    'Passed a cyclist who may come towards you in the one-way street too fast and too closely',
+    8,
+  );
 }
 export function ruleHint(de, en) {
   EX.ruleHint = { t: EX.t, text: de + ' · ' + en };
@@ -2661,7 +2686,13 @@ export function bikeLookCheck(dt) {
 const ADVISORY_HINT = 3;
 function bikeHint(P) {
   if (EX.task || P.jx) return;
-  if (P.v > ADVISORY_HINT && learnerAside(P, TR.veh) > 0)
+  const aside = learnerAside(P, TR.veh);
+  if (P.v > ADVISORY_HINT && aside < 0)
+    ruleHint(
+      'Radfahrer dürfen in dieser Einbahnstraße entgegenkommen: rechts halten und langsam vorbeifahren',
+      'Cyclists may come towards you in this one-way street: keep right and pass slowly',
+    );
+  if (P.v > ADVISORY_HINT && aside > 0)
     ruleHint(
       'Radfahrer auf dem Schutzstreifen: auch hier mindestens 1,5 m Abstand – etwas weiter links fahren oder dahinter bleiben',
       'Cyclist on the advisory cycle lane: at least 1.5 m clearance here, too – drive a little further left or stay behind',
@@ -2739,6 +2770,7 @@ export function prioYieldCheck(dt) {
     );
   }
 }
+const onOtherLevel = (P, w) => (w.lv || 0) !== (P.lv || 0) && (w.type === 'tram' || (!!w.e && w.e !== P.e));
 export function followCheck(dt) {
   const P = EX.P;
   bikeHint(P);
@@ -2747,16 +2779,19 @@ export function followCheck(dt) {
   let best = null;
   let bg = 1e9;
   const see = (w) => {
+    if (onOtherLevel(P, w)) return;
     const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
     if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
+      if (w.e === P.e && ridesAgainstOneWay(w)) bikeMeeting(P, w);
       const beside = Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && Math.cos(w.h - P.h) > 0.6;
       const gap = sideGap(P, w, dy);
       const b = rememberBike(P, w, beside, gap, dx);
+      const turnsIn = rowTaken(w) || (P.jx && priorityOver(w));
       if (beside && P.sv > w.v + 0.2) {
-        noteBikePassed(P, b);
-        bikePass(P, w, gap, fairBikeGap(P, w, b));
+        noteBikePassed(P, w, b);
+        if (!turnsIn) bikePass(P, w, gap, fairBikeGap(P, w, b));
       }
       if (w.lead === P) b.inFrontT ??= EX.t;
       return;
@@ -2843,6 +2878,20 @@ function rowFault(W, n) {
     { simCaused: stoodLately(W) },
   );
 }
+const TURNED_BEFORE_BIKE = [
+  'Vor dem Radfahrer neben Ihnen abgebogen: Er fährt geradeaus und hat Vorrang (§ 9 Abs. 3 StVO)',
+  'Turned in front of the cyclist beside you: they are going straight on and go first (§ 9 (3) StVO)',
+];
+function turnsBeforeBike(W, its, pc) {
+  const b = EX.bikesNear.get(W);
+  if (!EX.P.jx || !b || EX.t - b.waitedT > WAITED_TOGETHER.seconds) return false;
+  if (pc.turn !== 'right' || its.turn !== 'straight' || !goesFirst(W, its, pc)) return false;
+  if (!W.lead?.isPlayer || W.leadGap > WAITED_TOGETHER.reach || W.waiting) return false;
+  b.waitedT = -99;
+  const slight = rowTaken(W) ? null : exFault('rowH', 2, 'VB', ...TURNED_BEFORE_BIKE, 6);
+  if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
+  return true;
+}
 function meetsAfter(P, way, at, near) {
   const h = P.h + (((P.yawRate || 0) * way) / P.v) * 0.5;
   return hyp(P.x + Math.cos(h) * way - at.x, P.z + Math.sin(h) * way - at.z) < near;
@@ -2862,7 +2911,8 @@ export function rowCheck() {
     let wc = null;
     if (W.jn === n && W.conn) wc = W.conn;
     else if (W.apNode === n && W.apConn && W.apDist < 35) wc = W.apConn;
-    if (!wc || W.v < 1.5 || W.tookPrio || letLearnerStart(W, n)) continue;
+    if (!wc || meetsInMouth(pc, wc) || turnsBeforeBike(W, wc, pc)) continue;
+    if (W.v < 1.5 || W.tookPrio || letLearnerStart(W, n)) continue;
     if (n.type === 'roundabout' && P.jx && P.jx.ring && !P.jx.ring.has(W.id)) continue;
     let must = goesFirst(W, wc, pc);
     if (n.type === 'roundabout' && W.jn === n && n.cr[pc.id + '|' + wc.id] && (!P.jx || P.s < 9)) must = true;
@@ -2929,14 +2979,18 @@ const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W
 export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
 const letsLearnerGo = (W) =>
   !!EX.rowStill?.since.has(W.id) || waitsForOthers(W) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
+function comesFromOtherStreet(P, W) {
+  const own = P.jx ? P.conn : P.apConn;
+  if (!own) return null;
+  const its = W.jn === own.node ? W.conn : W.apNode === own.node ? W.apConn : null;
+  return its && its.in !== own.in ? { its, own } : null;
+}
 function stopsForPriority(P, W) {
-  const { jx, apNode: n, apConn: own } = P;
-  if (jx || !own) return false;
-  const its = W.jn === n ? W.conn : W.apNode === n ? W.apConn : null;
-  return !!its && its.in !== own.in && !takesWayOf(its, own);
+  const at = P.jx ? null : comesFromOtherStreet(P, W);
+  return !!at && !takesWayOf(at.its, at.own);
 }
 function cutIn(W) {
-  if (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb()) return false;
+  if (comesFromOtherStreet(EX.P, W) || (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb())) return false;
   exFault(
     'pullcut',
     2,
@@ -2947,7 +3001,7 @@ function cutIn(W) {
   );
   return true;
 }
-const CUT_BACK = { passed: 15, inFront: 2, tooClose: 10, over: 0.5 };
+const CUT_BACK = { passed: 15, inFront: 2, tooClose: 10, over: 0.5, swing: 0.5 };
 function justPassed(W) {
   const b = EX.bikesNear.get(W);
   return b && EX.t - b.passedT < CUT_BACK.passed && EX.t - b.tooCloseT > CUT_BACK.tooClose ? b : null;
@@ -2956,6 +3010,7 @@ const passedBeforeTurn = (W) => !!turnsInFrontOf(W) && !!justPassed(W);
 function cutBack(W) {
   const b = justPassed(W);
   if (!b || EX.t - (b.inFrontT ?? EX.t) > CUT_BACK.inFront || movedBack(EX.P, b) < CUT_BACK.over) return null;
+  if (swungOut(EX.P, W, b) > CUT_BACK.swing) return null;
   return exFault(
     'bikecut',
     2,
@@ -2979,6 +3034,7 @@ function forcedBrakes() {
   const hazard = onTheRoadAhead(P);
   noteForced(P, (W) => hazard || letsLearnerGo(W) || stopsForPriority(P, W));
   for (const W of TR.veh) {
+    if (!P.jx && W.e === P.e && ridesAgainstOneWay(W)) continue;
     if ((brakesHardFor(W, P) && cutIn(W)) || !hadToBrake(W)) continue;
     if (rowTaken(W)) {
       EX.rowTaken.t = EX.t;

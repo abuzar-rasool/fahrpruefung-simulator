@@ -116,6 +116,24 @@ test('after waiting beside a cyclist, steering towards them or staying close sti
   assert.deepEqual(drive(staying, 1, { v: 3, bikeV: 2.7 }), ['bikegap']);
 });
 
+test('who waited beside a cyclist at the light may stay close to them until both are through the junction', () => {
+  const side = besideCyclist({ gap: 0.5 });
+  drive(side, 2);
+  side.P.jx = { node: side.P.apNode };
+  assert.deepEqual(drive(side, 7, { v: 3, bikeV: 2.7 }), []);
+  side.P.jx = null;
+  assert.deepEqual(drive(side, 1, { v: 3, bikeV: 2.7 }), ['bikegap'], 'behind the junction the usual gap is needed');
+});
+
+test('a cyclist who comes closer while the learner stands at the light is not passed too closely afterwards', () => {
+  const side = besideCyclist({ gap: 0.8, v: 1 });
+  side.w.x = -3;
+  drive(side, 2);
+  side.w.z -= 0.4;
+  drive(side, 1, { bikeV: 0.01 });
+  assert.deepEqual(drive(side, 3, { v: 1.6, bikeV: 0.5 }), []);
+});
+
 test('a cyclist who rides up beside the car from behind and then brakes is not passed too closely', () => {
   const ridesUp = () => {
     const side = besideCyclist({ gap: 0.5, v: 5 });
@@ -465,4 +483,33 @@ test('in the running examiner, waiting for a pedestrian on the road at the junct
     TR.peds.push({ x: P.x + Math.cos(P.h) * 9, z: P.z + Math.sin(P.h) * 9, onRoad: true, state: 'cross' });
   });
   assert.deepEqual(r.faults, []);
+});
+
+function closeBehind(vehicle, level) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  const P = EX.P;
+  Object.assign(P, { x: 0, z: 0, h: 0, v: 12, sv: 12, lv: level, e: { kind: 'main', hw: 3.5 }, jx: null });
+  const w = { len: 6, wid: 2.4, z: 0, h: 0, v: 0, lv: 0, ...vehicle(P) };
+  if (w.type === 'tram') TR.trams = [w];
+  else TR.veh.push(Object.assign(mkVeh('car'), w));
+  EX.t = 30;
+  for (let i = 0; i < 1.5 / DT; i++) {
+    w.x = P.x + 8;
+    if (w.type !== 'tram') TR.veh[0].x = w.x;
+    followCheck(DT);
+  }
+  TR.trams = [];
+  return codes().filter((c) => c === 'followQ');
+}
+
+test('in a tunnel, a tram or a car on the street above is not the vehicle ahead', () => {
+  const tram = () => ({ type: 'tram', k: 0 });
+  const carAbove = () => ({ e: { kind: 'town' } });
+  const carOnTheRamp = (P) => ({ e: P.e });
+  assert.deepEqual(closeBehind(tram, -2), []);
+  assert.deepEqual(closeBehind(carAbove, -2), []);
+  assert.deepEqual(closeBehind(tram, 0), ['followQ']);
+  assert.deepEqual(closeBehind(carOnTheRamp, -1), ['followQ']);
 });
