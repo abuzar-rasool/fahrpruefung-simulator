@@ -93,7 +93,8 @@ npm run city:online -- bamberg munich
 ```
 
 This builds and checks the cities there, each in its own jobs, and brings the files back to `.district-cache/online/<id>/`. Your computer
-only waits. `result.txt` says if the city is ready, which steps were made and which raw data changed.
+only waits. `result.txt` says if the city is ready, which steps were made and which raw data changed. If a step stopped or a source
+gave nothing, it says "not ready" and the reason. Start the same command again: it goes on after the last finished step.
 When you have looked at the city, publish it with `npm run city:add -- bamberg --from=.district-cache/online/bamberg`.
 
 - **A second run** makes only what changed. It must come from the same branch: GitHub keeps finished steps and raw data for each branch.
@@ -101,7 +102,7 @@ When you have looked at the city, publish it with `npm run city:add -- bamberg -
 - **Raw data** stay in the cache of GitHub, never in a download. Cities may use at most 5 of its 10 GB; the tests need the rest. GitHub
   deletes what nobody used for 7 days. The next build then loads it again and names each source that changed.
 - **A dated copy** on your computer: `npm run city:keep -- bamberg` puts the raw data with their checksums into `~/glowlane-map-data/`. It takes
-  only files that are on this computer and are the same as on GitHub.
+  only files that are the same as on GitHub, from all worktrees on this computer. It loads a missing street map or accident file again.
 - **The same day again:** `extractDate` in the record (for example `261201`) takes the street map of a fixed day. Geofabrik keeps the first day
   of a month for about three months.
 - **North Rhine-Westphalia:** GitHub cannot reach the servers of this state. Build such a city on your computer.
