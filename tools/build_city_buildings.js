@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import clip from 'polygon-clipping';
 import { shopLabel, storeDirectory } from './city_shops.js';
 import { groundKind, partGeometry, shopKind } from './build_buildings.js';
-import { CITY, cityTown, defaultCache, loadGround, loadRegion, projector, rings } from './build_city.js';
+import { CITY, cityTown, defaultCache, loadGround, loadRegion, pointInRing, projector, rings } from './build_city.js';
 import { writeHouseKinds } from './build_house_kinds.js';
 import { bulkArchives, cityRecord } from './city_sources.js';
 import { buildingFiles, fetchBulk, gmlMembers, readMember, utmToLatLon } from './lod2_bulk.js';
@@ -169,6 +169,48 @@ function decksOverWater(polys) {
   });
 }
 
+const sizeOf = (ring) =>
+  ring.reduce((sum, p, k) => sum + p.x * ring[(k + 1) % ring.length].z - ring[(k + 1) % ring.length].x * p.z, 0);
+const same = (p, q) => p.x === q.x && p.z === q.z;
+const side = (a, b, p) => Math.sign((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x));
+const meets = (a, b, ring) =>
+  ring.some((p, k) => {
+    const q = ring[(k + 1) % ring.length];
+    if ([p, q].some((r) => same(r, a) || same(r, b))) return false;
+    return side(a, b, p) !== side(a, b, q) && side(p, q, a) !== side(p, q, b);
+  });
+
+export function aroundIslands(outline, islands) {
+  const taken = [];
+  let ring = outline;
+  for (const [n, found] of islands.entries()) {
+    const island = sizeOf(found) > 0 === sizeOf(outline) > 0 ? [...found].reverse() : found;
+    const others = islands.slice(n);
+    const cuts = island
+      .flatMap((b, k) => ring.map((a, i) => ({ i, k, far: Math.hypot(a.x - b.x, a.z - b.z) })))
+      .filter(({ i }) => !taken.some((p) => same(p, ring[i])))
+      .sort((p, q) => p.far - q.far);
+    const cut = cuts.find(({ i, k }) => ![ring, ...others].some((edge) => meets(ring[i], island[k], edge)));
+    if (!cut) continue;
+    taken.push(ring[cut.i], island[cut.k]);
+    const around = [...island.slice(cut.k), ...island.slice(0, cut.k + 1)];
+    ring = [...ring.slice(0, cut.i + 1), ...around, ...ring.slice(cut.i)];
+  }
+  return ring;
+}
+
+function waterWithIslands(outlines, islands) {
+  const homeOf = (island) =>
+    outlines.find((ring) => island.filter((p) => pointInRing(ring, p.x, p.z)).length > island.length / 2);
+  const homes = islands.map(homeOf);
+  return outlines.map((ring) =>
+    aroundIslands(
+      ring,
+      islands.filter((_, k) => homes[k] === ring),
+    ),
+  );
+}
+
 export function cityGround(elements, toGame) {
   const out = { polys: [], lines: [], trees: [], lamps: [], stops: [], shops: [] };
   const polyKinds = new Set([...GROUND.polys, 'decks']);
@@ -195,8 +237,12 @@ export function cityGround(elements, toGame) {
     if (!kind) continue;
     if (el.type === 'relation') {
       if (!polyKinds.has(kind)) continue;
-      for (const ring of rings(el, (lat, lon) => toGame(lat, lon)))
-        if (ring.length > 3) out.polys.push({ kind, pts: ring.slice(0, -1) });
+      const outlines = (inner) =>
+        rings(el, toGame, inner)
+          .filter((ring) => ring.length > 3)
+          .map((ring) => ring.slice(0, -1));
+      const areas = kind === 'water' ? waterWithIslands(outlines(false), outlines(true)) : outlines(false);
+      for (const pts of areas) out.polys.push({ kind, pts });
       continue;
     }
     if (!el.geometry) continue;
