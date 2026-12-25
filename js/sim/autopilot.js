@@ -214,11 +214,12 @@ function junctionAhead(g) {
   return {};
 }
 const TURN_SECONDS = 6.5;
+export const comesWhileTurning = (w, room, front, pace) =>
+  (front - room - w.len) / Math.max(w.v, w.vb) < front / pace + TURN_SECONDS;
 function turnsInFrontOf(g, w, room) {
   const { c, front } = junctionAhead(g);
   if (c?.turn !== 'right' || !w.carLane || w.conn?.node === c.node) return false;
-  const pace = ms(limitNow(c.in, SIM.env)) * g.v0f;
-  return (front - room - w.len) / Math.max(w.v, w.vb) < front / pace + TURN_SECONDS;
+  return comesWhileTurning(w, room, front, ms(limitNow(c.in, SIM.env)) * g.v0f);
 }
 function stayBehindBikes(g, dt) {
   for (const w of TR.veh) {
