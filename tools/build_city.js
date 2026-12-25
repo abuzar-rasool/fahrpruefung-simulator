@@ -569,12 +569,13 @@ const typedLimit = (tags, kind) => {
 };
 
 const SLOWEST = [20, 10, 7, 5];
-const knownLimit = (v) => (v < 20 ? SLOWEST.find((k) => k <= v) || 5 : v);
+const nearestSign = (v) => Math.min(130, Math.ceil(v / 10 - 0.5) * 10);
+const knownLimit = (v) => (v < 20 ? SLOWEST.find((k) => k <= v) || 5 : nearestSign(v));
 
 export function cityLimit(tags, kind) {
   if (zoneTagged(tags) && [null, 30].includes(num(tags.maxspeed))) return 30;
   const ways = [tags['maxspeed:forward'], tags['maxspeed:backward']].map(num).filter(Boolean);
-  if (!tags.maxspeed && ways.length) return Math.min(...ways);
+  if (!tags.maxspeed && ways.length) return knownLimit(Math.min(...ways));
   const typed = typedLimit(tags, kind);
   if (typed) return typed;
   const m = String(tags.maxspeed || '');
