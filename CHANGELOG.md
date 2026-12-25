@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
+
+### Kurz auf Deutsch
+- **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
+
 ## 2.5.0 (2026-12-25)
 
 The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https://github.com/FaazAbidi). So is a new test that compares the speed of the game with the last release. Thank you!
@@ -14,7 +20,6 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 
 ### Better
 - **Easier steering with the keyboard.** Short presses move the car sooner, and the wheel comes back faster. You stay in your lane more easily.
-- **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **First mock test.** For new players *With hints* is on the first time. You can switch it off.
 - **Fewer questions at the start.** The game asks a new player about the camera only after the first drive.
 - **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
@@ -30,7 +35,6 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
 - **Nach einer nicht bestandenen Probeprüfung weiterfahren.** Beendet der Prüfer die Probeprüfung oder gibt es einen Unfall, fährst du den Rest der Strecke als Übung. Das Ergebnis bleibt. Am Ende siehst du die Fehler beider Teile.
-- **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
 - **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
 - **Straßenlampen bei Nacht.** Straßen haben Lampen, wo die Karte es sagt, auch Spielstraßen ohne Gehweg. Fehlt die Angabe, sind Straßen im Ort beleuchtet, Straßen außerorts und die Autobahn dunkel.
 - **Geländer an Brücken.** Auch Brücken auf Straßenhöhe haben jetzt ein Geländer, zum Beispiel die Untere Brücke in Bamberg.
