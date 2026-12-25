@@ -639,8 +639,8 @@ window.BOT = {
               )
                 vc = 0;
             }
-            if (me.commit && d > -1 && P.v < 1.6 && !B.wrong.row && mustWait(me, n, c, d, DT, false) === 2)
-              me.commit = false;
+            const halt = me.commit && P.v < 1.6 && !B.wrong.row ? mustWait(me, n, c, d, DT, false) : 0;
+            if (halt === 1 || (halt === 2 && d > -1)) me.commit = false;
             if (!me.commit && d < 60 && vc > 0) {
               const w =
                 (n.stop.includes(P.e.id) && B.wrong.stop) ||
