@@ -174,7 +174,7 @@ test('a car leaving a parking space leans out and straightens without a jerk', (
   emptyStreets();
   const e = MAP.edgeList.find((q) => !q.noAI && q.lane[0]?.len > 120 && q.lane[0].p.length === 2);
   const v = mkVeh('car');
-  Object.assign(v, { aggr: false, v0f: 0.75, pull: { t: 3, wait: 2.4, go: true } });
+  Object.assign(v, { aggr: false, v0f: 0.75, pull: { t: 3, wait: 2.4, go: true, usual: 0.9 } });
   placeOnLane(v, e, 0, 20);
   v.lo = -2.2;
   setPose(v);
