@@ -9,6 +9,7 @@ import { EX } from '../sim/examiner.js';
 import { bakeCabinAO, demisterVents, wheelControls, wheelHubRing, wheelLacing } from './cabin-detail.js';
 import { MG } from './world.js';
 import { CAR, P } from '../sim/player.js';
+import { driverNow } from './motion.js';
 
 export function buildCockpit(car, renderer) {
   const g = new THREE.Group();
@@ -338,7 +339,7 @@ export function buildCockpit(car, renderer) {
     if (hands) hands.visible = !!(SIM.opt && SIM.opt.hands);
     if (hands && hands.visible) {
       const limit = 0.56;
-      const w = -(P.wheel || 0);
+      const w = -(driverNow().wheel || 0);
       const t = limit * Math.tanh(w / limit);
       handA += (t - handA) * (1 - Math.exp(-dt / 0.055));
       hands.rotation.z = handA;

@@ -194,14 +194,14 @@ export function farCrowd(people, buffer, { capacity, shadow }) {
     start() {
       used = 0;
     },
-    add(body, v, y, scale, cycle, tint) {
+    add(body, v, y, scale, cycle, tint, at = v) {
       if (used >= capacity) return true;
       const moving = smooth01(v.v / 0.9) > 0.5;
       const pose = moving ? Math.floor((cycle - Math.floor(cycle)) * STEPS) % STEPS : STEPS + (v.id % 2);
-      const turn = Math.PI / 2 - v.h;
+      const turn = Math.PI / 2 - at.h;
       const c = Math.cos(turn) * scale;
       const s = Math.sin(turn) * scale;
-      matrix.set(c, 0, s, v.x, 0, scale, 0, y, -s, 0, c, v.z, 0, 0, 0, 1);
+      matrix.set(c, 0, s, at.x, 0, scale, 0, y, -s, 0, c, at.z, 0, 0, 0, 1);
       mesh.setGeometryIdAt(used, first[body][pose]);
       mesh.setMatrixAt(used, matrix);
       mesh.setColorAt(used, tint);

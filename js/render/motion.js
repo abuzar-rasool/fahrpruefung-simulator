@@ -1,6 +1,7 @@
 import { DT, SIM } from '../core/state.js';
 import { clamp, wrapPi } from '../core/util.js';
 import { CAR, P } from '../sim/player.js';
+import { TR } from '../sim/traffic.js';
 import { followsLane, laneHeading, slant } from './lane-heading.js';
 import { nearOutline } from './near-outline.js';
 
@@ -62,9 +63,37 @@ function lanePose(v, clock, lead) {
   return shown;
 }
 
+const STRIDE = { perStep: 0.1, room: 0.05 };
+const PEOPLE = new WeakMap();
+function personPose(v, clock, lead) {
+  let sample = PEOPLE.get(v);
+  if (!sample) {
+    sample = { clock: -Infinity, shown: {} };
+    PEOPLE.set(v, sample);
+  }
+  const { x, z, h, distance } = v;
+  if (sample.clock !== clock || sample.x !== x || sample.z !== z || sample.h !== h) {
+    const steps = elapsedSteps(sample.clock, clock);
+    const near = steps && Math.hypot(x - sample.x, z - sample.z) <= STRIDE.perStep * steps + STRIDE.room;
+    const turn = near ? wrapPi(h - sample.h) : 0;
+    sample.dx = near ? (x - sample.x) / steps : 0;
+    sample.dz = near ? (z - sample.z) / steps : 0;
+    sample.turn = Math.abs(turn) < 0.5 ? turn / steps || 0 : 0;
+    sample.walked = near ? (distance - sample.distance) / steps || 0 : 0;
+    Object.assign(sample, { clock, x, z, h, distance });
+  }
+  const left = remaining(lead);
+  const shown = sample.shown;
+  shown.x = x - sample.dx * left;
+  shown.z = z - sample.dz * left;
+  shown.h = h - sample.turn * left;
+  shown.distance = distance == null ? undefined : distance - sample.walked * left;
+  return shown;
+}
+
 export function trafficPose(v, clock, lead) {
   if (v.wreck) return wreckPose(v.wreck, lead);
-  if (v.type === 'ped') return v;
+  if (v.type === 'ped' || v.type === 'ball') return personPose(v, clock, lead);
   if (followsLane(v)) return lanePose(v, clock, lead);
   const speed = v.sv ?? v.v;
   if (v.parked) return v;
@@ -97,31 +126,25 @@ export function trafficPose(v, clock, lead) {
   return shown;
 }
 
-let look = null;
-export function shownLook(driver, clock, lead) {
-  const { x, z, lookYaw, lookPitch } = driver;
-  if (
-    look?.driver !== driver ||
-    look.clock !== clock ||
-    look.x !== x ||
-    look.z !== z ||
-    look.yaw !== lookYaw ||
-    look.pitch !== lookPitch
-  ) {
-    const steps = look?.driver === driver ? elapsedSteps(look.clock, clock) : 0;
+const DRIVER = ['lookYaw', 'lookPitch', 'wheel', 'steeringCurvature', 'v'];
+const drawn = { driver: null, clock: 0, x: 0, z: 0, lead: 0, now: {}, change: {}, shown: {} };
+export function shownDriver(driver, clock, lead) {
+  const { x, z } = driver;
+  const { now, change, shown } = drawn;
+  const known = drawn.driver === driver;
+  if (!known || drawn.clock !== clock || drawn.x !== x || drawn.z !== z || DRIVER.some((k) => now[k] !== driver[k])) {
+    const steps = known ? elapsedSteps(drawn.clock, clock) : 0;
     const reach = Math.max(2, Math.abs(driver.sv ?? driver.v ?? 0) * DT * steps + 0.25);
-    const smooth = steps && (x - look.x) ** 2 + (z - look.z) ** 2 < reach ** 2;
-    look = {
-      driver,
-      clock,
-      x,
-      z,
-      yaw: lookYaw,
-      pitch: lookPitch,
-      turn: smooth ? (lookYaw - look.yaw) / steps : 0,
-      tilt: smooth ? (lookPitch - look.pitch) / steps : 0,
-    };
-  }
+    const smooth = steps && (x - drawn.x) ** 2 + (z - drawn.z) ** 2 < reach ** 2;
+    for (const k of DRIVER) {
+      change[k] = smooth ? (driver[k] - now[k]) / steps : 0;
+      now[k] = driver[k];
+    }
+    Object.assign(drawn, { driver, clock, x, z });
+  } else if (drawn.lead === lead) return shown;
+  drawn.lead = lead;
   const left = remaining(lead);
-  return { lookYaw: lookYaw - look.turn * left, lookPitch: lookPitch - look.tilt * left };
+  for (const k of DRIVER) shown[k] = now[k] - change[k] * left;
+  return shown;
 }
+export const driverNow = () => (SIM.state === 'drive' ? shownDriver(P, TR.time, frameLead()) : P);

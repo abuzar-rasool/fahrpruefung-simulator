@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { DT, SIM } from '../../js/core/state.js';
 import { CAR, P } from '../../js/sim/player.js';
-import { frameLead, leadPose, shownLook, trafficPose } from '../../js/render/motion.js';
+import { frameLead, leadPose, shownDriver, trafficPose } from '../../js/render/motion.js';
+import { makeLaneGuide, makeReverseGuide } from '../../js/render/lane-guide.js';
+import { busPassengers } from '../../js/render/walkers.js';
+import { pictureClock, runSteps } from '../../js/core/picture-clock.js';
+import { EX } from '../../js/sim/examiner.js';
 import { trafficLights } from '../../js/render/env.js';
 import { TR } from '../../js/sim/traffic.js';
 import { wrapPi } from '../../js/core/util.js';
@@ -208,21 +212,21 @@ test('new, reversing, stopped and relocated cars never borrow motion from an old
 
 test('the drawn shoulder check eases between steps without changing the direction judged by the examiner', () => {
   const driver = { x: 1, z: 2, lookYaw: -1, lookPitch: 0.1 };
-  shownLook(driver, 0, 0);
+  shownDriver(driver, 0, 0);
   driver.lookYaw = -1.2;
   driver.lookPitch = 0.2;
   for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
-    const { lookYaw, lookPitch } = shownLook(driver, DT, DT * fraction);
+    const { lookYaw, lookPitch } = shownDriver(driver, DT, DT * fraction);
     assert.ok(Math.abs(lookYaw + 1 + 0.2 * fraction) < 1e-8);
     assert.ok(Math.abs(lookPitch - 0.1 - 0.1 * fraction) < 1e-8);
   }
   assert.equal(driver.lookYaw, -1.2);
   assert.equal(driver.lookPitch, 0.2);
   driver.lookYaw = -1.1;
-  assert.equal(shownLook(driver, 2 * DT, DT / 2).lookYaw, -1.15);
+  assert.equal(shownDriver(driver, 2 * DT, DT / 2).lookYaw, -1.15);
   driver.x = 50;
   driver.lookYaw = 0;
-  assert.equal(shownLook(driver, 3 * DT, DT / 2).lookYaw, 0);
+  assert.equal(shownDriver(driver, 3 * DT, DT / 2).lookYaw, 0);
 });
 
 for (const fps of [15, 40, 50, 59, 144])
@@ -243,7 +247,7 @@ for (const fps of [15, 40, 50, 59, 144])
       }
       const turn = Math.max(0, frame / fps - DT);
       assert.ok(Math.abs(trafficPose(car, clock, left).h - turn) < 1e-8);
-      const { lookYaw, lookPitch } = shownLook(driver, clock, left);
+      const { lookYaw, lookPitch } = shownDriver(driver, clock, left);
       assert.ok(Math.abs(lookYaw + turn) < 1e-8);
       assert.ok(Math.abs(lookPitch - 0.1 * turn) < 1e-8);
       left += 1 / fps;
@@ -254,7 +258,7 @@ test('stops, jumps and long gaps break a turn even when the last picture was sev
   const car = { type: 'car', x: 0, z: 0, h: 0, v: 10 };
   const driver = { x: 0, z: 0, lookYaw: 0, lookPitch: 0 };
   trafficPose(car, 0, 0);
-  shownLook(driver, 0, 0);
+  shownDriver(driver, 0, 0);
   car.v = 0;
   trafficPose(car, DT, 0);
   Object.assign(car, { v: 10, h: 0.1 });
@@ -262,8 +266,123 @@ test('stops, jumps and long gaps break a turn even when the last picture was sev
   car.x = driver.x = 40;
   car.h = driver.lookYaw = 0.2;
   assert.equal(trafficPose(car, 4 * DT, DT / 2).h, car.h);
-  assert.equal(shownLook(driver, 4 * DT, DT / 2).lookYaw, driver.lookYaw);
+  assert.equal(shownDriver(driver, 4 * DT, DT / 2).lookYaw, driver.lookYaw);
   car.h = driver.lookYaw = 0.3;
   assert.equal(trafficPose(car, 9 * DT, DT / 2).h, car.h);
-  assert.equal(shownLook(driver, 9 * DT, DT / 2).lookYaw, driver.lookYaw);
+  assert.equal(shownDriver(driver, 9 * DT, DT / 2).lookYaw, driver.lookYaw);
+});
+
+function picturesOf(fps, seconds, step, look) {
+  const clock = pictureClock();
+  const pictures = [];
+  let shown = 0;
+  SIM.acc = 0.3 * DT;
+  for (let i = 0; i < fps * seconds; i++) {
+    const played = clock(1 / fps + (i % 3 ? 0.0002 : -0.0004));
+    runSteps(played, 4, () => {
+      step();
+      return true;
+    });
+    shown += played;
+    pictures.push({ at: shown, ...look() });
+  }
+  SIM.acc = 0;
+  return pictures.slice(10);
+}
+function assertEven(pictures, key, rate) {
+  for (let i = 1; i < pictures.length; i++) {
+    const [a, b] = [pictures[i - 1], pictures[i]];
+    const now = (b[key] - a[key]) / (b.at - a.at);
+    assert.ok(Math.abs(now / rate - 1) < 1e-3, `picture ${i}: ${key} changes with ${now} instead of ${rate}`);
+  }
+}
+function keepWorld(t) {
+  const saved = { p: { ...P }, time: TR.time, ex: EX.t, state: SIM.state, mode: SIM.mode, help: SIM.help };
+  t.after(() => {
+    Object.assign(P, saved.p);
+    TR.time = saved.time;
+    EX.t = saved.ex;
+    Object.assign(SIM, { state: saved.state, mode: saved.mode, help: saved.help });
+  });
+}
+
+for (const fps of [59.94, 60, 72, 75, 120, 144])
+  test(`at ${fps} Hz a person walks the same way in every picture, and the legs keep their pace`, () => {
+    const person = { type: 'ped', x: 0, z: 0, h: 0, v: 1.4, distance: 0 };
+    let clock = 0;
+    const step = () => {
+      clock += DT;
+      person.x += 1.4 * DT;
+      person.distance += 1.4 * DT;
+      person.h += 0.3 * DT;
+    };
+    const pictures = picturesOf(fps, 3, step, () => ({ ...trafficPose(person, clock, frameLead()) }));
+    assertEven(pictures, 'x', 1.4);
+    assertEven(pictures, 'distance', 1.4);
+    assertEven(pictures, 'h', 0.3);
+  });
+
+for (const fps of [59.94, 60, 72, 75, 120, 144])
+  test(`at ${fps} Hz the steering wheel turns by the same angle in every picture`, () => {
+    const driver = { x: 0, z: 0, v: 8, wheel: 0, steeringCurvature: 0, lookYaw: 0, lookPitch: 0 };
+    let clock = 0;
+    const step = () => {
+      clock += DT;
+      driver.x += 8 * DT;
+      driver.wheel += 1.5 * DT;
+      driver.steeringCurvature += 0.02 * DT;
+    };
+    const pictures = picturesOf(fps, 3, step, () => ({ ...shownDriver(driver, clock, frameLead()) }));
+    assertEven(pictures, 'wheel', 1.5);
+    assertEven(pictures, 'steeringCurvature', 0.02);
+  });
+
+for (const fps of [59.94, 60, 72, 75, 120, 144])
+  for (const [gear, sv, make] of [
+    ['D', 14, makeLaneGuide],
+    ['R', -1.5, makeReverseGuide],
+  ])
+    test(`at ${fps} Hz the lines of the tyres stay at the car in gear ${gear}`, (t) => {
+      keepWorld(t);
+      Object.assign(P, { x: 0, z: 0, h: 0, gear, sv, v: Math.abs(sv), yawRate: 0, steeringCurvature: 0, wheel: 0 });
+      Object.assign(P, { e: null, jx: null, wreck: null });
+      Object.assign(SIM, { state: 'drive', mode: 'practice', help: true });
+      const scene = new THREE.Scene();
+      const guide = make(scene);
+      const step = () => {
+        P.x += sv * DT;
+        TR.time += DT;
+        EX.t += DT;
+      };
+      const pictures = picturesOf(fps, 3, step, () => {
+        guide(true);
+        assert.equal(scene.children[0].visible, true);
+        const line = scene.children[0].geometry.attributes.position.array[0];
+        return { line, gap: line - leadPose(P, frameLead()).x };
+      });
+      for (const { gap } of pictures) assert.ok(Math.abs(gap - pictures[0].gap) < 1e-4, `gap ${gap}`);
+    });
+
+for (const fps of [60, 144])
+  test(`at ${fps} Hz the people who leave a bus walk evenly`, () => {
+    const bus = { st: 'stop', haz: true, hazT: 2, x: 0, z: 0, h: 0 };
+    const step = () => (bus.hazT += DT);
+    const pictures = picturesOf(fps, 1, step, () => {
+      const people = [];
+      busPassengers(bus, (v) => people.push(v), frameLead());
+      return { x: people[0].x };
+    });
+    assertEven(pictures, 'x', 1.12);
+  });
+
+test('a person who jumps to another place or stops is drawn exactly there', () => {
+  const person = { type: 'ped', x: 0, z: 0, h: 0, v: 1.4 };
+  trafficPose(person, 0, 0);
+  person.x = 1.4 * DT;
+  assert.ok(Math.abs(trafficPose(person, DT, DT / 2).x - 0.7 * DT) < 1e-9);
+  assert.equal(trafficPose(person, 2 * DT, 0).x, person.x);
+  person.x = 6;
+  assert.equal(trafficPose(person, 3 * DT, 0).x, 6);
+  person.x = 6.02;
+  assert.equal(trafficPose(person, 20 * DT, 0).x, 6.02);
 });

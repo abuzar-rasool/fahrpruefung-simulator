@@ -7,6 +7,7 @@ import { EX, connFor } from '../sim/examiner.js';
 import { INTRO } from '../sim/intro-run.js';
 import { CAR, P } from '../sim/player.js';
 import { TYRE } from '../sim/kerb.js';
+import { driverNow, frameLead, leadPose } from './motion.js';
 import { junctionHeight, roadProfiles } from './road-height.js';
 
 const steps = 32;
@@ -49,6 +50,9 @@ export function reverseTyrePaths(p, write, k = p.steeringCurvature) {
     write(i, x, z, dx, dz);
   }
 }
+
+const shownTime = () => EX.t + frameLead();
+const shownCar = (driver) => ({ ...leadPose(P, frameLead()), gear: P.gear, sv: P.sv, v: driver.v });
 
 function guideCaution() {
   if (!SIM.help) return 0;
@@ -167,14 +171,16 @@ export function makeIntroLine(scene, renderer = null) {
   let lastTime = 0;
   return (drive) => {
     const I = drive ? INTRO.now : null;
-    const dt = clamp(EX.t - lastTime, 0, 0.1);
-    lastTime = EX.t;
+    const time = shownTime();
+    const dt = clamp(time - lastTime, 0, 0.1);
+    lastTime = time;
     if (!I) opacity.value = 0;
     else opacity.value += ((I.done ? 0 : (LINE_LIGHT[I.task] ?? 0)) - opacity.value) * -Math.expm1(-dt / LINE.seconds);
     mesh.visible = opacity.value > 0.01;
     if (!mesh.visible) return;
     const here = pointOn(I.points, I.at);
-    const along = I.at + (P.x - here.x) * here.dx + (P.z - here.z) * here.dz;
+    const car = leadPose(P, frameLead());
+    const along = I.at + (car.x - here.x) * here.dx + (car.z - here.z) * here.dz;
     for (let i = 0; i <= LINE.count; i++) {
       const q = pointOn(I.points, along + LINE.from + (i / LINE.count) * (LINE.reach - LINE.from));
       pos.setXYZ(2 * i, q.x + q.dz * LINE.half, LINE.y, q.z - q.dx * LINE.half);
@@ -199,9 +205,11 @@ export function makeLaneGuide(scene, renderer = null) {
       caution.value = 0;
       return;
     }
-    const dt = EX.t - lastTime;
-    lastTime = EX.t;
-    const target = P.steeringCurvature;
+    const time = shownTime();
+    const dt = time - lastTime;
+    lastTime = time;
+    const driver = driverNow();
+    const target = driver.steeringCurvature;
     if (dt >= 0 && dt < 0.25) {
       const tau = !P.steerDir && Math.abs(target) < 0.015 && Math.abs(curvature) < 0.015 ? 0.12 : 0.055;
       curvature += (target - curvature) * -Math.expm1(-dt / tau);
@@ -219,7 +227,7 @@ export function makeLaneGuide(scene, renderer = null) {
     const profile = profiles?.get(edge);
     const arms = P.jx?.node?.arms;
     tyrePaths(
-      P,
+      shownCar(driver),
       (i, x, z, dx, dz) => {
         const y =
           0.043 +
@@ -251,8 +259,9 @@ export function makeReverseGuide(scene, renderer = null) {
     const edge = P.e;
     const profile = profiles?.get(edge);
     const arms = P.jx?.node?.arms;
+    const driver = driverNow();
     reverseTyrePaths(
-      P,
+      shownCar(driver),
       (i, x, z, dx, dz) => {
         const y =
           0.045 +
@@ -265,7 +274,7 @@ export function makeReverseGuide(scene, renderer = null) {
         pos.setXYZ(2 * i + 1, x - dz * half, y, z + dx * half);
         mesh.visible = true;
       },
-      P.steeringCurvature,
+      driver.steeringCurvature,
     );
     if (mesh.visible) pos.needsUpdate = true;
   };

@@ -9,12 +9,15 @@ import { openAndStart, serve, streetComplete } from './cityload.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const KEPT = path.join(os.homedir(), '.cache', 'glowlane', 'speed');
-const USAGE = `npm run test:speed -- [start|drive|mirrors …] [against=<tag, commit or dist folder>]
+const USAGE = `npm run test:speed -- [start|drive|even|mirrors …] [visible] [against=<tag, commit or dist folder>]
   Builds the game and compares it with the last release on this computer. Both take turns.
   start    time until the menu is ready, until a drive can start, and until its first picture
   drive    time for one picture, with the car driving by itself: by day and in rain at night
+  even     how evenly the game moves in its own loop: pictures with a simulation step too few or too many, and the lines
+           of the tyres. Without "visible" the fault is much smaller
   mirrors  a slow computer (low graphics, WebGL, processor four times slower): how often and how large mirrors are drawn
-  Something that looks slower is measured again. Only what is slower twice counts, and the command then ends with 1.`;
+  Something that looks slower is measured again. Only what is slower twice counts, and the command then ends with 1.
+  visible  opens a window that you can see. Do not cover it while it measures.`;
 
 const CITY = 'drive.html?town=offenbach&city=1&route=exam&seed=7&nointro&mute&debug';
 const DAY = CITY + '&time=tag&weather=klar';
@@ -26,12 +29,15 @@ const SAME_PLACE = 5;
 const PARTS = {
   start: { title: 'Start', address: DAY, rounds: 5 },
   drive: { title: 'Drive', addresses: { 'by day': DAY, 'rain at night': NIGHT }, rounds: 28, pictures: 14 },
+  even: { title: 'Even movement', address: DAY, rounds: 4, seconds: 4 },
   mirrors: { title: 'Mirrors on a slow computer', address: DAY + '&webgpu=0', rounds: 4, seconds: 3, slower: 4 },
 };
 export const LIMITS = {
   ready: { ratio: 1.1, least: 200, unit: 'ms' },
   firstPicture: { ratio: 1.25, least: 60, unit: 'ms' },
   picture: { ratio: 1.07, least: 0.8, unit: 'ms' },
+  evenSteps: { ratio: 1.25, least: 5, unit: '%' },
+  evenLines: { ratio: 1.25, least: 5, unit: '%' },
   mirrorRate: { ratio: 1.15, least: 3, unit: 'per second', more: true },
   mirrorSize: { ratio: 1.01, least: 1, unit: 'thousand pixels', more: true },
 };
@@ -42,6 +48,22 @@ export const middle = (values) => {
   const half = list.length >> 1;
   return list.length % 2 ? list[half] : (list[half - 1] + list[half]) / 2;
 };
+
+const STEP = 1000 / 60;
+export function evenness(pictures) {
+  const moves = pictures.slice(1).map((now, k) => {
+    const time = now.at - pictures[k].at;
+    const way = Math.hypot(now.x - pictures[k].x, now.z - pictures[k].z);
+    return { wrong: Math.abs(now.steps * STEP - time) > 0.9 * STEP, pace: way / ((now.v * time) / 1000) };
+  });
+  const mean = moves.reduce((sum, { pace }) => sum + pace, 0) / moves.length;
+  if (!(mean > 0)) throw new Error('The lines of the tyres do not move');
+  const spread = moves.reduce((sum, { pace }) => sum + (pace - mean) ** 2, 0) / moves.length;
+  return {
+    steps: (100 * moves.filter(({ wrong }) => wrong).length) / moves.length,
+    lines: (100 * Math.sqrt(spread)) / mean,
+  };
+}
 
 export function compare(kind, before, after) {
   const { ratio, least, more = false } = LIMITS[kind];
@@ -101,13 +123,18 @@ function prepare() {
   const next = window.requestAnimationFrame.bind(window);
   const speed = (globalThis.SPEED = {
     paused: false,
+    after: null,
     chance: (seed) => (Math.random = mulberry32(seed)),
     go() {
       speed.paused = false;
-      for (const picture of held.splice(0)) next(picture);
+      for (const picture of held.splice(0)) next(timed(picture));
     },
   });
-  window.requestAnimationFrame = (picture) => (speed.paused ? held.push(picture) : next(picture));
+  window.requestAnimationFrame = (picture) => (speed.paused ? held.push(picture) : next(timed(picture)));
+  const timed = (picture) => (at) => {
+    picture(at);
+    speed.after?.(at);
+  };
 }
 
 async function openPage(chrome, url, address, options = {}) {
@@ -218,6 +245,50 @@ async function drive(chrome, builds, { addresses, rounds, pictures }) {
   return rows;
 }
 
+async function evenBlock(seconds) {
+  const { SPEED, SIM, TR, P, DT, scene } = globalThis;
+  const line = scene.getObjectByName('practiceTyres');
+  const spot = line.geometry.attributes.position.array;
+  const pictures = [];
+  let clock = TR.time;
+  let before = clock;
+  SPEED.after = (at) => {
+    if (SIM.state !== 'drive' || !line.visible) return;
+    if (pictures.at(-1)?.at === at) pictures.pop();
+    else before = clock;
+    clock = TR.time;
+    pictures.push({ at, steps: Math.round((clock - before) / DT), x: spot[0], z: spot[2], v: P.v });
+  };
+  SPEED.go();
+  await new Promise((ok) => setTimeout(ok, seconds * 1000));
+  SPEED.paused = true;
+  SPEED.after = null;
+  if (pictures.length < 10 * seconds) throw new Error('The game shows too few pictures: ' + pictures.length);
+  return pictures.slice(10);
+}
+
+async function even(chrome, builds, { address, rounds, seconds }) {
+  const values = builds.map(() => ({ steps: [], lines: [] }));
+  const games = [];
+  for (const build of builds) {
+    games.push(await openPage(chrome, build.url, address));
+    await ready(games.at(-1));
+  }
+  await inTurns(rounds + 1, builds, async ({ index }, round) => {
+    const { page } = games[index];
+    await page.bringToFront();
+    const { steps, lines } = evenness(await page.evaluate(evenBlock, seconds));
+    if (!round) return;
+    values[index].steps.push(steps);
+    values[index].lines.push(lines);
+  });
+  for (const game of games) await close(game);
+  return [
+    { name: 'pictures with a wrong number of steps', kind: 'evenSteps', values: values.map((v) => v.steps) },
+    { name: 'how unevenly the tyre lines move', kind: 'evenLines', values: values.map((v) => v.lines) },
+  ];
+}
+
 async function mirrorBlock(seconds) {
   const { renderer, cockpit, SPEED } = globalThis;
   const glasses = new Set(cockpit.mirrors.map((mirror) => mirror.rt));
@@ -260,7 +331,7 @@ async function mirrors(chrome, builds, { address, rounds, seconds, slower }) {
   ];
 }
 
-const MEASURE = { start, drive, mirrors };
+const MEASURE = { start, drive, even, mirrors };
 const shown = (value) => (value >= 100 ? value.toFixed(0) : value.toFixed(1));
 
 function print(rows, name) {
@@ -288,13 +359,14 @@ function print(rows, name) {
 async function main(args) {
   if (args.includes('help')) return console.log(USAGE);
   const against = args.find((arg) => arg.startsWith('against='))?.slice(8);
-  const parts = args.filter((arg) => arg !== `against=${against}`);
+  const visible = args.includes('visible');
+  const parts = args.filter((arg) => arg !== 'visible' && arg !== `against=${against}`);
   const unknown = parts.find((part) => !(part in PARTS));
   if (unknown) throw new Error(`Unknown part "${unknown}"\n${USAGE}`);
   const release = buildOf(against ?? git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'));
   const servers = await Promise.all([serve(true, release.dist), serve(true)]);
   const builds = servers.map(({ url }, index) => ({ url, index }));
-  const chrome = await browser();
+  const chrome = await browser({ visible });
   const all = [];
   try {
     for (const part of parts.length ? parts : Object.keys(PARTS)) {

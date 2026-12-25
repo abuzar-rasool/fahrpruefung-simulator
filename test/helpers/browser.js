@@ -91,9 +91,9 @@ function withoutPictures(br) {
 
 const ANGLE = { darwin: 'metal', win32: 'd3d11-warp' };
 
-export async function browser({ ignoreDefaultArgs = [], picture = true } = {}) {
+export async function browser({ ignoreDefaultArgs = [], picture = true, visible = false } = {}) {
   const br = await chromium.launch({
-    headless: true,
+    headless: !visible,
     ignoreDefaultArgs,
     executablePath: process.env.CHROME_PATH || CHROME,
     args: [

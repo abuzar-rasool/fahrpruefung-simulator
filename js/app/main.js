@@ -17,6 +17,7 @@ import { housesUrl, loadHouses } from '../core/pavement-houses.js';
 import { useFitTable } from '../core/kerbs.js';
 import { tryWorlds } from '../core/place-maps.js';
 import { DT, SIM } from '../core/state.js';
+import { pictureClock, runSteps } from '../core/picture-clock.js';
 import { mulberry32, setRng } from '../core/util.js';
 import { chooseRound, enoughPlaces } from '../core/topic-round.js';
 import { lastRound, loadProgress as learned, rememberRound, saveProgress } from '../core/learning.js';
@@ -281,44 +282,37 @@ function menuDemoStart(fresh) {
 }
 function menuDemoStep(real) {
   if (!menuDemo) return;
-  SIM.acc += real;
-  let n = 0;
-  while (SIM.acc >= DT && n < 4) {
+  runSteps(real, 4, () => {
     driveStep(DT, readControls(), null);
-    SIM.acc -= DT;
-    n++;
-  }
-  if (n >= 4) SIM.acc = 0;
+    return true;
+  });
   if (EX.phase !== 'drive' || EX.crash || !AP.on) menuDemoStart(true);
 }
 const menuDemoVisible = () => SIM.state === 'menu' || (SIM.state === 'onboard' && SIM.obStage);
 
+const steady = pictureClock();
 export function frame(now) {
   requestAnimationFrame(frame);
   const startedAt = performance.now();
   const real = Math.min(0.1, (now - SIM.last) / 1000 || 0);
+  const played = steady(real);
   SIM.last = now;
   workOnWorld();
   htTick();
   if (SIM.state === 'onboard') obFrame(real);
-  if (menuDemoVisible()) menuDemoStep(real);
+  if (menuDemoVisible()) menuDemoStep(played);
   if (SIM.state === 'look' || SIM.state === 'drive') faceGuardStep();
   const running = () => SIM.state === 'drive' || SIM.state === 'accident';
   if (running()) {
-    SIM.acc += real * SIM.speed;
-    let n = 0;
-    const cap = 4 * SIM.speed;
-    while (SIM.acc >= DT && n < cap) {
+    runSteps(played * SIM.speed, 4 * SIM.speed, () => {
+      if (!running()) return false;
       if (!canDrive()) {
         SIM.acc = 0;
-        break;
+        return false;
       }
       step(DT);
-      SIM.acc -= DT;
-      n++;
-      if (!running()) break;
-    }
-    if (n >= cap) SIM.acc = 0;
+      return true;
+    });
     hudUpdate();
     obHud();
     camViewDraw();
