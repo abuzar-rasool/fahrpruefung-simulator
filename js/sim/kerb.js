@@ -101,21 +101,23 @@ function wheelLines(n) {
   for (const from in n.connMap)
     for (const k of n.connMap[from]) {
       if (k.bike) continue;
-      for (let s = 0; s <= k.poly.len; s += 0.25) {
-        const p = k.poly.at(s);
-        const h = Math.atan2(p.dz, p.dx);
-        for (let i = 0; i < WHEELS.length; i++)
+      for (let i = 0; i < WHEELS.length; i++)
+        for (let s = 0; s <= k.poly.len; s += 0.25) {
+          const p = k.poly.at(s);
+          const h = Math.atan2(p.dz, p.dx);
           lines.push(wheelAt(p.x + Math.cos(h) * CAR.cRear, p.z + Math.sin(h) * CAR.cRear, h, i));
-      }
+        }
     }
   return lines;
 }
 
 function reachedByCars(c, lines) {
   const box = boxAround(c.poly, REACH);
+  const away = { x: 0, z: 0, room: 0 };
   return lines.some((w) => {
-    if (!inBox(box, w)) return false;
+    if (!inBox(box, w) || Math.hypot(w.x - away.x, w.z - away.z) < away.room) return false;
     const pr = c.poly.project(w.x, w.z);
+    Object.assign(away, { x: w.x, z: w.z, room: pr.dist - REACH });
     return pr.s >= 0.05 && pr.s <= c.poly.len - 0.05 && pr.dist <= REACH && pr.d * c.out > LINE_CLEAR;
   });
 }
