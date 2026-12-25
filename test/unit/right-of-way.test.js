@@ -294,15 +294,16 @@ test('a hard braking counts as long as the other one still slows down for the le
   const other = Object.assign(mkVeh('car'), { v: 8, acc: -7, brakesFor: learner });
   const after = (seconds, change) => {
     Object.assign(other, change);
-    for (let t = 0; t < seconds; t += 0.5) {
-      TR.time += 0.5;
+    for (let t = 0; t < seconds; t += 0.1) {
+      TR.time += 0.1;
       noteForced(learner, () => false);
     }
     return hadToBrake(other);
   };
   TR.veh = [other];
   try {
-    assert.equal(after(0.5), true);
+    assert.equal(after(0.1, { waitsForLearner: true }), false, 'a very short braking at the line is not a mistake');
+    assert.equal(after(0.5, { waitsForLearner: false }), true);
     assert.equal(after(5, { v: 4, acc: -1 }), true, 'it still slows down for the learner');
     assert.equal(after(3, { acc: 1, brakesFor: null }), false, 'it drives on');
     assert.equal(after(0.5, { v: 8, acc: -7, brakesFor: learner }), true);

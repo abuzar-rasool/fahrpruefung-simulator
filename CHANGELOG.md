@@ -5,7 +5,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Fixed
+- **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
+- **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
 - **Trees on bridges.** No tree grows through a bridge or ramp any more. You see the road, the signs and the traffic lights there.
+
+### Kurz auf Deutsch
+- **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
+- **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
+- **Bäume an Brücken.** Kein Baum wächst mehr durch eine Brücke oder Rampe. Du siehst dort die Straße, die Schilder und die Ampeln.
 
 ## 2.6.0 (2026-12-26)
 

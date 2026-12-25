@@ -133,7 +133,11 @@ function sideRoadCrossing(fits = () => true) {
   }
   throw new Error('no side road crossing a priority road found');
 }
-const learner = (n, pc, front, v) => ({ isPlayer: true, jn: n, conn: pc, s: front - 2.15, v, len: 4.3, wid: 1.8 });
+function learner(n, pc, front, v) {
+  const s = front - 2.15;
+  const { x, z } = pc.poly.at(s);
+  return { isPlayer: true, jn: n, conn: pc, s, x, z, h: pc.poly.heading(s), v, acc: 0, len: 4.3, wid: 1.8 };
+}
 
 test('priority road: a learner who edged past the line but stands short of the lane does not stop the car', () => {
   const { n, c, pc, r } = sideRoadCrossing();
@@ -143,7 +147,7 @@ test('priority road: a learner who edged past the line but stands short of the l
 
 test('priority road: the car still waits when the learner is in its lane or driving into it', () => {
   const { n, c, pc, r } = sideRoadCrossing();
-  TR.player = learner(n, pc, r[0] + 0.5, 0);
+  TR.player = learner(n, pc, r[0] + 2, 0);
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner stands in the lane');
   TR.player = learner(n, pc, r[0] - 1, 3);
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner is driving into the lane');
@@ -154,7 +158,7 @@ test('priority road: a learner who rolls up to turn into the same street does no
   const inJunction = (front, v) => Object.assign(learner(n, pc, front, v), { jx: { node: n } });
   TR.player = inJunction(r[0] - 0.5, 0);
   assert.equal(mustWait(car({}), n, c, 20, DT), 0, 'the learner waits short of the lane');
-  TR.player = inJunction(r[0] + 0.5, 0);
+  TR.player = inJunction(r[0] + 2, 0);
   assert.notEqual(mustWait(car({}), n, c, 20, DT), 0, 'the learner stands in the lane');
 });
 
