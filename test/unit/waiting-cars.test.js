@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, yieldsTo } from '../../js/core/map.js';
+import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { contactTime } from '../../js/sim/contact.js';
 import { P } from '../../js/sim/player.js';
@@ -95,11 +95,39 @@ function lineLiesInTheWay({ side, main }) {
   return false;
 }
 
+const SHARP = { turn: 1.7, near: 6 };
+function turnsBesideLine(place) {
+  const { side, main } = place;
+  const learner = poseOn(laneInto(side), atLine(laneInto(side)));
+  if (touching(learner, poseOn(laneInto(main), atLine(laneInto(main))))) return false;
+  const isNear = (s) => Math.hypot(main.poly.at(s).x - learner.x, main.poly.at(s).z - learner.z) < SHARP.near;
+  if (!Array.from({ length: Math.ceil(main.poly.len) }, (_, s) => s).some(isNear)) return false;
+  return Math.abs(main.poly.turn(0, main.poly.len)) > SHARP.turn || lineLiesInTheWay(place);
+}
+
+function besideLines() {
+  return MAP.nodeList
+    .filter(({ type }) => type === 'light' || type === 'prio' || type === 'rvl')
+    .flatMap(({ conns }) => {
+      const ways = conns.filter(isOpen);
+      const lines = new Map(ways.filter((c) => laneInto(c).len > 9).map((c) => [laneInto(c), c]));
+      return [...lines.values()].flatMap((side) =>
+        ways.filter((main) => main.in !== side.in && laneInto(main).len > 9).map((main) => ({ side, main })),
+      );
+    });
+}
+
+function waitForGreen({ node, in: e, sigTurn, turn }) {
+  const green = (later) => sigState(node, e.id, TR.time + later, sigTurn || turn) === 'g';
+  for (let k = 0; node.type === 'light' && k < 400 && ![0, 3, 6].every(green); k++) TR.time += 0.5;
+}
+
 function hitsLearnerAtLine({ side, main }, metres) {
   const lane = laneInto(side);
   const w = carOn(main, 24, 7);
   putCar(side.in, side.inIdx, metres);
   Object.assign(TR, { density: 0, veh: [w], player: P });
+  waitForGreen(main);
   let s = atLine(lane) - metres;
   for (let t = 0; t < 10; t += DT) {
     const v = Math.min(7, Math.sqrt(4 * Math.max(0, atLine(lane) - s)));
@@ -114,7 +142,19 @@ function hitsLearnerAtLine({ side, main }, metres) {
   return false;
 }
 
-const seen = { places: 0, waited: 0, touched: [], went: 0, stopped: [], met: 0, blocked: [], hit: [], lines: 0 };
+const seen = {
+  places: 0,
+  waited: 0,
+  touched: [],
+  went: 0,
+  stopped: [],
+  met: 0,
+  blocked: [],
+  hit: [],
+  lines: 0,
+  swung: [],
+  turns: 0,
+};
 
 function passWaitingCars(id) {
   for (const place of sideStreets(SPEED * 3 + 3).filter(passesClose)) {
@@ -134,6 +174,13 @@ function rollUpToLines(id) {
     const far = [9, 12, 15, 18, 21, 24, 27, 30].filter((metres) => laneInto(side).len > metres + 6);
     seen.lines++;
     if (far.some((metres) => hitsLearnerAtLine(place, metres))) seen.hit.push(`${id}: ${main.id} hits at ${side.id}`);
+  }
+}
+
+function turnBesideLines(id) {
+  for (const place of besideLines().filter(turnsBesideLine)) {
+    seen.turns++;
+    if (hitsLearnerAtLine(place, 0)) seen.swung.push(`${id}: ${place.main.id} hits at ${place.side.id}`);
   }
 }
 
@@ -174,6 +221,7 @@ test.before(() => {
     passWaitingCars(id);
     letCarsSetOff(id);
     rollUpToLines(id);
+    turnBesideLines(id);
   }
 });
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
@@ -196,4 +244,9 @@ test('a car that has just driven off does not get in the way of a learner who su
 test('a car with priority stops for a learner who rolls up to a line that lies in its way', () => {
   assert.deepEqual(seen.hit, []);
   assert.ok(seen.lines > 5, `only ${seen.lines} places`);
+});
+
+test('a car whose front swings out in a sharp turn does not hit the learner who waits at the line', () => {
+  assert.deepEqual(seen.swung, []);
+  assert.ok(seen.turns > 100, `only ${seen.turns} turns`);
 });
