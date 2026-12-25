@@ -23,6 +23,7 @@ const RIDES = { carLane: true, vb: 4.6, v: 4.6 };
 const DRIVES = { v0f: 0.96, aggr: false, v: 7 };
 const EDGE = -0.55;
 const BEHIND = 24;
+const TOGETHER = 12;
 const PASS_TAKES = 20;
 
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
@@ -49,6 +50,14 @@ function riderAndCar(e, idx, at) {
   rider.lo = EDGE;
   return { rider, car: onLane('car', e, idx, at - BEHIND, DRIVES) };
 }
+
+function riderInFront({ e, idx, s }, metres = TOGETHER) {
+  const front = onLane('bike', e, idx, s + metres, RIDES);
+  front.lo = EDGE;
+  return front;
+}
+const CYCLISTS = ['a cyclist', 'two cyclists'];
+const ridersOf = ({ rider }, who) => (who === 'a cyclist' ? [rider] : [rider, riderInFront(rider)]);
 
 function run(seconds, each) {
   for (let t = 0; t < seconds; t += DT) {
@@ -109,6 +118,11 @@ function watchPass({ rider, car }) {
   };
 }
 
+function watchAll(car, riders) {
+  const all = riders.map((rider) => watchPass({ rider, car }));
+  return { seen: all.map(({ seen }) => seen), look: () => all.map(({ look }) => look()).every(Boolean) };
+}
+
 function goodPass(seen, need, where) {
   assert.ok(seen.room >= need, `${where}: only ${seen.room.toFixed(2)} m of room`);
   assert.ok(seen.cutIn >= 8, `${where}: back in ${seen.cutIn.toFixed(1)} m in front of the cyclist`);
@@ -140,8 +154,9 @@ function putDemoBehindRider(e, idx) {
   return rider;
 }
 
-function demoBehindRider(e, idx, oncoming) {
-  const rider = putDemoBehindRider(e, idx);
+function demoBehindRider(e, idx, { oncoming, two }) {
+  const last = putDemoBehindRider(e, idx);
+  const rider = two ? riderInFront(last) : last;
   if (oncoming) onLane('car', e, 1 - idx, Math.max(5, e.lane[1 - idx].len - 8 - oncoming), DRIVES);
   const seen = { passed: false, room: Infinity };
   for (let t = 0; t < 40 && !seen.passed && !EX.crash && P.e === e && !P.jx; t += DT) {
@@ -197,8 +212,8 @@ const atStart = (e) => [0, 1].map((idx) => ({ e, idx, at: START }));
 const overPieces = (e) => ({ e, idx: 0, at: e.lane[0].len - 20, ends: true });
 const passes = { atStart: 0, overPieces: 0 };
 
-for (const { id } of CITIES) {
-  test(`cars in ${id} overtake a cyclist with enough room and come back calmly`, () => {
+for (const { id, who } of CITIES.flatMap(({ id }) => CYCLISTS.map((who) => ({ id, who }))))
+  test(`cars in ${id} overtake ${who} with enough room and come back calmly`, () => {
     useTown(id);
     const streets = MAP.edgeList.filter(twoWay);
     const some = KINDS.flatMap((kind) =>
@@ -212,10 +227,12 @@ for (const { id } of CITIES) {
       6,
     );
     const before = passes.atStart;
-    for (const { e, idx, at, ends } of [...some.flatMap(atStart), ...joined.map(overPieces)]) {
+    const pieces = who === 'a cyclist' ? joined.map(overPieces) : [];
+    for (const { e, idx, at, ends } of [...some.flatMap(atStart), ...pieces]) {
       clearRoad();
       const scene = riderAndCar(e, idx, at);
-      const { seen, look } = watchPass(scene);
+      const { seen: all, look } = watchAll(scene.car, ridersOf(scene, who));
+      const seen = all.at(-1);
       run(45, () => look() || scene.car.dead || scene.rider.dead);
       const where = `${id} ${e.id}/${idx} from metre ${at.toFixed(0)}`;
       const wasBeside = seen.room < Infinity;
@@ -224,11 +241,12 @@ for (const { id } of CITIES) {
         assert.ok(seen.moved < 0.3 || scene.car.over || drivesBy, `${where}: moves out and does not pass`);
       if (!seen.passed) continue;
       passes[ends ? 'overPieces' : 'atStart']++;
-      goodPass(seen, roomNeeded(e), where);
+      for (const one of all) goodPass(one, roomNeeded(e), where);
     }
     assert.ok(passes.atStart > before, `no car in ${id} overtakes`);
   });
 
+for (const { id } of CITIES) {
   test(`cars in ${id} stay behind a cyclist before a sharp bend and in front of a bridge`, () => {
     useTown(id);
     const long = MAP.edgeList.filter((e) => !e.oneway && !e.noAI && !e.blane && e.lane[0].len > 150);
@@ -252,9 +270,9 @@ for (const { id } of CITIES) {
     const streets = MAP.edgeList.filter((e) => ['town', 'main', 'land'].includes(e.kind) && withoutStop(e));
     let overtakes = 0;
     for (const e of evenly(streets, 4))
-      for (const oncoming of [null, 90, 160]) {
-        const { passed, room, crash, faults } = demoBehindRider(e, 0, oncoming);
-        const where = `${id} ${e.id} with ${oncoming ? `a car ${oncoming} m ahead` : 'an empty road'}`;
+      for (const about of [{}, { two: true }, { oncoming: 90 }, { oncoming: 160 }]) {
+        const { passed, room, crash, faults } = demoBehindRider(e, 0, about);
+        const where = `${id} ${e.id} with ${JSON.stringify(about)}`;
         assert.deepEqual([crash, faults], [null, []], where);
         if (!passed) continue;
         overtakes++;
@@ -356,36 +374,72 @@ const STREETS = [
   { on: 'country', what: 'outside town', metres: [80, 180, 280, 380, 480, 580, 680, 780, 880, 980], kmh: 90 },
 ];
 
-for (const { on, what, metres, kmh } of STREETS)
-  for (const who of ['car', 'learner'])
-    test(`${what} a car overtakes only when an oncoming ${who} is far enough away`, () => {
-      useSceneTown();
-      const e = streetOf(on);
-      const count = { before: 0, after: 0 };
-      for (const away of metres) {
-        clearRoad();
-        const start = e.lane[1].len - (40 - BEHIND) - away;
-        if (who === 'learner') putCar(e, 1, away + 40 - BEHIND, ms(kmh));
-        const scene = riderAndCar(e, 0, 40);
-        const coming = who === 'learner' ? P : onLane('car', e, 1, start, { ...DRIVES, v: ms(kmh) });
-        const { seen, look } = watchPass(scene);
-        const middle = (v) => e.poly.project(v.x, v.z).d;
-        run(60, (t) => {
-          if (who === 'learner') moveTo(e.lane[1], Math.min(start + ms(kmh) * t, e.lane[1].len), ms(kmh));
-          const { along } = seenFrom(scene.car, coming);
-          const gap = along - (scene.car.len + coming.len) / 2;
-          const where = `${away} m, a gap of ${gap.toFixed(0)} m`;
-          if (gap > 0 && middle(scene.car) < scene.car.wid / 2)
-            assert.ok(gap / (scene.car.v + coming.v) > 1.5, `${where}: still on the other side of the road`);
-          if (coming.lead === scene.car) assert.ok(coming.acc >= -1.5, `${where}: the other car must brake`);
-          if (!look()) return false;
-          count[gap > 0 ? 'before' : 'after']++;
-          return true;
-        });
-        if (seen.passed) goodPass(seen, roomNeeded(e), `${what}, ${away} m`);
-      }
-      assert.ok(count.before && count.after, `${JSON.stringify(count)} overtake before and after the ${who}`);
+const MEETINGS = STREETS.flatMap((street) =>
+  ['car', 'learner'].flatMap((who) => CYCLISTS.map((cyclists) => ({ ...street, who, cyclists }))),
+);
+for (const { on, what, metres, kmh, who, cyclists } of MEETINGS)
+  test(`${what} a car overtakes ${cyclists} only when an oncoming ${who} is far enough away`, () => {
+    useSceneTown();
+    const e = streetOf(on);
+    const count = { before: 0, after: 0 };
+    for (const away of metres) {
+      clearRoad();
+      const start = e.lane[1].len - (40 - BEHIND) - away;
+      if (who === 'learner') putCar(e, 1, away + 40 - BEHIND, ms(kmh));
+      const scene = riderAndCar(e, 0, 40);
+      const coming = who === 'learner' ? P : onLane('car', e, 1, start, { ...DRIVES, v: ms(kmh) });
+      const { seen, look } = watchAll(scene.car, ridersOf(scene, cyclists));
+      const middle = (v) => e.poly.project(v.x, v.z).d;
+      run(60, (t) => {
+        if (who === 'learner') moveTo(e.lane[1], Math.min(start + ms(kmh) * t, e.lane[1].len), ms(kmh));
+        const { along } = seenFrom(scene.car, coming);
+        const gap = along - (scene.car.len + coming.len) / 2;
+        const where = `${away} m, a gap of ${gap.toFixed(0)} m`;
+        if (gap > 0 && middle(scene.car) < scene.car.wid / 2)
+          assert.ok(gap / (scene.car.v + coming.v) > 1.5, `${where}: still on the other side of the road`);
+        if (coming.lead === scene.car) assert.ok(coming.acc >= -1.5, `${where}: the other car must brake`);
+        if (!look()) return false;
+        count[gap > 0 ? 'before' : 'after']++;
+        return true;
+      });
+      if (seen.every(({ passed }) => passed))
+        for (const one of seen) goodPass(one, roomNeeded(e), `${what}, ${away} m`);
+    }
+    assert.ok(count.before && count.after, `${JSON.stringify(count)} overtake before and after the ${who}`);
+  });
+
+for (const { on, what } of STREETS)
+  test(`${what} a car overtakes two cyclists who ride one behind the other in one go`, () => {
+    useSceneTown();
+    clearRoad();
+    const e = streetOf(on);
+    const scene = riderAndCar(e, 0, 60);
+    const { car } = scene;
+    const { seen, look } = watchAll(car, ridersOf(scene, 'two cyclists'));
+    let starts = 0;
+    let before = null;
+    run(PASS_TAKES, () => {
+      if (car.over && !before) starts++;
+      before = car.over;
+      return look();
     });
+    assert.deepEqual([seen.map(({ passed }) => passed), starts], [[true, true], 1]);
+    for (const one of seen) goodPass(one, roomNeeded(e), what);
+  });
+
+test('a car comes back between two cyclists who ride far apart', () => {
+  useSceneTown();
+  clearRoad();
+  const { rider, car } = riderAndCar(streetOf('country'), 0, 40);
+  const front = riderInFront(rider, 120);
+  let between = false;
+  run(60, () => {
+    between ||= seenFrom(rider, car).along > 5 && seenFrom(front, car).along < -5 && outOf(car) < 0.2;
+    return seenFrom(front, car).along > 10;
+  });
+  assert.ok(between, 'it stays on the left');
+  assert.ok(seenFrom(front, car).along > 10, 'it overtakes the second cyclist too');
+});
 
 const DOUBLE_LINE = { markings: [{ lines: 'double', start: 0, end: 1 }] };
 const ROADWORKS = { narrow: { s0: 330, s1: 345, side: 1 } };

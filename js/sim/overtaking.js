@@ -14,6 +14,7 @@ const SIGNAL = 1;
 const SIDEWAYS = { speed: 1.3, steep: 0.17, gain: 1.2 };
 const PULL = { gain: 1.8, brake: -1.2 };
 const AHEAD_BEFORE_BACK = 8;
+const TOGETHER = 60;
 const RODE_AWAY = 5;
 const REHEARSAL = { step: 0.25, longest: 25 };
 const BEFORE_JUNCTION = { town: 25, country: 50, seconds: 2.5 };
@@ -201,11 +202,21 @@ const metresAhead = (v, w) => {
 };
 const riderPace = (w) => Math.max(w.v, w.vb);
 
-function rehearse(v, w, v0, want, wait) {
+function ridersFrom(TR, v, w) {
+  const further = (W) => metresAhead(v, W) - metresAhead(v, w);
+  const others = TR.veh.filter(
+    (W) => W.e === w.e && W.idx === w.idx && !W.conn && isRider(W) && further(W) > 0 && further(W) < TOGETHER,
+  );
+  return [w, ...others.sort((a, b) => further(a) - further(b))];
+}
+
+function rehearse(v, riders, v0, want, wait) {
   const { step } = REHEARSAL;
   const at = { lo: v.lo, q: v.over?.q || 0 };
+  const w = riders[0];
   const beside = (v.len + w.len) / 2;
-  const pace = riderPace(w);
+  const allOfThem = metresAhead(v, riders.at(-1)) - metresAhead(v, w);
+  const pace = Math.max(...riders.map(riderPace));
   let speed = clamp(v.v + v.acc * wait, Math.min(v.v, pace), Math.max(v.v, v0));
   let metres = ((v.v + speed) / 2) * wait;
   let ahead = metresAhead(v, w) + pace * wait - metres;
@@ -216,7 +227,7 @@ function rehearse(v, w, v0, want, wait) {
     sideStep(at, back ? 0 : want, speed, step);
     metres += speed * step;
     ahead += (pace - speed) * step;
-    back ||= ahead < -(beside + AHEAD_BEFORE_BACK);
+    back ||= ahead + allOfThem < -(beside + AHEAD_BEFORE_BACK);
     if (back && at.lo < 0.2) return { seconds: t, metres, speed };
   }
   return null;
@@ -264,14 +275,14 @@ const onTheWay = ({ x, z }, parts) => parts.some(({ poly }) => poly.project(x, z
 
 const roomBehind = (run, share) => ((1 + share) / 2) * (FOLLOW.metres + FOLLOW.seconds * run.speed);
 
-function roadFree(TR, v, w, road, run, across, limit, share) {
+function roadFree(TR, v, riders, road, run, across, limit, share) {
   const front = run.metres + v.len / 2;
   const meets = (d, half, speed) =>
     d - half - front < speed * run.seconds + share * COMING.seconds * (speed + run.speed);
   const inTheWay = (d, half, speed) => d - half + 0.8 * speed * run.seconds < front + roomBehind(run, share);
-  const rider = metresAhead(v, w);
+  const rider = metresAhead(v, riders[0]);
   for (const W of TR.veh) {
-    if (W === v || W === w || W.isGhost) continue;
+    if (W === v || riders.includes(W) || W.isGhost) continue;
     const half = W.len / 2;
     const going = goingAt(W, road.parts);
     if (W.type === 'bike' && !W.carLane && (going == null || !needsWholeStreet(W))) continue;
@@ -305,15 +316,15 @@ function learnerClear(v, w, P, run, limit, share) {
   return away > speed * run.seconds + share * COMING.seconds * (speed + run.speed);
 }
 
-function planned(v, w) {
+function planned(v, riders) {
   const rural = country(v.e);
-  const want = ridesAt(w) + (v.wid + w.wid) / 2 + (rural ? ROOM.country : ROOM.town);
-  return { want, rural, limit: v.e.limit };
+  const want = Math.max(...riders.map(ridesAt)) + (v.wid + riders[0].wid) / 2 + (rural ? ROOM.country : ROOM.town);
+  return { riders, want, rural, limit: v.e.limit };
 }
 
-function mayPass(TR, v, w, v0, wait, share = 1) {
-  const plan = v.over || planned(v, w);
-  const run = rehearse(v, w, v0, plan.want, wait);
+function mayPass(TR, v, riders, v0, wait, share = 1) {
+  const plan = v.over || planned(v, riders);
+  const run = rehearse(v, riders, v0, plan.want, wait);
   if (!run) return null;
   const spare = share * Math.max(BEFORE_JUNCTION[plan.rural ? 'country' : 'town'], BEFORE_JUNCTION.seconds * run.speed);
   const reach = run.metres + spare + v.len / 2;
@@ -325,9 +336,9 @@ function mayPass(TR, v, w, v0, wait, share = 1) {
   const limit = ms(limitNow(road.e, SIM.env));
   const sight = run.metres + (way.across ? limit * run.seconds : spare);
   if (share === 1 && !seesAlong(extended(road, sight))) return null;
-  if (!learnerClear(v, w, TR.player, run, limit, share)) return null;
+  if (!learnerClear(v, riders[0], TR.player, run, limit, share)) return null;
   if (TR.trams.length && tramComes(TR, v, run, limit, share)) return null;
-  if (!roadFree(TR, v, w, road, run, way.across, limit, share)) return null;
+  if (!roadFree(TR, v, riders, road, run, way.across, limit, share)) return null;
   return plan;
 }
 
@@ -337,16 +348,18 @@ function considers(TR, v, v0) {
   if (v.situation || v.pull || v.siren || v.waiting || v.sb > 0) return;
   if (v0 < riderPace(w) + FASTER || w.v < 2 || Math.cos(w.h - v.h) < 0.9) return;
   v.overT = TR.time + LOOK_EVERY;
-  const plan = mayPass(TR, v, w, v0, SIGNAL);
-  if (plan) v.over = { ...plan, w, from: metresAhead(v, w), q: 0, st: 'signal', t: 0, backAt: Infinity };
+  const all = ridersFrom(TR, v, w);
+  let plan = null;
+  for (let n = 1; !plan && n <= all.length; n++) plan = mayPass(TR, v, all.slice(0, n), v0, SIGNAL);
+  if (plan) v.over = { ...plan, from: metresAhead(v, w), q: 0, st: 'signal', t: 0, backAt: Infinity };
 }
 
 function staysBehind(TR, v, v0, gap) {
   const O = v.over;
-  const closing = v.v - O.w.v;
+  const closing = v.v - O.riders[0].v;
   if (gap < 2 + (Math.max(0, closing) * closing) / 4 || TR.time < v.overT) return false;
   v.overT = TR.time + LOOK_EVERY;
-  return !mayPass(TR, v, O.w, v0, O.st === 'signal' ? SIGNAL - O.t : 0, UNDER_WAY);
+  return !mayPass(TR, v, O.riders, v0, O.st === 'signal' ? SIGNAL - O.t : 0, UNDER_WAY);
 }
 
 export function overtakeStep(TR, v, v0, dt) {
@@ -354,11 +367,12 @@ export function overtakeStep(TR, v, v0, dt) {
   const O = v.over;
   if (!O) return v0;
   O.t += dt;
-  const { w } = O;
+  const [w, last] = [O.riders[0], O.riders.at(-1)];
   const ahead = metresAhead(v, w);
   const beside = (v.len + w.len) / 2;
   const gap = ahead - beside;
-  const past = ahead < -(beside + AHEAD_BEFORE_BACK);
+  const toLast = metresAhead(v, last) + beside + AHEAD_BEFORE_BACK;
+  const past = toLast < 0;
   const rodeAway = ahead > O.from + RODE_AWAY;
   if (O.st !== 'back' && (past || w.dead || rodeAway || staysBehind(TR, v, v0, gap))) {
     if (!past) v.overT = TR.time + AGAIN;
@@ -368,7 +382,7 @@ export function overtakeStep(TR, v, v0, dt) {
     }
     O.st = 'back';
   } else if (O.st === 'signal' && O.t >= SIGNAL) O.st = 'out';
-  if (O.st !== 'back') O.backAt = ((ahead + beside + AHEAD_BEFORE_BACK) / Math.max(1.5, v.v - w.v)) * v.v;
+  if (O.st !== 'back') O.backAt = (toLast / Math.max(1.5, v.v - w.v)) * v.v;
   if (O.st !== 'signal') {
     const at = { lo: v.lo, q: O.q };
     sideStep(at, O.st === 'back' ? 0 : O.want, v.v, dt);
@@ -389,7 +403,7 @@ export function overtakeStep(TR, v, v0, dt) {
 }
 
 export function calmBrake({ over, v, lead, leadGap }, acc) {
-  if (over?.st !== 'back' || lead !== over.w) return acc;
+  if (over?.st !== 'back' || !over.riders.includes(lead)) return acc;
   const closing = Math.max(0, v - lead.v);
   const needed = closing ** 2 / (2 * Math.max(0.5, leadGap - FOLLOW.metres));
   return Math.max(acc, -Math.max(FOLLOW.brake, FOLLOW.spare * needed));
