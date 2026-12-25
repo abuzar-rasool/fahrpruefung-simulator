@@ -9,6 +9,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
 
 ### Fixed
+- **Passing a cyclist.** It is a mistake when you move back in too early and the cyclist must brake hard.
 - **Paved streets at night.** On computers without WebGPU, street lamps and headlights now light up paving stones and kerbs too.
 - **Car lights on bridges.** At night headlights, tail lights and brake lights now also shine on bridges, ramps and in underpasses. Your own headlights light the road there.
 - **Clear view at night.** White railings, lane markings and wet roads near the car no longer put a grey fog over the dashboard and bonnet.
@@ -22,6 +23,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
+- **Radfahrer überholen.** Es ist ein Fehler, wenn du zu früh wieder einscherst und der Radfahrer stark bremsen muss.
 - **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.

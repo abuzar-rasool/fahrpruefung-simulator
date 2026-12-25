@@ -581,6 +581,19 @@ export const SCENES = [
     careless: pastCyclistOutsideTown(2.2),
   },
   {
+    fault: 'bikecut',
+    when: 'moves back in right in front of a cyclist and slows down',
+    ...aroundCyclist,
+    careless: {
+      keepsBack: false,
+      kmh: (D) => (D.front > 117 ? 6 : 30),
+      moves: [
+        { at: 60, by: -2.6, over: 30 },
+        { at: 117, by: 2.6, over: 20 },
+      ],
+    },
+  },
+  {
     fault: 'bikefollow',
     when: 'sticks to the back wheel of a cyclist',
     from: 'townStreet',
