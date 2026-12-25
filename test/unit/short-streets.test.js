@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState, splitFlows } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
-import { P } from '../../js/sim/player.js';
-import { useTown } from '../helpers/district.js';
+import { P, playerReset } from '../../js/sim/player.js';
+import { TR, mkVeh, navInfo, placeOnLane, setPose, stepVeh, trafficInit } from '../../js/sim/traffic.js';
+import { DT, useTown } from '../helpers/district.js';
 
 const STEP = 0.5;
 const SEVERAL_CYCLES = 300;
@@ -62,7 +63,45 @@ function passEachOther(n, a, b) {
   return a.in !== b.in && a.out !== b.out && !oneWaits;
 }
 
+const VERY_SHORT = 5;
+const FIRM_BRAKE = 7.5;
+const endOf = ({ out, outIdx }) => (outIdx ? out.na : out.nb);
+const givesWay = (n, e) => n.type === 'rvl' || (n.type === 'prio' && !n.prio.includes(e.id));
+const intoVeryShortStreet = (c) =>
+  c.out.lane[c.outIdx].len < VERY_SHORT && c.in.lane[c.inIdx].len > 25 && givesWay(endOf(c), c.out);
+
+function speedInto(c) {
+  playerReset(-9999, -9999, 0, 0);
+  trafficInit(P);
+  Object.assign(TR, { veh: [], peds: [], trams: [], bus: null, player: null, time: 0, density: 0, spawnT: 1e9 });
+  const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+  const v = Object.assign(mkVeh('car'), { aggr: false, v0f: 1 });
+  placeOnLane(v, c.in, c.inIdx, Math.max(2.5, lane.len - 60));
+  Object.assign(v, { next: c, after: null, poly: lane, v: 7 });
+  setPose(v);
+  TR.veh.push(v);
+  for (let t = 0; t < 90; t += DT) {
+    TR.time += DT;
+    navInfo(v);
+    stepVeh(v, DT);
+    if (v.conn === c && v.s + v.len / 2 >= c.poly.len) return v.v;
+    if (!v.conn && v.e === c.out) return v.v;
+  }
+  return 0;
+}
+
 for (const { id } of CITIES) {
+  test(`${id}: other cars come so slowly into a very short street that they can stop at its end`, () => {
+    useTown(id);
+    const tooFast = junctions()
+      .flatMap(carWays)
+      .filter(intoVeryShortStreet)
+      .map((c) => ({ way: c.id, metres: c.out.lane[c.outIdx].len, speed: speedInto(c) }))
+      .filter(({ metres, speed }) => speed ** 2 / (2 * FIRM_BRAKE) > metres)
+      .map(({ way, metres, speed }) => `${way} ${metres.toFixed(1)} m, ${speed.toFixed(1)} m/s`);
+    assert.deepEqual(tooFast, []);
+  });
+
   test(`${id}: cars that turn past each other at a short street have room for both`, () => {
     useTown(id);
     const tight = junctions().flatMap((n) => {
