@@ -10,6 +10,8 @@ import { TR, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { useRoute } from '../helpers/mock-test.js';
 import { driveWithCare, driveWithoutLooking, placesOnMap } from '../helpers/planned-place.js';
 import {
+  brakeForRed,
+  cycleLaneEndsAt,
   cyclistBehind,
   isBeside,
   laneTo,
@@ -46,10 +48,10 @@ const besideCycleLane = (c) => situationOf('bikeRight').who(c);
 const cyclistIsGone = (bike) => !!bike.lastConn && !bike.conn;
 const followsClose = (_, seconds) => seconds > 3.5;
 
-function ridesSafely({ gap, edge, brake }, where) {
+function ridesSafely({ gap, edge, brake }, where, most = 3) {
   assert.ok(gap > 0.2, `${where}: ${gap.toFixed(2)} m to a car`);
   assert.ok(edge > 0.25, `${where}: ${edge.toFixed(2)} m to the edge of the road`);
-  assert.ok(brake > -3, `${where}: brakes with ${brake.toFixed(1)} m/s²`);
+  assert.ok(brake > -most, `${where}: brakes with ${brake.toFixed(1)} m/s²`);
 }
 
 function goesFirst({ beside, first, faults }, where) {
@@ -132,6 +134,31 @@ for (const city of cities)
       if (tried) citiesWith.set(name, citiesWith.get(name) + 1);
       else t.skip('no such place');
     });
+
+const LANE_ENDS =
+  'where the cycle lane ends at a red light, a cyclist rides on or waits behind the learner, always calmly';
+const USUAL_STOP = 5;
+citiesWith.set(LANE_ENDS, 0);
+for (const city of cities)
+  test(`${city.id}: ${LANE_ENDS}`, (t) => {
+    useRoute(city, 1);
+    trafficInit(P);
+    const places = waysAtLights().filter((c) => c.turn === 'straight' && cycleLaneEndsAt(c) && laneTo(c).len > 100);
+    const tried = places.slice(0, PLACES).flatMap((c) =>
+      [2, 10, 18].flatMap((stop) =>
+        [4, 14, 24].map((behind) => {
+          const seen = brakeForRed(c, { stop, behind });
+          if (!seen.found) return false;
+          const where = `${c.id}, ${behind} m behind a learner who stops ${stop} m before the line`;
+          ridesSafely(seen, where, USUAL_STOP);
+          assert.deepEqual(seen.faults, [], where);
+          return true;
+        }),
+      ),
+    );
+    if (tried.some(Boolean)) citiesWith.set(LANE_ENDS, citiesWith.get(LANE_ENDS) + 1);
+    else t.skip('no such place');
+  });
 
 const CARS_AFTER_GREEN = 12;
 function queueWithCyclist(c) {
