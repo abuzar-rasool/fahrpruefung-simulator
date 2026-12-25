@@ -6,7 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## 2.6.0 (2026-12-26)
 
-[FaazAbidi](https://github.com/FaazAbidi) made the check of every pull-out, the lights on bridges and paved streets, the tunnels without lamps and the new railings. Thank you!
+[FaazAbidi](https://github.com/FaazAbidi) made the short shoulder check, the check of every pull-out, the lights on bridges and paved streets, the tunnels without lamps and the new railings. Thank you!
 
 ### New
 - **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
@@ -66,6 +66,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Kurz auf Deutsch
 - **Frankfurt und Offenbach sind eine Karte.** Fahr von einer Stadt in die andere. Die Karte lädt während der Fahrt.
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
+- **Kurzer Schulterblick.** Während der Fahrt kommt der Blick nach etwa einer halben Sekunde von selbst zurück. Mit Tasten bleibt das Lenkrad in der Kurve ruhig, solange du zur Seite schaust.
 - **Radfahrer überholen.** Es ist ein Fehler, wenn du zu früh wieder einscherst und der Radfahrer stark bremsen muss.
 - **Gleichmäßige Bewegung.** Lenkrad, Reifenlinien auf der Straße und Fußgänger auf der Fahrbahn ruckeln nicht mehr. Das hilft bei Bildschirmen mit 60, 120 und 144 Hz.
 - **Früher im Menü.** Auf Computern mit WebGPU erscheint das Menü rund 5 Sekunden früher. Das Spiel bereitet die Straße dahinter vor. Startest du sofort, siehst du, wie weit es ist.
