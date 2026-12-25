@@ -8,7 +8,7 @@ import { INPUT, inputLoadMap } from '../../js/input/controls.js';
 import { startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR } from '../../js/sim/traffic.js';
+import { TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
 import { useTown } from '../helpers/district.js';
 import { gameBot } from '../helpers/testbot.js';
 
@@ -35,7 +35,7 @@ function sharpestTurns(bot) {
     .slice(0, SAMPLE);
 }
 
-function botBefore(c) {
+function botBefore(c, runUp = RUN_UP) {
   const bot = gameBot();
   inputLoadMap(null);
   INPUT.held.clear();
@@ -46,7 +46,7 @@ function botBefore(c) {
   startSimDrive('free', true, {
     edgeId: c.in.id,
     dir: c.inIdx,
-    s: c.in.lane[c.inIdx].len - RUN_UP,
+    s: c.in.lane[c.inIdx].len - runUp,
     plan: [{ node: c.node.id, out: c.out.id, said: true, said2: true }],
   });
   P.hand = false;
@@ -129,4 +129,47 @@ test('the test bot that had to stop with its nose over the line stays there when
     }
   }
   assert.ok(over >= 6, `only ${over} stops over the line`);
+});
+
+const PASSING = { runUp: 80, ahead: 22, places: 3 };
+
+function rightTurnsWithCyclists() {
+  const open = (c) => !c.bike && !c.closed && !c.in.noAI && !c.out.noAI;
+  const list = MAP.nodeList
+    .filter((n) => n.type === 'prio' || n.type === 'light')
+    .flatMap((n) => n.conns.filter((c) => open(c) && c.turn === 'right' && c.in.advisory))
+    .map((c) => ({ c, on: c.node.conns.find((q) => open(q) && q.in === c.in && q.turn === 'straight') }))
+    .filter(({ c, on }) => on && c.in.lane[c.inIdx].len > PASSING.runUp + 5);
+  return list.filter((_, i) => i % Math.ceil(list.length / PASSING.places) === 0);
+}
+
+function turnsRightNearCyclist({ c, on }) {
+  const bot = botBefore(c, PASSING.runUp);
+  const rider = Object.assign(mkVeh('bike'), { v: 4.5, vb: 4.5 });
+  placeOnLane(rider, c.in, c.inIdx, c.in.lane[c.inIdx].len - PASSING.runUp + PASSING.ahead);
+  if (rider.carLane) Object.assign(rider, { next: on, after: null });
+  let passed = false;
+  bot.run(() => {
+    Object.assign(TR, { veh: rider.dead ? [] : [rider], peds: [], parked: [] });
+    const ahead = (rider.x - P.x) * Math.cos(P.h) + (rider.z - P.z) * Math.sin(P.h);
+    passed ||= !P.jx && P.e === c.in && ahead < 0;
+    return P.e === c.out && !P.jx;
+  }, LONGEST);
+  return { passed, through: P.e === c.out, faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code) };
+}
+
+test('the test bot stays behind a cyclist before it turns right', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    useTown(id, 1);
+    for (const place of rightTurnsWithCyclists()) {
+      driven++;
+      assert.deepEqual(
+        turnsRightNearCyclist(place),
+        { passed: false, through: true, faults: [] },
+        `${id} ${place.c.id}`,
+      );
+    }
+  }
+  assert.ok(driven >= 9, `only ${driven} places`);
 });

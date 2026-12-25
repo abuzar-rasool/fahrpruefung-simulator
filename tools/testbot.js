@@ -383,6 +383,12 @@ window.BOT = {
     }
     return best;
   },
+  turnsRightBefore(w, room) {
+    const st = this.step0();
+    const c = !P.jx && !w.conn && st?.node === P.apNode?.id ? connFor(P.apNode, P.e, st.out) : null;
+    if (c?.turn !== 'right' || c.in !== w.e) return false;
+    return comesWhileTurning(w, room, P.apDist, ms(EX.limitNow) * (this.speedK || 0.9));
+  },
   behindBikes(pl, nx, s) {
     let pace = Infinity;
     for (const w of TR.veh) {
@@ -393,7 +399,7 @@ window.BOT = {
       const room = (beyond ? pl.len + beyond.s : here.s) - s - (P.len + w.len) / 2;
       const aside = beyond || P.jx ? 0 : learnerAside(P, [w]);
       const gap = Math.abs((beyond || here).d + aside) - (P.wid + w.wid) / 2;
-      if (room < -1 || gap >= bikeGapNeed(P.e, w)) continue;
+      if (room < -1 || (gap >= bikeGapNeed(P.e, w) && !this.turnsRightBefore(w, room))) continue;
       pace = Math.min(pace, Math.max(0, w.v + (room - 3 - w.v * 0.5) * 0.4));
     }
     return pace;
