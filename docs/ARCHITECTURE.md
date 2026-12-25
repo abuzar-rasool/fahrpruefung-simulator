@@ -273,7 +273,7 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
   (cyclists) and `serveStops`. A city has one bus at a time; it moves to the next stop ahead.
 - **Room beyond a junction.** Every car waits before a junction until there is room for it (`exitFull` in `js/sim/traffic.js`).
 - **A car with priority drives on** while the learner can still stop before its way, at every junction and before parked cars. `metresToStop`
-  (`js/sim/traffic.js`) works out where the learner will stand: with the braking of this moment, or with 1 second to react and 2 m/s². The car
+  (`js/sim/traffic.js`) works out where the learner will stand: with the braking of this moment, or below 9 km/h with calm braking. The car
   drives on when the learner stands at least 1.2 m from the middle of its way there (`ROLL.beside`), which is 0.3 m beside a car. Else it
   brakes. Roundabouts have their own rule. `node tools/priority_meetings.js [town]` counts how often the others brake, and whether they still
   brake when the learner takes their way.

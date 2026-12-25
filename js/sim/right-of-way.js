@@ -2,6 +2,7 @@ import { TR } from './traffic.js';
 
 const HARD = { ahead: 4, atLine: 5, tram: 1.3 };
 const MOVES = 1;
+const LASTS = { ahead: 0, atLine: 0.1 };
 const REMEMBERED = 2;
 const NEVER = -99;
 
@@ -20,7 +21,9 @@ export function brakesHardFor(W, P) {
 export function noteForced(P, isExcused) {
   for (const W of TR.veh) {
     if (P.v < 1) W.forced = null;
-    if (brakesHardFor(W, P) && !isExcused(W)) W.forced = { t: TR.time, atLine: W.waitsForLearner, inside: !!P.jx };
+    W.hardFrom = brakesHardFor(W, P) ? (W.hardFrom ?? TR.time) : null;
+    const hard = W.hardFrom != null && TR.time - W.hardFrom >= (W.waitsForLearner ? LASTS.atLine : LASTS.ahead);
+    if (hard && !isExcused(W)) W.forced = { t: TR.time, atLine: W.waitsForLearner, inside: !!P.jx };
     else if (hadToBrake(W) && W.brakesFor === P) W.forced.t = TR.time;
   }
 }

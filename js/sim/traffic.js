@@ -818,11 +818,11 @@ const taskSite = (x, z) =>
     return hyp(x - n.x, z - n.z) < 38;
   });
 
-const ROLL = { slow: 1, push: 1, reacts: 1, brakes: 2, eases: 1.15, spare: 0.1, creeps: 2, beside: 1.2 };
+const ROLL = { creeps: 1, slow: 2.5, push: 1, reacts: 1, brakes: 2, eases: 1.25, spare: 0.1, close: 2, beside: 1.2 };
 function metresToStop({ v, acc }) {
-  const calmly = acc < ROLL.push ? v * ROLL.reacts + (v * v) / (2 * ROLL.brakes) : Infinity;
+  const calmly = v < ROLL.slow && acc < ROLL.push ? v * ROLL.reacts + (v * v) / (2 * ROLL.brakes) : Infinity;
   const asNow = acc < 0 ? (v * v) / (-2 * acc) : Infinity;
-  return Math.min(v < ROLL.slow ? v * 2 : calmly, asNow * ROLL.eases + v * ROLL.spare);
+  return Math.min(v < ROLL.creeps ? v * 2 : calmly, asNow * ROLL.eases + v * ROLL.spare);
 }
 function staysBeside(body, poly) {
   for (let s = 0; s <= poly.len; s += 0.5) {
@@ -834,7 +834,7 @@ function staysBeside(body, poly) {
 function learnerStopsShortOfPath(P, c, r) {
   const room = r[0] - P.s - P.len / 2;
   const gives = yieldsTo(P.conn, c);
-  if (!gives && P.v < ROLL.slow) return P.v * 2 < room;
+  if (!gives && P.v < ROLL.creeps) return P.v * 2 < room;
   if (!gives && (P.conn.turn !== 'left' || P.conn.node.type !== 'light')) return false;
   const metres = metresToStop(P);
   if (metres < room) return true;
@@ -845,7 +845,7 @@ export function waitsBeforeNarrow(P, e) {
   if (P.dir !== (side < 0 ? 1 : 0)) return false;
   const room = (P.dir === 0 ? s0 - P.es : P.es - s1) - P.len / 2;
   const metres = metresToStop(P);
-  return metres < Math.max(-1, room) + ROLL.creeps && staysBeside(learnerAfter(P, metres), e.lane[1 - P.dir]);
+  return metres < Math.max(-1, room) + ROLL.close && staysBeside(learnerAfter(P, metres), e.lane[1 - P.dir]);
 }
 
 const ROOM_SLOW = 2.5;
