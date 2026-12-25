@@ -569,9 +569,9 @@ async function picturesReady() {
 }
 function compileMirror() {
   const [mirror] = cockpit.mirrors;
-  if (!mirror) return;
+  if (!mirror) return null;
   mirrorsReady = false;
-  compileView(mirror.rt, mirror.cam)
+  return compileView(mirror.rt, mirror.cam)
     .catch(() => {})
     .then(() => (mirrorsReady = true));
 }
@@ -604,14 +604,16 @@ async function warmNative(onStep) {
   onStep(1, WARM_STEPS);
   const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
   const clear = warmStandIns(scene);
+  let mirror;
   try {
     await compileView(sceneTarget(), camera);
     onStep(2, WARM_STEPS);
-    compileMirror();
+    mirror = compileMirror();
   } finally {
     clear();
     cool?.();
   }
+  await mirror;
   const driverView = () => pipelines.drawUntilReady(() => render(SIM.state === 'street', undefined, true));
   await practiseCrash(fleetCars(), VR.list ?? [], driverView, rest);
   onStep(3, WARM_STEPS);
