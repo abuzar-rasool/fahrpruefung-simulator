@@ -13,6 +13,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **First mock test.** For new players *With hints* is on the first time. You can switch it off.
 - **Fewer questions at the start.** The game asks a new player about the camera only after the first drive.
 - **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
+- **Street lamps at night.** Streets in town have lamps, also living streets without a pavement. Streets outside town and the Autobahn are dark.
 - **Railings on bridges.** Bridges at street level have a railing now, for example the Untere Brücke in Bamberg.
 - **Real rivers.** The water lies below the street, with quay walls in town and green banks outside. It has waves and mirrors the sky, the sun and the lamps.
 
@@ -23,6 +24,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
 - **Nach einer nicht bestandenen Probeprüfung weiterfahren.** Beendet der Prüfer die Probeprüfung oder gibt es einen Unfall, fährst du den Rest der Strecke als Übung. Das Ergebnis bleibt. Am Ende siehst du die Fehler beider Teile.
 - **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
+- **Straßenlampen bei Nacht.** Straßen im Ort haben Lampen, auch Spielstraßen ohne Gehweg. Straßen außerorts und die Autobahn sind dunkel.
 - **Geländer an Brücken.** Auch Brücken auf Straßenhöhe haben jetzt ein Geländer, zum Beispiel die Untere Brücke in Bamberg.
 - **Echte Flüsse.** Das Wasser liegt unter der Straße, mit Kaimauern in der Stadt und grünen Ufern draußen. Es hat Wellen und spiegelt Himmel, Sonne und Lampen.
 - **Leichter lenken mit der Tastatur.** Kurzes Drücken wirkt früher, und das Lenkrad kommt schneller zurück. Du bleibst leichter in deiner Spur.

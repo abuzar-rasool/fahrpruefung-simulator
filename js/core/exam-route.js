@@ -4,6 +4,7 @@ import { OpenList } from './open-list.js';
 import { loopRoads } from './open-roads.js';
 import { ringsOf } from './roundabouts.js';
 import { liesOnOtherRoad, preferred } from './shared-lanes.js';
+import { isOutside } from './town-limits.js';
 import { hyp, ms, mulberry32 } from './util.js';
 
 export const EXAM = {
@@ -171,7 +172,6 @@ export function planSeconds(M, e, metres, plan, abSecs) {
   return secs;
 }
 
-export const isOutside = (e) => (e.outside ?? e.kind === 'land') || e.kind === 'motorway' || e.kind === 'ramp';
 export function outsideSeconds(M, from, plan, abSecs = 0) {
   let secs = 0;
   let at = from;
