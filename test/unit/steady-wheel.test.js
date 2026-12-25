@@ -67,11 +67,11 @@ test('without a look the wheel goes back at once, as before', () => {
   assert.ok(P.wheel < wheel / 2, `${wheel} → ${P.wheel}`);
 });
 
-test('a key held through the look does not turn the wheel further', () => {
+test('a steering key held through the look still steers', () => {
   inARightTurn();
   const wheel = startToLook();
   drive(0.5, keys({ right: true }));
-  assert.equal(P.wheel, wheel);
+  assert.ok(P.wheel > wheel + 1, `${wheel} → ${P.wheel}`);
 });
 
 test('the opposite key and a key pressed again work at once during the look', () => {
