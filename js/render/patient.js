@@ -1,4 +1,5 @@
 const STEP_MS = 8;
+const SHADER_STEP_MS = 24;
 
 export function patientPipelines(backend) {
   const create = backend.createRenderPipeline;
@@ -32,10 +33,17 @@ export function patientPipelines(backend) {
     },
   };
 }
-export function wholeShaders(nodes, nothingIsDrawn = () => false) {
+export function wholeShaders(nodes, mayPause = () => false) {
   const inSteps = nodes.getForRenderAsync;
-  nodes.getForRenderAsync = async (renderObject, pause) =>
-    nothingIsDrawn() ? inSteps.call(nodes, renderObject, pause) : nodes.getForRender(renderObject);
+  nodes.getForRenderAsync = async (renderObject, pause) => {
+    if (!mayPause()) return nodes.getForRender(renderObject);
+    let from = performance.now();
+    return inSteps.call(nodes, renderObject, async () => {
+      if (performance.now() - from < SHADER_STEP_MS) return;
+      await pause();
+      from = performance.now();
+    });
+  };
 }
 export function drawnInShares(renderer) {
   const whole = renderer.renderObject;
