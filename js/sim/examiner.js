@@ -2922,7 +2922,7 @@ function takesWayOf(its, own) {
 const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W.forced.inside;
 export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
 const letsLearnerGo = (W) =>
-  !!EX.rowStill?.since.has(W.id) || (!W.waitsForLearner && TR.time - (W.waitedAt ?? -9) < 2.5);
+  !!EX.rowStill?.since.has(W.id) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
 function cutIn(W) {
   if (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb()) return false;
   exFault(
