@@ -539,11 +539,15 @@ function programsReady(materials, onReady) {
     check();
   });
 }
+let compiling = null;
 async function compileView(target, eye, onProgress = null) {
+  while (compiling) await compiling;
   SIM.sun.shadow.needsUpdate = true;
   renderer.setRenderTarget(target);
   const compiled = renderer.compileAsync(scene, eye, null, onProgress);
   renderer.setRenderTarget(null);
+  const free = () => (compiling = null);
+  compiling = compiled.then(free, free);
   await compiled;
 }
 function drawOnePoint() {
