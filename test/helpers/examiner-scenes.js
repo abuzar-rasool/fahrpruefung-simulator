@@ -22,12 +22,14 @@ import {
   leavingWithoutLook,
   rocking,
   stoppingEarly,
+  settingOffWithout,
   without,
+  withoutLookBack,
   withoutShoulderChecks,
 } from './scene-tasks.js';
 import { closeRoad, layRails, streetId, streetOf } from './scene-town.js';
 
-const across = (junction, back = 70) => ({ from: junction + '.west', to: junction + '.east', back });
+export const across = (junction, back = 70) => ({ from: junction + '.west', to: junction + '.east', back });
 const right = (junction, back = 90) => ({ from: junction + '.west', to: junction + '.south', back });
 const left = (junction, back = 90) => ({ from: junction + '.west', to: junction + '.north', back });
 const NO_SIGNAL = { signal: false };
@@ -146,6 +148,74 @@ const outOfBay = {
     { at: 5, by: -2.525, over: 12 },
   ],
 };
+export const kerbStop = {
+  from: 'townStreet',
+  stopShort: 200,
+  moves: [
+    { at: 60, by: 0.4, over: 15 },
+    { at: 83, by: -0.4, over: 8 },
+  ],
+  stands: { at: 81, seconds: 6 },
+};
+export const leftKerbOfOneWay = {
+  ...kerbStop,
+  from: 'oneway.north',
+  stopShort: 100,
+  moves: [
+    { at: 60, by: -0.8, over: 15 },
+    { at: 83, by: 0.8, over: 10 },
+  ],
+};
+export const outOfLayBy = {
+  ...outOfBay,
+  traffic: () => {
+    EX.started = true;
+  },
+  stands: { at: 8, seconds: 4 },
+};
+export const afterEmergencyStop = {
+  from: 'townStreet',
+  stopShort: 60,
+  traffic: () => {
+    EX.task = { type: 'gb', st: 0, t: EX.t, edge: streetId('townStreet') };
+  },
+  careful: {
+    kmh: 30,
+    act: (D, h, pad) => {
+      if (EX.task?.st === 2) Object.assign(pad, { gas: 0, brake: 1 });
+    },
+  },
+};
+const PULLS_OUT = [
+  { when: 'pulls out from the kerb after a stop', ...kerbStop },
+  { when: 'pulls out from the left kerb of a one-way street', ...leftKerbOfOneWay },
+  { when: 'pulls out of a parking place beside the lane', ...outOfLayBy },
+  { when: 'sets off after the emergency stop', ...afterEmergencyStop },
+];
+const FORGETS = [
+  { fault: 'pullInd', what: 'indicating', careless: NO_SIGNAL, frame: (f) => ({ ...f, ind: 0 }) },
+  {
+    fault: 'pullMir',
+    what: 'a look in the mirror',
+    careless: NO_MIRROR,
+    frame: (f) => ({ ...f, looks: f.looks.filter((look) => look !== 'mirror') }),
+  },
+  {
+    fault: 'pullSh',
+    what: 'a shoulder check',
+    careless: NO_SHOULDER,
+    frame: (f) => ({ ...f, looks: f.looks.filter((look) => look === 'mirror') }),
+  },
+];
+const PULL_OUT_SCENES = FORGETS.flatMap(({ fault, what, careless, frame }) => [
+  ...PULLS_OUT.map((scene) => ({ ...scene, fault, when: scene.when + ' without ' + what, careless })),
+  {
+    task: 'turn',
+    fault,
+    when: 'sets off after reversing into the side street without ' + what,
+    careless: settingOffWithout(frame),
+  },
+]);
 const busTurnsOutAt = (seconds) => () => {
   TR.bus.shift = (26 - 12 - TR.time - seconds + 128) % 64;
 };
@@ -264,6 +334,7 @@ export const SCENES = [
   },
   { fault: 'pullMir', when: 'pulls out from the kerb without a look in the mirror', ...outOfBay, careless: NO_MIRROR },
   { fault: 'pullSh', when: 'pulls out from the kerb without a shoulder check', ...outOfBay, careless: NO_SHOULDER },
+  ...PULL_OUT_SCENES,
   {
     fault: 'narrowInd',
     when: 'passes parked cars without indicating left',
@@ -1133,7 +1204,7 @@ export const SCENES = [
     when: 'drives out of the bay without a look round',
     careless: leavingWithoutLook,
   },
-  { task: 'turn', fault: 'revLook', when: 'turns round without a look back', careless: withoutShoulderChecks },
+  { task: 'turn', fault: 'revLook', when: 'turns round without a look back', careless: withoutLookBack },
   { task: 'reverse', fault: 'revFast', when: 'reverses round the corner too fast', careless: backwardsTimes(4) },
   {
     task: 'reverse',

@@ -203,6 +203,9 @@ time for each kind of junction, and a usual time for each task. A new kind of ju
   the route has two different ones. The third is parking or reversing at the end (Annex 7 no. 2.1.4.2 FeV).
 - **Bays.** `boxPlaces` (`js/core/bays.js`) reads the places from `bays.json`; without the file it finds some by the shape of the streets.
 - **Calm start.** `calmStart()` (`js/sim/examiner.js`) is true until 60 seconds after pulling out. Ask it before you stage a situation.
+- **Pulling out.** `js/sim/pull-out.js` asks for signal, mirror and shoulder check: at the start, after the emergency stop, after reversing into the
+  side street, out of a parallel parking place and from the kerb. `EX.pullOut` says that a check is due and to which side. A stop counts as a stop at
+  the kerb only without a reason to wait. Leaving a bay at an angle has its own check in `js/sim/box-task.js`.
 - **Keep driving.** `EX.stopped` names the fault that ended a mock test early. `keepDriving()` (`js/sim/drive.js`) keeps the test in `EX.test`,
   empties `EX.faults` and puts the car back on its lane with free road. The mode is then `train`, so nothing changes the result.
 - The Frankfurt districts have no complete Autobahn, so their route uses what the area offers.

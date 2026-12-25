@@ -205,8 +205,8 @@ const TIPS = {
     'On unrestricted stretches, 130 km/h is recommended. Adapt to visibility and traffic.',
   ],
   pull: [
-    'Anfahren vom Fahrbahnrand: Spiegel, links blinken, Schulterblick links, dann losfahren.',
-    'Pulling out from the kerb: mirrors, indicate left, shoulder check left, then go.',
+    'Vor jedem Anfahren vom Fahrbahnrand und nach der Gefahrbremsung: Spiegel, links blinken, Schulterblick links, dann losfahren.',
+    'Every time you pull out from the kerb, and after the emergency stop: mirrors, indicate left, shoulder check left, then go.',
   ],
   gb: [
     'Gefahrbremsung: Bremse sofort und mit voller Kraft durchtreten und bis zum Stillstand halten. Das ABS regelt.',

@@ -88,6 +88,7 @@ import { mayPassTramLeft, tramBoarding, tramCheck, tramNear } from './tram-rules
 import { stillPullingOut } from './local-traffic.js';
 import { CAR } from './player.js';
 import { boxStep, startBox } from './box-task.js';
+import { movesOffKerb, pullOutStep, willPullOut } from './pull-out.js';
 import { bayDepth } from '../core/bays.js';
 import { comesBack, freeToReturn, isCentre, leavesNoRoom, lineUnder, lineWords } from './solid-line.js';
 import { TYRE, driveEntry, kerbContact, kerbState } from './kerb.js';
@@ -160,6 +161,10 @@ export function exInit(mode, P) {
     inBay: true,
     wasBay: true,
     pullOutT: -99,
+    offKerbT: -99,
+    pullOut: null,
+    stand: null,
+    wasAt: null,
     started: false,
     gbPending: false,
     stopFlag: null,
@@ -280,6 +285,7 @@ function laneSignalFault(side, what, whatE) {
     );
 }
 function laneChangeChecks(side, de, en, { from = latStart(side), signalled = false } = {}) {
+  if (latStart(side) <= EX.offKerbT) return;
   if (!signalled && !indHeld(side, 1)) laneSignalFault(side, 'Fahrstreifenwechsel', 'Lane change');
   const starts = [from, latStart(side)];
   if (!starts.some((t) => mirrorOk(side, t)))
@@ -442,8 +448,7 @@ export function mirrorOk(side, from) {
       (indT != null && m <= indT && m >= indT - LOOK_WIN.mirBeforeInd && m >= from - LOOK_WIN.mirMax));
   return valid(EX.look.mirror) || EX.mirrorHistory.some(valid);
 }
-const SIGNAL_COUNTS_FOR = { laneChange: 0.6, pullOut: 4 };
-const signalShown = (side, within = SIGNAL_COUNTS_FOR.laneChange) => EX.t - EX.indLast[side < 0 ? 0 : 1] < within;
+export const signalShown = (side, within = 0.6) => EX.t - EX.indLast[side < 0 ? 0 : 1] < within;
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
@@ -464,8 +469,8 @@ export function shJudge(side, from, until = from + LOOK_WIN.shAfter) {
   }
   return fresh(last) ? null : 'early';
 }
-const shSerious = (r) => r === 'none' || r === 'wrong';
-const shText = (r) =>
+export const shSerious = (r) => r === 'none' || r === 'wrong';
+export const shText = (r) =>
   r === 'late'
     ? [
         ' (Schulterblick zu spät – erst nach Beginn des Fahrmanövers)',
@@ -2215,7 +2220,7 @@ export function roadChecks(dt) {
 }
 const ON_LINE_S = 2;
 const PASS_S = 8;
-const inNarrow = (e, s) => !!e.narrow && s > e.narrow.s0 - 16 && s < e.narrow.s1 + 16;
+export const inNarrow = (e, s) => !!e.narrow && s > e.narrow.s0 - 16 && s < e.narrow.s1 + 16;
 const standing = (w) => !(w.v > 0.3);
 function lineIsFree(P, hit) {
   if ((EX.task && EX.task.type !== 'gb') || EX.plan[0]?.uturn || TR.siren || inNarrow(P.e, P.loc.s)) return true;
@@ -2239,7 +2244,7 @@ function solidLineCheck(P, dt, bay) {
 const CYCLE_LANE = { mouth: 14, start: 10, real: 1.5, noNeed: 4, rider: 1, roomAhead: 60, roomBehind: 10 };
 function cycleLaneCheck(P, e, loc, dt) {
   const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
-  const driving = EX.started && !EX.inBay && !EX.task && P.v > 1 && EX.t - EX.pullOutT > PULL_OUT_S;
+  const driving = EX.started && !EX.inBay && !EX.task && P.v > 1 && EX.t - EX.offKerbT > PULL_OUT_S;
   const over = P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > CYCLE_LANE.mouth && fromStart > CYCLE_LANE.start;
   const advisory = isAdvisory(e, P.dir, loc.s);
   const onLane = driving && over;
@@ -2896,7 +2901,7 @@ function forcedBrakes() {
         );
       continue;
     }
-    if (EX.t - EX.pullOutT < 5) {
+    if (EX.t - EX.offKerbT < PULL_OUT_S || movesOffKerb()) {
       exFault(
         'pullcut',
         2,
@@ -3373,52 +3378,7 @@ function taskStep(dt) {
   TR.keepsFree = brakingStreet();
   TR.learnerBacksUp = T?.type === 'park' || manoeuvring();
   if (T?.type !== 'box') TR.keepClear = null;
-  if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
-    EX.started = true;
-    EX.pullOutT = EX.t;
-    const shown = signalShown(-1, SIGNAL_COUNTS_FOR.pullOut);
-    const pullIndOk =
-      (P.ind === -1 && EX.t - EX.indSince >= 1) || (EX.prevSide === -1 && shown && EX.indLast[0] - EX.prevSince >= 1);
-    if (!pullIndOk && shown)
-      exFault(
-        'pullInd',
-        1,
-        'KO',
-        'Zu späte Fahrtrichtungsanzeige beim Anfahren: erst links blinken, dann losfahren',
-        'Indicated too late when pulling out: indicate left first, then go',
-        3,
-      );
-    else if (!pullIndOk)
-      exFault(
-        'pullInd',
-        1,
-        'KO',
-        'Unterlassene Fahrtrichtungsanzeige beim Anfahren',
-        'Pulled out without indicating left',
-        3,
-      );
-    const moveOff = Math.min(EX.t, EX.stillT);
-    const pullSh = shJudge(-1, moveOff, EX.t + LOOK_WIN.shAfter);
-    if (pullSh)
-      exFault(
-        'pullSh',
-        shSerious(pullSh) && vulnerableNear() ? 2 : 1,
-        'VB',
-        'Fehlende Verkehrsbeobachtung beim Anfahren (Schulterblick nach links)',
-        'No shoulder check to the left when pulling out',
-        3,
-      );
-    if (!mirrorOk(-1, moveOff))
-      exFault(
-        'pullMir',
-        1,
-        'VB',
-        'Unzureichende Verkehrsbeobachtung beim Anfahren (Spiegel)',
-        'No mirror check when pulling out',
-        3,
-      );
-  }
-  if (!EX.started && EX.dist > 25) EX.started = true;
+  pullOutStep();
   if (!T) return;
   if (T.type === 'gb') {
     const on = P.e && P.e.id === (T.edge || MAP.role.gb) && !P.jx;
@@ -3496,6 +3456,7 @@ function taskStep(dt) {
             1,
           );
         EX.task = null;
+        if (P.v < 0.3) willPullOut('brake');
         exSay('Danke. Bitte fahren Sie weiter und folgen Sie dem Straßenverlauf.', 'Thank you. Please continue.', '');
       }
     }
