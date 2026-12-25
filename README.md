@@ -62,6 +62,8 @@ You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV
 
 With the camera on, turn your head instead of pressing `M`, `Z` or `X`.
 
+While you drive, a short look over your shoulder is enough: the view comes back by itself.
+
 </details>
 
 <details>

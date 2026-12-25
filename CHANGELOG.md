@@ -9,6 +9,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Version on the loading screen.** A small number at the bottom shows which version you play. This helps when you report a fault.
 
 ### Better
+- **Short shoulder check.** While you drive, the view comes back by itself after about half a second. For a new look, look ahead or press again.
+- **Steady wheel while you look.** With keys, the wheel does not run back in a turn while you cannot see the road. The steering keys work as always.
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Even movement.** The steering wheel, the tyre lines on the road and people who cross no longer jerk. This helps on screens with 60, 120 and 144 Hz.
 - **Menu comes earlier.** On computers with WebGPU you see the menu about 5 seconds sooner. The game prepares the street behind it. If you start at once, you see how far it is.
