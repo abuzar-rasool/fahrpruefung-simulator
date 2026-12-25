@@ -1,3 +1,4 @@
+import { heightAt } from '../core/levels.js';
 import { limitNow } from '../core/map.js';
 import { solidLines } from '../core/road-lines.js';
 import { signalSide } from '../core/roundabouts.js';
@@ -16,7 +17,7 @@ const AHEAD_BEFORE_BACK = 8;
 const RODE_AWAY = 5;
 const REHEARSAL = { step: 0.25, longest: 25 };
 const BEFORE_JUNCTION = { town: 25, country: 50, seconds: 2.5 };
-const SIGHT = { step: 12, country: 6, town: 1, turned: 0.2 };
+const SIGHT = { step: 12, country: 6, town: 1, turned: 0.2, eye: 1.2 };
 const EDGE_ROOM = 0.5;
 const LINE_ROOM = 0.1;
 const COMING = { seconds: 2, faster: 1.05, learner: 1.2 };
@@ -90,7 +91,30 @@ const pointAt = (parts, d) => {
 };
 const openTo = (e) => e.hw + (country(e) ? SIGHT.country : (e.sw || 0) + SIGHT.town);
 
+function streetMetre({ e, idx, poly, from }, d) {
+  const s = clamp(d - from, 0, poly.len);
+  return idx === 0 ? e.trimA + s : e.len - e.trimB - s;
+}
+
+function hasBridge(part, to) {
+  if (!part.e?.levels || part.from > to) return false;
+  const [a, b] = [streetMetre(part, 0), streetMetre(part, to)];
+  return part.e.levels.some(([start, end]) => start < Math.max(a, b) && end > Math.min(a, b));
+}
+
+function hidesBehindCrest(parts, to) {
+  if (!parts.some(({ e }) => e?.levels)) return false;
+  const height = (d) => {
+    const part = partAt(parts, d);
+    return part.e ? heightAt(part.e, streetMetre(part, d)) : 0;
+  };
+  const [here, there] = [height(0), height(to)].map((h) => h + SIGHT.eye);
+  for (let d = SIGHT.step; d < to; d += SIGHT.step) if (height(d) > here + ((there - here) * d) / to) return true;
+  return false;
+}
+
 function seesAlong({ parts, to }) {
+  if (parts.some((part) => hasBridge(part, to)) || hidesBehindCrest(parts, to)) return false;
   const a = pointAt(parts, 0);
   const b = pointAt(parts, to);
   const long = hyp(b.x - a.x, b.z - a.z);
@@ -101,7 +125,7 @@ function seesAlong({ parts, to }) {
     const part = partAt(parts, d);
     const p = part.poly.at(d - part.from);
     if (part.e) open = openTo(part.e);
-    if (part.e?.levels?.length || Math.abs((p.x - a.x) * nx + (p.z - a.z) * nz) > open) return false;
+    if (Math.abs((p.x - a.x) * nx + (p.z - a.z) * nz) > open) return false;
     if (Math.abs(p.dx * nx + p.dz * nz) > SIGHT.turned) return false;
   }
   return true;
