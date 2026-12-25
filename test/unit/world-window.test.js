@@ -9,7 +9,7 @@ import { DT, SIM } from '../../js/core/state.js';
 import { streamDrive } from '../../js/sim/world-drive.js';
 import { startSimDrive, driveStep } from '../../js/sim/drive.js';
 import { P } from '../../js/sim/player.js';
-import { TR } from '../../js/sim/traffic.js';
+import { TR, endNode, mkVeh, navInfo, placeOnLane, setPose, stepVeh, trafficInit } from '../../js/sim/traffic.js';
 import { EX } from '../../js/sim/examiner.js';
 import { STREET } from '../../js/sim/street-events.js';
 import { JAM } from '../../js/sim/jam.js';
@@ -24,6 +24,33 @@ const settle = async (drive, p) => {
   }
   assert.fail('Window never arrived');
 };
+
+test('a car drives on towards a junction at the edge of the loaded map', async () => {
+  const { world, records } = bakeWorld(gridTown(24, 3));
+  const drive = streamDrive(world, (key) => cellText(records, key));
+  drive.jump();
+  await settle(drive, drive.centre);
+  startSimDrive('free', true);
+  const towardsEdge = MAP.nodeList
+    .flatMap((n) => n.conns)
+    .filter((c) => !c.bike && !c.out.noAI && endNode(c.out, c.outIdx).rim);
+  assert.ok(towardsEdge.some((c) => endNode(c.out, c.outIdx).type === 'prio'));
+  for (const c of towardsEdge) {
+    trafficInit(P);
+    const v = mkVeh('car');
+    const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+    placeOnLane(v, c.in, c.inIdx, lane.len - 20);
+    Object.assign(v, { next: c, after: null, poly: lane, v: 7 });
+    setPose(v);
+    TR.veh = [v];
+    const from = v.s;
+    for (let i = 0; i < 30; i++) {
+      navInfo(v);
+      stepVeh(v, DT);
+    }
+    assert.ok(v.s > from, c.id);
+  }
+});
 
 test('a late network holds the same simulation step and a jump leaves the old drive intact until arrival', async () => {
   const graph = gridTown(24, 3);
