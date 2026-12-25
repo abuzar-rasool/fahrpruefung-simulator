@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, sigState } from '../../js/core/map.js';
+import { MAP, WAITS_BEFORE, sigState } from '../../js/core/map.js';
 import { TRAM } from '../../js/core/tramways.js';
 import { ms } from '../../js/core/util.js';
-import { boxGap, endNode, mustWait, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
+import { boxGap, endNode, mkVeh, mustWait, placeOnLane, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
 import { driveStep } from '../../js/sim/drive.js';
-import { makeRoomOnTracks } from '../../js/sim/trams.js';
+import { makeRoomOnTracks, trackPoint } from '../../js/sim/trams.js';
 import {
   DT,
   P,
@@ -319,4 +319,63 @@ test('two crossings in a row: a tram does not block the way of the learner who s
       }
   }
   assert.ok(places > 0, 'no such place');
+});
+
+function standsBeforeLine(c, front) {
+  const car = Object.assign(mkVeh('car'), { aggr: false, v0f: 1 });
+  placeOnLane(car, c.in, c.inIdx, 1);
+  const poly = c.appr || c.lead || c.in.lane[c.inIdx];
+  const s = Math.max(car.len / 2, poly.len - front - car.len / 2);
+  const q = poly.at(s);
+  return Object.assign(car, { next: c, poly, s, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, after: null });
+}
+const metres = (from, to) => Array.from({ length: Math.max(0, Math.ceil(to - from)) + 1 }, (_, i) => from + i);
+const touches = (body, poly, from, to, room) =>
+  metres(from, to).some((s) => {
+    const p = poly.at(s);
+    return boxGap(body, p.x, p.z) < room;
+  });
+function* carsOnTheTrack() {
+  for (const line of openLines())
+    for (const zone of line.zones)
+      for (const { e, idx } of zone.meets.filter((m) => !m.conn))
+        for (const c of endNode(e, idx).connMap?.[e.id] || [])
+          for (const front of [WAITS_BEFORE + (c.back || 0), 0.5]) {
+            const isWay = c.inIdx === idx && !c.bike && !c.closed;
+            const car = isWay && standsBeforeLine(c, front);
+            if (car && touches(car, line.poly, zone.s0, zone.s1, TRAM.wid / 2)) yield { line, zone, c, car };
+          }
+}
+
+test('a tram that had to stand does not shut in a car that came onto its track', () => {
+  const run = (seconds, done) => {
+    let t = 0;
+    for (; t < seconds && !done(); t += DT) stepTraffic();
+    return t;
+  };
+  const stood = [];
+  let places = 0;
+  for (const id of cities) {
+    useTown(id);
+    for (const { line, zone, c, car } of carsOnTheTrack()) {
+      quietDrive(c.in, c.inIdx, 10, { v: 0 });
+      const tram = tramOver({ line, zone, next: zone }, 6);
+      const onItsWay = (m) => touches(m, c.poly, 0, c.poly.len, 1.5);
+      if (!tram || tram.mods.some(onItsWay) || (tram.ends && tram.ends < tram.u + 100)) continue;
+      const ahead = trackPoint(tram, tram.u + 7);
+      Object.assign(P, { x: ahead.x, z: ahead.z, h: Math.atan2(ahead.dz, ahead.dx), e: null, apNode: null });
+      tram.waited = 100;
+      if (run(60, () => tram.zones.some((q) => q.zone === zone && q.claimed)) >= 60) continue;
+      places++;
+      if (c.node.type === 'light') TR.time = steps.find((t) => redAt(c, t) && redAt(c, t + 15) && !redAt(c, t + 20));
+      TR.veh = [car];
+      run(1, () => false);
+      P.x += 300;
+      if (run(90, () => car.conn || car.e !== c.in) >= 90) stood.push(`${id}: the car on ${c.id}`);
+      const { u } = tram;
+      if (run(90, () => tram.u > u + 20) >= 90) stood.push(`${id}: the tram before ${c.id}`);
+    }
+  }
+  assert.deepEqual(stood, []);
+  assert.ok(places > 10, `only ${places} places`);
 });

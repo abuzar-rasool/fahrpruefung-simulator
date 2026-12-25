@@ -222,13 +222,18 @@ function mayEnter(t, group, TR) {
   );
 }
 const FIRST_CAR = 6;
+const waysOut = (e, idx) =>
+  (endNode(e, idx).connMap?.[e.id] || []).filter((c) => c.inIdx === idx && !c.bike && !c.closed);
+function whereCrossed(zone, c) {
+  const mouth = zone.byPath.get(c.out.lane[c.outIdx]);
+  return Math.min(zone.byPath.get(c.poly)?.s0 ?? Infinity, mouth?.p0 < SHORT_OF_MOUTH ? mouth.s0 : Infinity);
+}
 function carsLeaveOver(behind, ahead) {
   const ways = ahead.meets.flatMap(({ conn, e, idx, p1 }) => {
     if (conn) return [conn];
-    if (p1 < e.lane[idx].len - FIRST_CAR) return [];
-    return (endNode(e, idx).connMap?.[e.id] || []).filter((c) => c.inIdx === idx && !c.bike && !c.closed);
+    return p1 < e.lane[idx].len - FIRST_CAR ? [] : waysOut(e, idx);
   });
-  return ways.some((c) => behind.byPath.has(c.poly) || behind.byPath.get(c.out.lane[c.outIdx])?.p0 < SHORT_OF_MOUTH);
+  return ways.some((c) => whereCrossed(behind, c) < Infinity);
 }
 function groupFrom(t, k) {
   const group = [t.zones[k]];
@@ -244,7 +249,30 @@ function groupFrom(t, k) {
   }
   return group;
 }
+function standsOnTrack(t, W, from, to) {
+  for (let u = from; u <= to; u += 1) {
+    const { x, z } = trackPoint(t, u);
+    if (boxGap(W, x, z) < HALF + 0.12) return true;
+  }
+  return false;
+}
+function shutsIn(t, W, taken) {
+  const idx = W.isPlayer ? W.dir : W.idx;
+  if (!W.e || W.conn || W.jx) return false;
+  return taken.some(({ zone, base }) => {
+    const m = zone.byPath.get(W.e.lane[idx]);
+    if (!m || !standsOnTrack(t, W, base + m.s0, base + m.s1)) return false;
+    const crosses = (c) => taken.some((q) => q.base + whereCrossed(q.zone, c) < base + m.s0);
+    return m.most < 0 || waysOut(W.e, idx).some(crosses);
+  });
+}
+function lookAgain(t, TR) {
+  if (t.v > 2 || t.at) return;
+  const taken = t.zones.filter((z) => z.claimed && z.u0 > t.u);
+  if (taken.length && usersOf(TR).some((W) => shutsIn(t, W, taken))) for (const z of taken) z.claimed = 0;
+}
 function zoneLimit(t, dt, TR) {
+  lookAgain(t, TR);
   const k = t.zones.findIndex((z) => !z.claimed && z.u1 > t.u);
   if (k < 0) return ACC;
   const z = t.zones[k];
