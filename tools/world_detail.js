@@ -74,11 +74,12 @@ export function detailCells(M, props, cover, cell, fronts = null) {
   }
   for (const [key, detailsHere] of details) {
     const owner = cell(key);
-    const roads = detailsHere.roads.map(({ i, a, b, sections, flat }) => {
+    const roads = detailsHere.roads.map(({ i, a, b, sections }) => {
       const e = M.edgeList[i];
       owner.edges.add(e);
       const row = [e.id, i, a, b];
-      if (sections || flat) row.push(e.na.arms.length, e.nb.arms.length);
+      const bridge = e.levels?.some(([, , level]) => level > 0);
+      if (sections || bridge) row.push(e.na.arms.length, e.nb.arms.length);
       if (sections) row.push(sections.map((s) => [+s.startA + 2 * s.endB, s.wl, s.wr, s.wings, s.open]));
       return row;
     });

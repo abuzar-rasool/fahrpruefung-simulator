@@ -193,19 +193,33 @@ test('dense ground cover and tree data yield before a cell is complete', () => {
   assert.deepEqual(part.value, decodeCover(bytes));
 });
 
-test('a short bridge at street level ends at the same place in its cell as in the whole town', () => {
+function bridgeTown(from) {
   const town = gridTown();
   const k = town.nodes.length;
   town.nodes.push([-96, -20, 0], [-120, -11, 0], [-120, -29, 0]);
   town.edges.push([0, k, 'zone', 0, 10, 0, []], [k, k + 1, 'zone', 0, 10, 0, []], [k, k + 2, 'zone', 0, 10, 0, []]);
-  town.ways = [{ c: 'residential', bridge: true, p: [-60, -20, -96, -20] }];
+  town.ways = [{ c: 'residential', bridge: true, p: [from, -20, -96, -20] }];
   const { world, records, details } = bakeWorld(town);
   const bridges = [];
+  const levels = [];
   for (const key of world.detail) {
-    const { roads } = workerDetail(key, cellText(records, key));
+    const text = cellText(records, key);
+    const { roads } = workerDetail(key, text);
     assert.deepEqual(roads, details.get(key).roads, key);
     bridges.push(...roads.filter((road) => road.flat));
+    levels.push(...finish(decodeCell(key, text)).edges.filter((e) => e.levels?.length));
   }
+  return { bridges, levels };
+}
+
+test('a short bridge at street level ends at the same place in its cell as in the whole town', () => {
+  const { bridges } = bridgeTown(-60);
   assert.ok(bridges.length, 'the town has a bridge at street level');
   assert.ok(bridges.every(({ flat, len, trimA, trimB }) => flat[0][0] >= trimA && flat[0][1] <= len - trimB));
+});
+
+test('a bridge that lies fully inside a junction has no railing in its cell', () => {
+  const { bridges, levels } = bridgeTown(-93);
+  assert.ok(levels.length, 'the town has a bridge in the junction');
+  assert.equal(bridges.length, 0);
 });
