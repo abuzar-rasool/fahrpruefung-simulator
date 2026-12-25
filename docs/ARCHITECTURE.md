@@ -274,6 +274,8 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **Room beyond a junction.** Every car waits before a junction until there is room for it (`exitFull` in `js/sim/traffic.js`).
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
+- **A car that turns into the street which the learner leaves** follows both ways with the outline of both cars (`metresToLearner` in
+  `js/sim/traffic.js`). Where both fit, it drives on. If not, it waits where the learner can pass, or before the junction (`learnerComesOut`).
 - **Cyclists on the road.** A car overtakes them only when the whole way is clear (`js/sim/overtaking.js`). `rehearse` works out how long the pass
   takes and how far it goes. `mayPass` then checks the room, the lines, the view and everybody who comes. The demo drive uses the same rules.
 - **Cyclists on a dashed cycle lane** (advisory lane, `js/sim/cyclist-room.js`) need the same distance as on the road. Cars move aside in their own

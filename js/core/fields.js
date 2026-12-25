@@ -38,7 +38,7 @@ export const VEHICLE_FIELDS = blank(
     'passUntil trail cycleLo isGhost T after ahead aheadFor aheadLead beyond yc lv carLane rider held waitedAt stillAt',
     'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT unsureT own way mine',
     'theirs late fresh locked apart yields brakesFor forced passed cutOff waitsForLearner haz wreck over overT pairT pairIdle lineT',
-    'aside rollUp looksPast',
+    'aside rollUp looksPast givesRoom',
   ].join(' '),
 );
 

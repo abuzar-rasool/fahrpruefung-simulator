@@ -56,6 +56,7 @@
   "unit/traffic-density.test.js": 14,
   "unit/traffic-flow.test.js": 33,
   "unit/traffic.test.js": 14,
+  "unit/turning-in.test.js": 20,
   "unit/underpass.test.js": 1,
   "unit/voice.test.js": 5,
   "unit/waiting-cars.test.js": 7,

@@ -38,6 +38,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Slow bends.** Cars slow down only before a tight bend, not on the whole street. On many long streets they now drive as fast as the limit allows.
 - **Time in the mock test.** The planned route is shorter, so you can also finish when you drive slowly.
 - **Waiting at your line.** At some junctions another car touched you there. Now it stops when there is not enough room.
+- **Car that turns into your street.** It no longer stops dead beside you when you drive out. Where two cars do not fit, it waits for you.
 - **End of a cycle lane.** A cyclist no longer brakes hard behind you when their lane ends before a red light.
 - **Tram tracks.** Cars and the demo drive wait before the tracks until there is room behind them.
 - **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too. When it must stop while it overtakes, it goes back into its lane.
@@ -65,6 +66,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Radfahrende neben dir.** An einer roten Ampel fahren sie neben dir vor, wo Platz ist. Lass sie zuerst fahren, wenn du rechts abbiegst.
 - **Radfahrende gegen die Einbahnstraße.** Wo ein Schild es erlaubt, kommen sie dir entgegen. Fahr rechts und langsam.
 - **Warten an deiner Linie.** An einigen Kreuzungen berührte dich dort ein anderes Auto. Jetzt hält es an, wenn der Platz nicht reicht.
+- **Auto biegt in deine Straße ein.** Es bleibt nicht mehr plötzlich neben dir stehen, wenn du herausfährst. Passen zwei Autos nicht nebeneinander, wartet es.
 - **Straßenbahngleise.** Autos warten davor, bis dahinter Platz ist.
 - **Anfahren kurz vor einer Kreuzung.** Ein Auto aus einer anderen Straße zählt dabei nicht mehr als Fehler. Dort gilt nur die Vorfahrt.
 
