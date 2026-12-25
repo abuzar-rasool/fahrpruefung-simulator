@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.6.0 (2026-12-26)
+
+[FaazAbidi](https://github.com/FaazAbidi) made the check of every pull-out, the lights on bridges and paved streets, the tunnels without lamps and the new railings. Thank you!
+
 ### New
 - **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
 - **Version on the loading screen.** A small number at the bottom shows which version you play. This helps when you report a fault.
