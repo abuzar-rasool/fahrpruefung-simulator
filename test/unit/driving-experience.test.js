@@ -54,6 +54,7 @@ test('pulling-out car keeps its left indicator on from spawn through the entire 
   assert.equal(dropped, false, 'indicator dropped while pulling out');
   assert.equal(v.pull, null, 'pull-out finished');
   assert.equal(v.ind, 0, 'indicator cancelled once merged');
+  assert.ok(v.v0f >= 0.88, `then it drives as fast as other cars, not at ${v.v0f} of the limit`);
 });
 
 test('pulling-out car waits while the learner approaches too closely at speed', () => {
