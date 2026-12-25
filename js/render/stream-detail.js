@@ -1,4 +1,4 @@
-import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
+import { Poly, TAU, addAll, hyp, mulberry32 } from '../core/util.js';
 import { STOP_POLE } from '../core/activities.js';
 import { GROUND } from '../core/tiles.js';
 import { FROM_PHOTO, measuredTree, rowModel, treeKey } from '../core/cover.js';
@@ -8,6 +8,7 @@ import { commercialFronts, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { partBoxes } from './placement.js';
 import { BRIDGE } from './bridges.js';
+import { CROWNS, usualWidth } from './crown.js';
 
 const DECK_EDGE = 0.6;
 const OTHER_LEVEL = 2;
@@ -134,6 +135,54 @@ export function carriagewayOf(streets) {
     });
 }
 
+const TREE_REACH = 15;
+const SIGN_SPACE = 1.5;
+const UNKNOWN_TREE = { usual: 0.85, less: -0.1, more: 0.25 };
+const WOOD_KINDS = [7, 7, 1, 0, 2];
+const raisedCache = new WeakMap();
+
+function raisedRoads(roads) {
+  if (!raisedCache.has(roads)) {
+    const raised = [];
+    roads.forEach((r, ri) => {
+      if (!r.pts.some((p) => p.y > BRIDGE.flat)) return;
+      const e = streetOf(roads, ri);
+      raised.push({ e, boxes: e.poly.boxes(), room: e.hw + (e.sw || 0) + TREE_REACH });
+    });
+    raisedCache.set(roads, raised);
+  }
+  return raisedCache.get(roads);
+}
+
+const meets = ({ e: { bb }, room }, x0, z0, x1, z1) =>
+  x1 > bb[0] - room && x0 < bb[1] + room && z1 > bb[2] - room && z0 < bb[3] + room;
+
+function crownInRoad(e, { s, dist }, { v, k, width }) {
+  const { low, top, radius } = CROWNS[v];
+  const reach = radius * k * width;
+  const deck = streetHeight(e, s);
+  if (deck > BRIDGE.flat && dist <= e.hw + (e.sw || 0) + DECK_EDGE) return top * k > deck - BRIDGE.deck;
+  if (dist >= e.hw + SIGN_SPACE + reach) return false;
+  const heights = [deck, streetHeight(e, Math.max(0, s - reach)), streetHeight(e, Math.min(e.len, s + reach))];
+  const highest = Math.max(...heights);
+  return highest > BRIDGE.flat && low * k < highest + BRIDGE.clear && top * k > Math.min(...heights);
+}
+
+export function roomForCrowns(roads, x0, z0, x1, z1) {
+  const raised = raisedRoads(roads).filter((road) => meets(road, x0, z0, x1, z1));
+  return (x, z, sizesOf) => {
+    let sizes = null;
+    return !raised.some((road) => {
+      if (!meets(road, x, z, x, z)) return false;
+      const { e, boxes, room } = road;
+      const at = e.poly.project(x, z, boxes, room);
+      if (at.dist >= room) return false;
+      sizes ??= sizesOf().map((size) => ({ ...size, width: size.width || usualWidth(x, z) }));
+      return sizes.some((size) => crownInRoad(e, at, size));
+    });
+  };
+}
+
 const ROW = 6;
 
 export function rowOf(streets) {
@@ -149,6 +198,21 @@ export function rowOf(streets) {
     }
     return best && rowModel(best.street);
   };
+}
+
+function mappedSizes(known, model) {
+  if (known) {
+    const [kind, height, crown] = known;
+    return [false, true].map((half) => measuredTree(kind % FROM_PHOTO, height, crown, half));
+  }
+  const k = UNKNOWN_TREE.usual + UNKNOWN_TREE.more;
+  return (model == null ? [0, 1, 2, 3, 4, 5] : [model]).map((v) => ({ v, k, width: 0 }));
+}
+
+function woodTree(x, z) {
+  const k = 0.7 + wallSeed({ x, z }, 3, 3) * 0.4;
+  const kind = WOOD_KINDS[Math.floor(wallSeed({ x, z }, 4, 4) * WOOD_KINDS.length)];
+  return { k, kind, sizes: () => (kind === 7 ? [7, 8] : [kind * 2, kind * 2 + 1]).map((v) => ({ v, k, width: 0 })) };
 }
 
 const KERB_OFF = 0.9;
@@ -342,10 +406,11 @@ export function tileDetail(job) {
   const inRow = rowOf(near);
   const inHouse = (x, z) => !footprintFree(footprint(x, z, 1, 0, TRUNK, TRUNK));
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
-  const tree = (x, z, k, v, width = 0, plain = 0) => {
+  const crownFits = roomForCrowns(roads, x0, z0, x1, z1);
+  const tree = (x, z, k, v, { width = 0, plain = 0, sizes = () => [{ v, k, width }] } = {}) => {
     if (river.inWater(x, z)) return;
     const conifer = v >= 7;
-    trees.push(
+    const row = [
       x,
       z,
       k,
@@ -356,7 +421,8 @@ export function tileDetail(job) {
       rr(0.78, 0.98),
       width,
       plain,
-    );
+    ];
+    if (crownFits(x, z, sizes)) addAll(trees, row);
   };
   for (let k = 0; k + 1 < ground.trees.length; k += 2) {
     const x = ground.trees[k];
@@ -364,15 +430,16 @@ export function tileDetail(job) {
     if (onCarriageway(x, z) || inHouse(x, z)) continue;
     const known = job.species?.[treeKey(x, z)];
     const model = inRow(x, z);
+    const sizes = () => mappedSizes(known, model);
     if (known) {
       const half = R2() < 0.5;
       const [kind, height, crown] = known;
       const real = measuredTree(kind % FROM_PHOTO, height, crown, model == null ? half : model % 2 === 1);
-      tree(x, z, real.k, real.v, real.width, kind >= FROM_PHOTO ? 1 : 0);
+      tree(x, z, real.k, real.v, { width: real.width, plain: kind >= FROM_PHOTO ? 1 : 0, sizes });
     } else {
-      const k = 0.85 + rr(-0.1, 0.25);
+      const k = UNKNOWN_TREE.usual + rr(UNKNOWN_TREE.less, UNKNOWN_TREE.more);
       const v = sp2v(Math.floor(R2() * 3));
-      tree(x, z, k, model ?? v);
+      tree(x, z, k, model ?? v, { sizes });
     }
   }
   for (const t of gardenTrees) if (inTile(t.x, t.z)) tree(t.x, t.z, t.k, sp2v(t.sp));
@@ -385,12 +452,8 @@ export function tileDetail(job) {
         const jx = x + (wallSeed({ x, z }, 1, 2) - 0.5) * 6;
         const jz = z + (wallSeed({ x, z }, 2, 1) - 0.5) * 6;
         if (!inPolygon(jx, jz, poly) || !nearRoad(jx, jz, 60) || blocked(jx, jz, 1.5)) continue;
-        tree(
-          jx,
-          jz,
-          0.7 + wallSeed({ x, z }, 3, 3) * 0.4,
-          sp2v([7, 7, 1, 0, 2][Math.floor(wallSeed({ x, z }, 4, 4) * 5)]),
-        );
+        const { k, kind, sizes } = woodTree(x, z);
+        tree(jx, jz, k, sp2v(kind), { sizes });
       }
   }
   for (const flat of ground.green) {
@@ -599,12 +662,18 @@ function inPolygon(x, z, poly) {
   return c;
 }
 
-export function farTrees(ground, streets) {
+export function farTrees({ ground, streets, roads, species, square }) {
   const nearRoad = nearRoadOf(streets);
   const onCarriageway = carriagewayOf(streets);
+  const crownFits = roomForCrowns(roads, ...square);
+  const inRow = rowOf(streets);
   const out = [];
-  for (let k = 0; k + 1 < ground.trees.length; k += 2)
-    if (!onCarriageway(ground.trees[k], ground.trees[k + 1])) out.push(ground.trees[k], ground.trees[k + 1], 1);
+  for (let k = 0; k + 1 < ground.trees.length; k += 2) {
+    const x = ground.trees[k];
+    const z = ground.trees[k + 1];
+    const sizes = () => mappedSizes(species?.[treeKey(x, z)], inRow(x, z));
+    if (!onCarriageway(x, z) && crownFits(x, z, sizes)) out.push(x, z, 1);
+  }
   for (const flat of ground.wood) {
     const poly = pairs(flat);
     const xs = poly.map((q) => q[0]);
@@ -613,7 +682,8 @@ export function farTrees(ground, streets) {
       for (let z = Math.floor(Math.min(...zs) / 9) * 9 + 4; z < Math.max(...zs); z += 9) {
         const jx = x + (wallSeed({ x, z }, 1, 2) - 0.5) * 6;
         const jz = z + (wallSeed({ x, z }, 2, 1) - 0.5) * 6;
-        if (inPolygon(jx, jz, poly) && nearRoad(jx, jz, 60) && !nearRoad(jx, jz, 1.5)) out.push(jx, jz, 0.9);
+        if (!inPolygon(jx, jz, poly) || !nearRoad(jx, jz, 60) || nearRoad(jx, jz, 1.5)) continue;
+        if (crownFits(jx, jz, woodTree(x, z).sizes)) out.push(jx, jz, 0.9);
       }
   }
   return out;
