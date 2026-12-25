@@ -1,0 +1,106 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const ONLINE = path.join(ROOT, '.district-cache', 'online');
+const COPY = path.join(os.homedir(), 'glowlane-map-data');
+const FREE_BYTES = 50e9;
+const OWN_CACHE = /^(city-(?:step|data)-.+?)-\d+-\d+$/;
+
+const USAGE = `npm run city:keep -- <city> [folder]
+  Keeps a dated copy of the raw data of the last build that "npm run city:online" brought back. The files come from this
+  computer. Each one must have the checksum that GitHub noted. The folder is ${COPY}, outside the repository.`;
+
+const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+export function newFiles(before, now) {
+  const sums = (dir) => {
+    const file = path.join(dir, 'checksums.txt');
+    return new Set(fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+  };
+  const [old, fresh] = [sums(before), sums(now)];
+  return old.size ? { all: fresh.size, other: [...fresh].filter((line) => !old.has(line)).length } : null;
+}
+
+export function bringBack(gh, target, run) {
+  const stage = path.join(ONLINE, `run-${run}`);
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  try {
+    gh(['run', 'download', String(run), '-R', target, '-D', stage, '-p', 'city-*', '-p', 'cells-*']);
+  } catch {
+    console.log('No city was finished, so there is nothing to bring back.');
+    fs.rmSync(stage, { recursive: true, force: true });
+    return;
+  }
+  for (const name of fs.readdirSync(stage).sort()) {
+    const [, kind, id, copy = '1'] = name.match(/^(city|cells)-(.+?)(?:-(\d+))?$/);
+    const to = path.join(ONLINE, kind === 'cells' ? `${id}-cells` : copy === '1' ? id : `${id}-${copy}`);
+    const change = kind === 'city' && copy === '1' ? newFiles(to, path.join(stage, name)) : null;
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.renameSync(path.join(stage, name), to);
+    if (kind === 'city' && copy === '1')
+      console.log('\n' + fs.readFileSync(path.join(to, 'result.txt'), 'utf8').trim());
+    if (change) console.log(`${change.other} of ${change.all} files are different from the last download.`);
+    console.log(`Files: ${path.relative(ROOT, to)}`);
+  }
+  fs.rmSync(stage, { recursive: true, force: true });
+}
+
+export function oldCaches(caches, ref) {
+  const newest = new Map();
+  const own = caches
+    .filter(({ key, ref: of }) => of === ref && OWN_CACHE.test(key))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  return own.filter(({ key }) => {
+    const [, part] = key.match(OWN_CACHE);
+    if (newest.has(part)) return true;
+    newest.set(part, key);
+    return false;
+  });
+}
+
+export function tidyCaches(gh, target, ref) {
+  const { actions_caches: caches } = JSON.parse(gh(['api', `repos/${target}/actions/caches?per_page=100&key=city-`]));
+  for (const { id } of oldCaches(caches, ref)) gh(['api', '-X', 'DELETE', `repos/${target}/actions/caches/${id}`]);
+}
+
+async function keep(id, folder = COPY) {
+  const { rawEntries, rawFile, isSame } = await import('./raw_inputs.js');
+  const from = path.join(ONLINE, id);
+  if (!fs.existsSync(from)) throw new Error(`No build of ${id} in ${path.relative(ROOT, from)}`);
+  const to = path.join(path.resolve(folder), `${id}-${new Date().toISOString().slice(0, 10)}`);
+  if (!path.relative(ROOT, to).startsWith('..')) throw new Error('Choose a folder outside the repository');
+  const files = read(path.join(from, 'raw-files.json'));
+  const need = files.reduce((sum, { bytes }) => sum + bytes, 0);
+  fs.mkdirSync(to, { recursive: true });
+  const { bavail, bsize } = fs.statfsSync(to);
+  if (bavail * bsize - need < FREE_BYTES) throw new Error(`Less than ${FREE_BYTES / 1e9} GB would stay free`);
+  const found = { kept: 0, missing: [], other: [] };
+  const plain = (name) => name.replace(/\.gz$/, '');
+  for (const { name, sha256 } of files) {
+    const file = [plain(name), plain(name) + '.gz'].map((known) => rawFile(known)).find(fs.existsSync);
+    if (!file) found.missing.push(name);
+    else if (!(await isSame({ name, sha256 }))) found.other.push(name);
+    else {
+      const [entry] = await rawEntries([file]);
+      const copy = path.join(to, entry.name);
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.copyFileSync(file, copy, fs.constants.COPYFILE_FICLONE);
+      found.kept++;
+    }
+  }
+  for (const name of ['inputs.json', 'raw-files.json']) fs.copyFileSync(path.join(from, name), path.join(to, name));
+  console.log(`${found.kept} of ${files.length} raw files are in ${to}`);
+  if (found.missing.length) console.log(`Not on this computer: ${found.missing.join(', ')}`);
+  if (found.other.length) console.log(`Other content than on GitHub: ${found.other.join(', ')}`);
+  return !found.missing.length && !found.other.length;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [mode, id, folder, ...rest] = process.argv.slice(2);
+  if (mode !== 'keep' || !id || rest.length) throw new Error(USAGE);
+  if (!(await keep(id, folder))) process.exitCode = 1;
+}

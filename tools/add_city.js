@@ -1,85 +1,21 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CITY_BY_ID } from '../js/data/cities.js';
 import { writeFits } from './build_city_fits.js';
 import { writeBays } from './city_bays.js';
-import { groundCover } from './build_ground_cover.js';
-import { houseSources, writeFronts } from './build_house_fronts.js';
+import { assemble, packSteps, rawOf, runSteps } from './city_steps.js';
 import { buildSkyline } from './build_skyline.js';
 import { buildFacts } from './build_street_facts.js';
 import { checkDrives, checkPack, report } from './city_check.js';
-import { CACHE, RECORDS, ROOT, cityRecord, fallbacks, packDir, sourcesOf, TILE, isPackFile } from './city_sources.js';
-import { buildGraph, buildPack } from './generate_city.js';
-import {
-  addressesOf,
-  changedInputs,
-  isSame,
-  listFile,
-  listInputs,
-  readList,
-  watchReads,
-  writeList,
-} from './raw_inputs.js';
+import { CACHE, RECORDS, ROOT, cityRecord, fallbacks, packDir, TILE, isPackFile } from './city_sources.js';
+import { buildGraph } from './generate_city.js';
+import { addressesOf, changedInputs, listFile, listInputs, readList, writeList } from './raw_inputs.js';
 import { describeCity } from './register_city.js';
 
-const NOT_INPUT = [
-  'add_city.js',
-  'city_builds.js',
-  'city_check.js',
-  'city_look.js',
-  'new_city.js',
-  'raw_inputs.js',
-  'register_city.js',
-  'city_junctions.js',
-  'remove_bridges.js',
-];
-
-function toolsKey() {
-  const sha = createHash('sha256');
-  for (const folder of ['tools', 'js/core'])
-    for (const name of fs.readdirSync(path.join(ROOT, folder)).sort())
-      if (name.endsWith('.js') && !NOT_INPUT.includes(name)) sha.update(fs.readFileSync(path.join(ROOT, folder, name)));
-  return sha.digest('hex');
-}
-
-export async function runSteps(work, key, steps, log = console.log) {
-  const file = path.join(work, 'steps.json');
-  const done = readList(file) || {};
-  const inputs = done.key === key ? done.inputs || {} : {};
-  let kept = done.key === key ? done.steps : [];
-  const save = () => fs.writeFileSync(file, JSON.stringify({ key, steps: kept, inputs }));
-  const watch = watchReads();
-  try {
-    for (const [i, [name, run]] of steps.entries()) {
-      const changed = inputs[name]?.find((stamp) => !isSame(stamp));
-      if (kept[i] === name && !changed) {
-        log(`${name}: already done`);
-        continue;
-      }
-      if (kept[i] === name) log(`  the raw file ${changed[0]} changed`);
-      log(name);
-      kept = kept.slice(0, i);
-      save();
-      const began = Date.now();
-      watch.take();
-      await run();
-      inputs[name] = watch.take();
-      const gb = (process.resourceUsage().maxRSS / 1e6).toFixed(1);
-      log(`${name}: ${Math.round((Date.now() - began) / 1000)} s, peak memory so far ${gb} GB`);
-      kept.push(name);
-      save();
-    }
-  } finally {
-    watch.stop();
-  }
-  return steps.flatMap(([name]) => inputs[name] || []);
-}
-
-async function checkInputs(record, work, stamps, same) {
-  const list = { addresses: addressesOf(record), files: await listInputs(stamps) };
+function checkInputs(record, work, raw, same) {
+  const list = { addresses: addressesOf(record), files: listInputs(raw) };
   writeList(path.join(work, 'inputs.json'), list);
   const known = readList(listFile(record.id));
   const changed = known ? changedInputs(known.files, list.files) : [];
@@ -135,32 +71,6 @@ async function onlyGraph(record, dir, offline) {
   writeBays(dir, record.id);
 }
 
-async function buildAll(record, work, dir, offline) {
-  const { aerial } = sourcesOf(record);
-  const key = createHash('sha256')
-    .update(
-      JSON.stringify([
-        { ...record, startConfirmed: undefined, startSource: undefined, plates: undefined },
-        houseSources(record),
-      ]) + toolsKey(),
-    )
-    .digest('hex');
-  return runSteps(work, key, [
-    [
-      'map',
-      async () => {
-        for (const name of fs.readdirSync(dir)) if (isPackFile(name)) fs.rmSync(path.join(dir, name));
-        await buildPack(record, dir, { offline });
-      },
-    ],
-    ['facts', () => buildFacts(record, dir, { offline })],
-    ['kerbs', () => writeFits(dir, record.id)],
-    ['bays', () => writeBays(dir, record.id)],
-    ...(aerial ? [['ground', () => groundCover(dir, record, offline)]] : []),
-    ...(houseSources(record).length ? [['fronts', () => writeFronts(dir, record)]] : []),
-  ]);
-}
-
 export async function addCity(
   id,
   { manifest = RECORDS, out, offline = false, fresh = false, graph = false, same = false } = {},
@@ -171,14 +81,15 @@ export async function addCity(
   for (const text of fallbacks(record)) console.log(`  note     ${text}`);
   const work = out ? path.resolve(out) : path.join(CACHE, 'build', id);
   const dir = path.join(work, id);
+  const steps = packSteps(record);
   if (path.relative(path.join(ROOT, 'public'), work).split(path.sep)[0] !== '..')
     throw new Error('Choose an output folder outside public/');
-  if (fresh) fs.rmSync(path.join(work, 'steps.json'), { force: true });
-  fs.mkdirSync(dir, { recursive: true });
   let inputs = null;
   if (graph) await onlyGraph(record, dir, offline);
   else {
-    inputs = await checkInputs(record, work, await buildAll(record, work, dir, offline), same);
+    await runSteps(steps, { record, work, offline, fresh });
+    assemble(record, work, dir);
+    inputs = checkInputs(record, work, rawOf(work, steps), same);
     if (!inputs) return false;
   }
   console.log('check');
