@@ -1505,9 +1505,10 @@ function speedBeforeRedBeyond(v, last, toEnd) {
 }
 const GIVE_WAY = { atLine: 30, ease: 2.6, merging: 50 };
 const slowsTo = (squared, metres, ease = 3) => Math.sqrt(squared + ease * Math.max(0, metres));
+const givesWayAt = (n, e) =>
+  n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
 function giveWayPace(n, e, metres) {
-  const gives = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
-  if (!gives || (metres >= GIVE_WAY.merging && fastMerge(n, e))) return Infinity;
+  if (!givesWayAt(n, e) || (metres >= GIVE_WAY.merging && fastMerge(n, e))) return Infinity;
   return slowsTo(GIVE_WAY.atLine, metres, GIVE_WAY.ease);
 }
 function redPace(v, n, c, metres) {
@@ -1517,6 +1518,12 @@ function redPace(v, n, c, metres) {
 function onlyWay(n, e) {
   const ways = n.type === 'pass' ? (n.connMap[e.id] || []).filter((way) => !way.bike) : [];
   return ways.length === 1 ? ways[0] : null;
+}
+const SHORT_STREET = { brake: 4, spare: 0.4, least: 1 };
+function paceIntoShortStreet(v, n, e, lane, metres) {
+  if (!v.isGhost || !givesWayAt(n, e)) return Infinity;
+  const room = Math.max(SHORT_STREET.least, lane.len - v.len / 2 - SHORT_STREET.spare);
+  return slowsTo(2 * SHORT_STREET.brake * room, metres + v.len / 2);
 }
 function paceBeyondNext(v) {
   let c = v.conn || v.next;
@@ -1528,6 +1535,7 @@ function paceBeyondNext(v) {
     const n = endNode(e, idx);
     const lane = laneOf(v, e, idx);
     pace = Math.min(pace, paceBeforeBends(lane, 0, v.isGhost ? BEND.careful : BEND.car, metres));
+    pace = Math.min(pace, paceIntoShortStreet(v, n, e, lane, metres));
     metres += lane.len;
     if (metres > look) break;
     pace = Math.min(pace, giveWayPace(n, e, metres));

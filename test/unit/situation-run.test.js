@@ -452,6 +452,12 @@ const withOneBend = ({ len }) => {
   return { poly: new Poly(points.map(([x, z]) => ({ x, z }))) };
 };
 
+test('a careful driver goes slowly into a very short street, so they can still stop for a cyclist from the right', () => {
+  const planned = firstPlace('bikeOutOfOneWay', ({ conn }) => roomBefore(conn) < 5);
+  const { state, codes } = driveWithCare(planned);
+  assert.deepEqual({ state, codes }, { state: 'met', codes: [] }, planned.conn.id);
+});
+
 test('one tight bend costs the demo drive a few seconds, not the whole street, and a person nothing', () => {
   const demo = secondsOver(withOneBend, true);
   const lost = demo.changed - demo.usual;
