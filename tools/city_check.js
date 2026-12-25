@@ -5,6 +5,7 @@ import { decodeCover } from '../js/core/cover.js';
 import { openFacts } from './facts_files.js';
 import { MAP, START, buildMap, buildPieceMap, setCityGraph, sigState, yieldsTo } from '../js/core/map.js';
 import { CW } from '../js/core/carriageway.js';
+import { ROOM_BESIDE } from '../js/core/forks.js';
 import { autobahnSeconds, planSeconds } from '../js/core/exam-route.js';
 import { levelAt } from '../js/core/levels.js';
 import { VERGE, barrierAt, motorwaysOf, oncoming } from '../js/core/motorway.js';
@@ -31,6 +32,7 @@ import { cityLook, describeLook } from './city_look.js';
 import { STATES, cityRecord, packDir, sourcesOf } from './city_sources.js';
 import { checkApart } from './check_apart.js';
 import { compareHand, frontsWithoutWall, handLayers } from './kept_data.js';
+import { closeOncoming, waysToGiveWay } from './lane_room.js';
 import { streetIndex } from './street_index.js';
 
 export const DRIVE_SEEDS = [1, 2, 3];
@@ -41,7 +43,19 @@ const CELL = 24;
 const MEDIANS = 3;
 const PICTURE = 110000;
 const MOTORWAY = { step: 5, rail: 0.1 };
-const SHARE = { streets: 0.01, crossing: 0.15, bus: 0.25, trees: 0.05, walls: 0.001, lights: 0.05, ages: 0.5 };
+const TOUCH = 0.2;
+const SHARE = {
+  streets: 0.01,
+  crossing: 0.15,
+  bus: 0.25,
+  trees: 0.05,
+  walls: 0.001,
+  lights: 0.05,
+  ages: 0.5,
+  veryShort: 0.015,
+  short: 0.08,
+  touch: 0.003,
+};
 
 const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
 const some = (list, n = 5) => list.slice(0, n).join(', ') + (list.length > n ? ` and ${list.length - n} more` : '');
@@ -263,6 +277,43 @@ export function checkOneLine(graph, out) {
       `${blocked.length} one-way pieces lie on the line of the opposite direction, so cars can meet head-on: ` +
         `${some(blocked.map((e) => `q${e.i} ${e.name}`.trim()))}. The next build joins them into one street`,
     );
+}
+
+export function checkShortWays(M, out) {
+  const ways = waysToGiveWay(M);
+  const names = (list) =>
+    some(list.map(({ e, metres }) => `${e.street || 'no name'} (${e.id}, ${metres.toFixed(1)} m)`));
+  for (const [least, limit] of [
+    [3, SHARE.veryShort],
+    [6, SHARE.short],
+  ]) {
+    const short = ways.filter(({ metres }) => metres < least - 0.01);
+    out.share(
+      short.length,
+      ways.length,
+      limit,
+      `ways to a give-way line are shorter than ${least} m: ${names(short)}`,
+      'Join the two junctions in OpenStreetMap, or check fitShortTrims in js/core/map.js',
+    );
+  }
+}
+
+export function checkOncoming(M, out) {
+  const close = closeOncoming(M);
+  const names = (list) =>
+    some(
+      list.map(({ a, b, room }) => `${a.street || b.street || 'no name'} (${a.id} and ${b.id}, ${room.toFixed(2)} m)`),
+    );
+  const touch = close.filter(({ room }) => room < -TOUCH);
+  out.share(
+    touch.length,
+    M.edgeList.length,
+    SHARE.touch,
+    `streets where oncoming cars can touch: ${names(touch)}`,
+    'Look at the lines of both streets in OpenStreetMap, or check roomAtForks in js/core/forks.js',
+  );
+  const narrow = close.length - touch.length;
+  if (narrow) out.note(`${narrow} more places leave less than ${ROOM_BESIDE} m between oncoming cars`);
 }
 
 export function checkLimits(M, out) {
@@ -681,6 +732,8 @@ export function checkPack(dir, record) {
   checkOneLine(pack.graph, out);
   checkJunctions(M, out);
   checkConflicts(M, out);
+  checkShortWays(M, out);
+  checkOncoming(M, out);
   checkLimits(M, out);
   checkSigns(signNames(M, record.cities ? WINDOW.drop : 0), out);
   checkSurroundings(M, pack, out);

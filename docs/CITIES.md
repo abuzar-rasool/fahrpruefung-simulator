@@ -77,6 +77,7 @@ writes its time and the peak memory so far.
    also counts bridges, rivers and tram tracks: a zero there can be right, so compare it with the real city. `--dir=<folder>` tests a build
    that is not published, `--json=<file>` writes the result. "Look at this once" lists points that do not stop the city: a start that
    nobody confirmed, less than 10 % of the mock test outside town, a serious fault of the demo drive with its place.
+   It also names streets that are too short before a give-way line, and places where oncoming cars have too little room.
 7. Run `npm run city:pictures -- <id>`. It makes one page, `screenshots/cities/<id>/index.html`, with up to 12 kinds of places by day, at
    night and in rain: test centre, bridge, large junction, tram, shops, houses, trees. It also measures the time until the menu is
    ready, the first download, the time for one picture and the memory of the game. Each may be at most 1.5 times as much as in Offenbach on the same computer.
