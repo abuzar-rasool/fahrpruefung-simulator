@@ -1,4 +1,28 @@
 import { addAll } from '../core/util.js';
+import { wallSeed } from './lod2mesh.js';
+
+export const CROWNS = [
+  { low: 2.6, top: 17, radius: 8.2 },
+  { low: 2.4, top: 17.2, radius: 6.9 },
+  { low: 2, top: 15, radius: 5.1 },
+  { low: 2.2, top: 16.8, radius: 5.7 },
+  { low: 0.9, top: 14.4, radius: 8.6 },
+  { low: 1, top: 14.8, radius: 8.8 },
+  { low: 2.6, top: 11.5, radius: 4.6 },
+  { low: 0.5, top: 15.7, radius: 4.2 },
+  { low: 0.4, top: 18.2, radius: 4.3 },
+];
+
+export const NEAR_TREES = [
+  'plane-tree',
+  'european-beech',
+  'silver-birch',
+  'silver-birch',
+  'horse-chestnut',
+  'european-beech',
+];
+
+export const usualWidth = (x, z) => 0.76 + 0.28 * wallSeed({ x: Math.fround(x), z: Math.fround(z) }, 2, 4);
 
 const FOOT = 0.32;
 const TIP = 0.05;
