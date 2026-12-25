@@ -107,9 +107,10 @@ export async function practiseWrecks(cars, meshes, rest = () => null) {
   const { cars: rounds, dent } = PRACTICE;
   for (let i = 0; i < rounds && cars.length; i++) {
     const body = { dents: [dent, { ...dent, x: -dent.x, nx: 1 }].slice(0, 1 + (i % 2)) };
-    for (const part of ['paint', 'trim', 'glass', 'head', 'tail'])
+    for (const part of ['paint', 'trim', 'glass', 'head', 'tail']) {
       bendCopy(wreckOf(body), body, cars[i % cars.length][part], part, 1);
-    await rest();
+      await rest();
+    }
   }
   const kinds = new Map(meshes.filter((m) => m.geometry.index).map((m) => [layoutOf(m), m]));
   const others = { dents: [{ ...dent, x: 99 }] };

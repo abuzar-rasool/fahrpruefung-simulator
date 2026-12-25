@@ -9,7 +9,7 @@ import { facadeMaterial, facadePhotos } from './facade-material.js';
 import { coverGround, loadCover, worldCover } from './ground-cover.js';
 import { shellWindows } from './shell-windows.js';
 import { cityGround, cutsNear, tunnelCuts } from './tunnel-ground.js';
-import { bridgeInstances, pierFootings } from './bridges.js';
+import { bridgeSteps, pierFootings } from './bridges.js';
 import { RIVER_ORDER } from './river.js';
 import { waterMaterial } from './river-water.js';
 import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
@@ -20,7 +20,7 @@ import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
 import { SIM } from '../core/state.js';
-import { rest } from './patient.js';
+import { inSteps, rest } from './patient.js';
 import { squareStream } from './square-stream.js';
 import { keyOf, rectDistance, squareAt } from './squares.js';
 import {
@@ -316,9 +316,9 @@ function onWorker(k, data) {
   STREAM.ready.push({ key: job.key, result: data.result });
 }
 
-function bridgeSupports(roads) {
+async function bridgeSupports(roads) {
   if (!roads.some((r) => r.sections || r.flat)) return;
-  const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
+  const groups = await inSteps(bridgeSteps(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE));
   if (groups.size) {
     const boxes = [...groups.values()].flat();
     addFootings(boxes);
@@ -431,7 +431,7 @@ export async function streamInit(scene, opts) {
   STREAM.mats = materials(opts, detailed);
   await rest();
   STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.poles)] : [];
-  bridgeSupports(roads);
+  await bridgeSupports(roads);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
   await rest();
   for (const m of new Set(Object.values(STREAM.props.mats))) if (opts.patch) opts.patch(m);

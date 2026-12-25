@@ -51,16 +51,23 @@ export function drawnInShares(renderer) {
   };
 }
 export const rest = () => new Promise((ok) => setTimeout(ok, 0));
-export async function measured(scene, pause = rest) {
-  const geometries = new Set();
-  scene.traverse(({ geometry }) => geometry?.attributes?.position && geometries.add(geometry));
+export async function inSteps(steps, pause = rest) {
   let from = performance.now();
-  for (const geometry of geometries) {
-    if (geometry.boundingSphere) continue;
-    geometry.computeBoundingSphere();
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
     if (performance.now() - from < STEP_MS) continue;
     await pause();
     from = performance.now();
+  }
+}
+export function* measuring(scene) {
+  const geometries = new Set();
+  scene.traverse(({ geometry }) => geometry?.attributes?.position && geometries.add(geometry));
+  for (const geometry of geometries) {
+    if (geometry.boundingSphere) continue;
+    geometry.computeBoundingSphere();
+    yield;
   }
 }
 export const impatient = { draw: (picture) => picture() };
