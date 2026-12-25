@@ -20,6 +20,7 @@ import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
 import { SIM } from '../core/state.js';
+import { rest } from './patient.js';
 import { squareStream } from './square-stream.js';
 import { keyOf, rectDistance, squareAt } from './squares.js';
 import {
@@ -283,7 +284,7 @@ function signalMeshes(heads) {
   return { pole, box };
 }
 
-function startWorkers(opts, init) {
+async function startWorkers(opts, init) {
   const n = opts.workers || 2;
   for (let k = 0; k < n; k++) {
     const w = opts.makeWorker
@@ -293,6 +294,7 @@ function startWorkers(opts, init) {
     w.postMessage(init);
     STREAM.workers.push(w);
     STREAM.busy.push(0);
+    await rest();
   }
 }
 
@@ -427,9 +429,11 @@ export async function streamInit(scene, opts) {
   const detailed = shops != null;
   if (detailed) await loadPictures();
   STREAM.mats = materials(opts, detailed);
+  await rest();
   STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.poles)] : [];
   bridgeSupports(roads);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
+  await rest();
   for (const m of new Set(Object.values(STREAM.props.mats))) if (opts.patch) opts.patch(m);
   let near = null;
   STREAM.trees = { T: makeTrees(detailed), dirty: false, at: -1e9, rt: null, count: 0 };
@@ -445,8 +449,10 @@ export async function streamInit(scene, opts) {
   for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
   STREAM.cover = await cover;
   await near;
+  await rest();
   STREAM.terrain = terrain(opts, roads, detailed);
   STREAM.group.add(STREAM.terrain);
+  await rest();
   STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
   STREAM.signals = signalMeshes(STREAM.heads);
   STREAM.group.add(STREAM.signals.pole, STREAM.signals.box);
@@ -458,7 +464,7 @@ export async function streamInit(scene, opts) {
   for (const light of opts.shadows || []) light.shadow.camera.layers.enable(STREAM_LAYER.detail);
   const have = index.buildings.tiles.map(([i, j]) => keyOf(i, j));
   const { frontages, forecourtTrees } = cityDetails(graph, index);
-  startWorkers(opts, {
+  await startWorkers(opts, {
     type: 'init',
     world: world && { base: new URL(world.base, location.href).href, keys: world.detail, revision: world.revision },
     base: new URL(base, location.href).href,

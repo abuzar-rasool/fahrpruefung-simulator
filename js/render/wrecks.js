@@ -120,6 +120,7 @@ export async function practiseWrecks(cars, meshes, rest = () => null) {
   busy = false;
   OWN.body = { dents: [dent] };
   dentOwnCar(OWN.body, CABIN);
+  await rest();
   return () => {
     forget();
     dentOwnCar(null, CABIN);

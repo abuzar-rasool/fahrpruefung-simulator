@@ -415,8 +415,8 @@ export function wireTexture() {
   return t;
 }
 
-export function hedgeTexture() {
-  return tileTexture((g) => {
+export const hedgeTexture = once(() =>
+  tileTexture((g) => {
     const r = mulberry32(21);
     g.fillStyle = '#233b1c';
     g.fillRect(0, 0, 256, 256);
@@ -428,17 +428,19 @@ export function hedgeTexture() {
       g.fillStyle = 'hsl(' + (88 + r() * 24) + ',' + (35 + r() * 20) + '%,' + l + '%)';
       for (const dx of [-256, 0, 256])
         for (const dy of [-256, 0, 256]) {
+          const turn = r() * TAU;
+          if ([x + dx, y + dy].some((at) => at < -s - 1 || at > 257 + s)) continue;
           g.save();
           g.translate(x + dx, y + dy);
-          g.rotate(r() * TAU);
+          g.rotate(turn);
           g.beginPath();
           g.ellipse(0, 0, s, s * 0.55, 0, 0, TAU);
           g.fill();
           g.restore();
         }
     }
-  });
-}
+  }),
+);
 
 const grassPicture = once(() => {
   const size = 512;
