@@ -7,7 +7,8 @@ import { pointAt } from '../../js/core/geo.js';
 import { MAP } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { roamSpot } from '../../js/sim/roam.js';
-import { publish, runSteps } from '../../tools/add_city.js';
+import { publish } from '../../tools/add_city.js';
+import { runSteps } from '../../tools/city_steps.js';
 import { writeFits } from '../../tools/build_city_fits.js';
 import { blankShare, checkPhotographs } from '../../tools/build_ground_cover.js';
 import { regionOf } from '../../tools/build_street_facts.js';
@@ -39,26 +40,24 @@ test('a build that stopped goes on with the first missing step, and a changed re
   const ran = [];
   let broken = true;
   const steps = [
-    ['map', () => ran.push('map')],
-    [
-      'ground',
-      () => {
+    { name: 'map', run: () => ran.push('map') },
+    {
+      name: 'ground',
+      run: () => {
         if (broken) throw new Error('no network');
         ran.push('ground');
       },
-    ],
-    ['facts', () => ran.push('facts')],
+    },
+    { name: 'facts', run: () => ran.push('facts') },
   ];
-  await assert.rejects(
-    runSteps(work, 'a', steps, () => {}),
-    /no network/,
-  );
+  const build = (record) => runSteps(steps, { record: { id: 'x', ...record }, work, log: () => {} });
+  await assert.rejects(build({}), /no network/);
   broken = false;
-  await runSteps(work, 'a', steps, () => {});
+  await build({});
   assert.deepEqual(ran, ['map', 'ground', 'facts']);
-  await runSteps(work, 'a', steps, () => {});
-  assert.equal(ran.length, 3);
-  await runSteps(work, 'b', steps, () => {});
+  await build({ plates: ['X'], startConfirmed: false });
+  assert.equal(ran.length, 3, 'plates and notes about the start do not change the map');
+  await build({ seed: 8 });
   assert.deepEqual(ran.slice(3), ['map', 'ground', 'facts']);
 });
 
