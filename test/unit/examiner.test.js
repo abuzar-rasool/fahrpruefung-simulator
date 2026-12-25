@@ -394,13 +394,34 @@ test('priority: a car that stood until just now and has to brake for the learner
   assert.deepEqual(braked(TR.time, longAgo, { ...slow, waitsForLearner: true, acc: -6 }), ['rowH']);
 });
 
-function approach(node, edge, distance, speed, indicator = 0) {
+test('priority: a car that brakes hard while the learner still stops at its line gives no fault when the learner goes', () => {
+  const drivesIn = (speed) => {
+    const { P, W } = rowScene();
+    const { jx, conn, s } = P;
+    Object.assign(P, { jx: null, conn: null });
+    Object.assign(W, { s: -8, v: 5, acc: -6, brakesFor: P });
+    placeBefore(jx.node.id, conn.in, 3, speed);
+    P.apConn = conn;
+    exStep(DT);
+    Object.assign(W, { v: 0.5, acc: -1 });
+    Object.assign(P, { jx, conn, s, apNode: null, v: 2 });
+    exStep(DT);
+    return rowFaults().map((f) => f.code);
+  };
+  assert.deepEqual(drivesIn(3), [], 'it could stop at its line');
+  assert.deepEqual(drivesIn(10), ['rowH'], 'it was too fast to stop at its line');
+});
+
+function placeBefore(node, e, distance, v) {
   const P = EX.P;
-  const e = MAP.edges[edge];
   const dir = e.nb.id === node ? 0 : 1;
   const q = e.lane[dir].at(e.lane[dir].len - distance - P.len / 2);
-  Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: ms(speed), ind: indicator });
+  Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v });
   updatePlayerNav(P);
+}
+function approach(node, edge, distance, speed, indicator = 0) {
+  EX.P.ind = indicator;
+  placeBefore(node, MAP.edges[edge], distance, ms(speed));
   exStep(DT);
 }
 
