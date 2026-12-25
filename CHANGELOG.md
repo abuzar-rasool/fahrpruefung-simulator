@@ -33,6 +33,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Clear view at night.** White railings, lane markings and wet roads near the car no longer put a grey fog over the dashboard and bonnet.
 - **Endless traffic jams.** Cars no longer turn back round a traffic island into their queue. They keep junctions free, and one starts when all wait for each other.
 - **Queue behind a junction.** It now also moves on when you wait further back, for example before tram tracks.
+- **Turning left at a light.** Other cars now wait inside the junction and clear it at yellow. Before, one could stand at its line for minutes, and you behind it.
 - **Waiting on all four sides.** Where somebody waits in each street, one of them now starts, also with more cars or cyclists behind. Before, nobody could drive any more.
 - **People at a red light.** They also wait when you stand on the stop line, and cross when your light turns green.
 - **Right before left.** Where streets meet at a flat angle, two cars no longer both wait. You no longer get a mistake there although you may go first.
@@ -77,6 +78,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Fußgängerbrücken.** Viele Fußgängerbrücken über Flüsse sind jetzt da, mit Geländer auf beiden Seiten. Auch Zufahrten über Wasser haben Geländer.
 - **Geländer an breiten Brücken.** Das Geländer steht am Rand der Brücke, nicht mitten darauf.
 - **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide. Wartet auf allen vier Seiten jemand, fährt jetzt einer los.
+- **Linksabbieger an der Ampel.** Andere Autos warten jetzt in der Kreuzung und räumen sie bei Gelb. Vorher stand manchmal eines minutenlang an der Linie, und du dahinter.
 - **Vorfahrt.** Es ist nur ein Fehler, wenn jemand mit Vorfahrt deinetwegen stark bremsen muss. Der Bericht sagt, wer bremsen musste und aus welcher Straße er kam.
 - **Straßenbahn über dem Tunnel.** Du bekommst keinen Fehler mehr für Fahrzeuge auf der Straße über dir.
 - **Langsames Auto vor dir.** Ein parkendes Auto, das vor dir ausfährt, fährt danach normal schnell weiter.

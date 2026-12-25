@@ -27,6 +27,7 @@
   "unit/lane-call.test.js": 17,
   "unit/lane-lines.test.js": 3,
   "unit/announced-way.test.js": 3,
+  "unit/left-turns.test.js": 12,
   "unit/long-waits.test.js": 20,
   "unit/lost-picture.test.js": 11,
   "unit/map.test.js": 9,
