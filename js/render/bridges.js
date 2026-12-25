@@ -501,6 +501,13 @@ export function piers(road, lower) {
 }
 
 export function bridgeInstances(roads, index, size) {
+  const steps = bridgeSteps(roads, index, size);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+export function* bridgeSteps(roads, index, size) {
   const groups = new Map();
   function box(x, y, z, angle, length, height, width, colour) {
     const key = Math.floor(x / (size * 4)) + ',' + Math.floor(z / (size * 4));
@@ -574,6 +581,7 @@ export function bridgeInstances(roads, index, size) {
   const inset = (p, q, d) => outward(p, q, d)(p, p[1]);
   const lower = lowerRoads(roads, index, size);
   for (const road of roads) {
+    yield;
     if (road.kind === 'motorway' && road.oneway) motorwayRail(road, rail);
     if (road.flat) flatRails(road, taken, (points) => parapet(points, road.sw ? BRIDGE.walk : 0));
     if (!road.sections) continue;

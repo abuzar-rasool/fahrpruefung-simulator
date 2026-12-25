@@ -23,7 +23,7 @@ import {
 } from './quality.js';
 import { graphicsClock, pictureWork } from './graphics-clock.js';
 import { stillPicture } from './still.js';
-import { drawnInShares, impatient, measured, patientPipelines, rest, wholeShaders } from './patient.js';
+import { drawnInShares, impatient, inSteps, measuring, patientPipelines, rest, wholeShaders } from './patient.js';
 import * as THREE from 'three';
 import { loadCrowd, residents, warmCrowd } from './crowd.js';
 import { STREET } from './street-parts.js';
@@ -484,7 +484,8 @@ export async function cityReady(limit = 90000, near = false) {
   const t0 = performance.now();
   while (performance.now() - t0 < limit) {
     streamUpdate(camera.parent ? cameraAt() : camera, 0, 8, 2e7);
-    const idle = streamIdle(near ? STREAM_RANGE.detail : undefined) && !STREAM.trees?.next;
+    const { first, dirty, next } = STREAM.trees ?? {};
+    const idle = streamIdle(near ? STREAM_RANGE.detail : undefined) && !next && (first || !dirty);
     await new Promise((r) => setTimeout(r, idle ? 0 : 25));
     if (idle) return true;
   }
@@ -603,6 +604,7 @@ export const completeStreet = () =>
 const WARM_STEPS = 12;
 const COMPILE_STEPS = 8;
 const SHARES = 4;
+const REST_OF_TOWN = 2000;
 async function warmNative(onStep) {
   const start = performance.now();
   const tiles = cityReady(90000, true);
@@ -615,7 +617,7 @@ async function warmNative(onStep) {
   };
   upTo(1);
   const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
-  await measured(scene);
+  await inSteps(measuring(scene));
   const clear = warmStandIns(scene);
   let mirror;
   try {
@@ -629,6 +631,7 @@ async function warmNative(onStep) {
     cool?.();
   }
   await mirror;
+  if (SIM.cityStream) await cityReady(REST_OF_TOWN);
   const driverView = async () => {
     dashDraw(cockpit.dash, false);
     await rest();
