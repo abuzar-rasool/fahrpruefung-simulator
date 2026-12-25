@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,12 +29,21 @@ function checkCity({ dir, record }) {
   writeList(path.join(dir, 'check.json'), { ...result, problems });
 }
 
+export function runTool(file, ...args) {
+  const { status, stderr } = spawnSync(process.execPath, [file, ...args], {
+    stdio: ['ignore', 'inherit', 'pipe'],
+    encoding: 'utf8',
+    maxBuffer: 1 << 30,
+  });
+  process.stderr.write(stderr || '');
+  if (status === 0) return;
+  const why = (stderr || '').split('\n').find((line) => /^\w*Error\b.*: /.test(line)) || `exit code ${status}`;
+  throw new Error(`${path.basename(file)}: ${why}`);
+}
+
 function makeCells({ dir }) {
-  const run = (tool, ...args) =>
-    execFileSync(process.execPath, [path.join(ROOT, 'tools', tool), ...args], { stdio: 'inherit' });
   const [graph, cells] = ['graph.json', 'cells'].map((name) => path.join(dir, name));
-  run('split_world.js', graph, cells);
-  run('check_world.js', graph, cells);
+  for (const tool of ['split_world.js', 'check_world.js']) runTool(path.join(ROOT, 'tools', tool), graph, cells);
 }
 
 export const STEPS = [
