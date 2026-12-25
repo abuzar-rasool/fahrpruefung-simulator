@@ -17,6 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Queue behind a junction.** It now also moves on when you wait further back, for example before tram tracks.
 - **People at a red light.** They also wait when you stand on the stop line, and cross when your light turns green.
 - **Right before left.** Where streets meet at a flat angle, two cars no longer both wait. You no longer get a mistake there although you may go first.
+- **Cars at a side street.** They no longer stand in your lane where two streets run together. They also do not start and stop again when you come.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
@@ -24,6 +25,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pflaster bei Nacht.** Auf Computern ohne WebGPU beleuchten Straßenlampen und Scheinwerfer jetzt auch Pflaster und Bordsteine.
 - **Autolichter auf Brücken.** Nachts leuchten Scheinwerfer, Rücklichter und Bremslichter jetzt auch auf Brücken, Rampen und in Unterführungen. Deine Scheinwerfer beleuchten dort die Straße.
 - **Klare Sicht bei Nacht.** Weiße Geländer, Markierungen und nasse Straßen nah am Auto legen keinen grauen Nebel mehr über Armaturenbrett und Motorhaube.
+- **Andere Autos.** Sie halten Kreuzungen frei und warten an Seitenstraßen neben deiner Fahrspur, nicht darin. An flachen Einmündungen warten nicht mehr beide.
 
 ## 2.5.0 (2026-12-25)
 

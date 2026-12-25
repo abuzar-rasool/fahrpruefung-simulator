@@ -58,6 +58,8 @@
   "unit/traffic.test.js": 14,
   "unit/underpass.test.js": 1,
   "unit/voice.test.js": 5,
+  "unit/waiting-cars.test.js": 7,
+  "unit/who-goes-first.test.js": 15,
   "integration/city-drives.test.js": 135,
   "integration/city-exam-1.test.js": 148,
   "integration/city-exam-2.test.js": 146,

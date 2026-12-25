@@ -668,7 +668,10 @@ function easeBends(pts, minR) {
   return out;
 }
 export const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
-const STOP_BACK = { gap: 2.1, most: 8, exit: 8, forExit: 4 };
+export const WAITS_BEFORE = 1.8;
+export const TAIL_ROOM = 1.2;
+const STOP_BACK = { most: 10, step: 0.5, before: 30, after: 8, room: 0.6, better: 0.05 };
+const WAITING_CAR = { len: 4.6, half: 0.925 };
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
 function pathsCross(a, b) {
@@ -1983,8 +1986,7 @@ function buildGraph() {
         const together = metresTogether(a.poly, b.poly, lim);
         if (together) n.cr[a.id + '|' + b.id] = together;
       }
-    if (M.info.city && n.type !== 'pass' && n.type !== 'roundabout')
-      for (const c of n.conns) if (!c.bike) c.back = stopBack(n, c);
+    if (M.info.city && n.type !== 'pass' && n.type !== 'roundabout') setStopBacks(n.conns.filter((c) => !c.bike));
   }
   for (const e of M.edgeList) {
     e.isl = [];
@@ -2017,29 +2019,51 @@ function buildGraph() {
     n.leftIn = n.leftIn.filter((id) => id !== ai.e.id);
     ai.e.turns[ai.inIdx] = null;
   }
-  function stopBack(n, c) {
-    const q = c.poly.at(0);
-    const paths = [];
-    const exits = [];
-    const take = (line, upTo, into) => {
-      for (let s = 0; s <= Math.min(upTo, line.len); s += 1) into.push(line.at(s));
-    };
-    for (const o of n.conns)
-      if (o.in !== c.in && !o.bike) {
-        take(o.poly, Infinity, paths);
-        take(o.out.lane[o.outIdx], STOP_BACK.exit, exits);
+  function setStopBacks(conns) {
+    const laneInto = (c) => c.appr || c.lead || c.in.lane[c.inIdx];
+    const ways = new Map();
+    const note = (line, from, to, e) => {
+      if (!ways.has(line)) {
+        const points = [];
+        for (let s = Math.max(0, from); s <= Math.min(to, line.len); s += 1) points.push(line.at(s));
+        ways.set(line, { points, from: new Set() });
       }
-    const clear = (d, pts) => {
-      for (const k of [0.5, 2.2, 3.9]) {
-        const x = q.x - q.dx * (1.8 + d + k);
-        const z = q.z - q.dz * (1.8 + d + k);
-        for (const p of pts) if (hyp(p.x - x, p.z - z) < STOP_BACK.gap) return false;
-      }
-      return true;
+      ways.get(line).from.add(e);
     };
-    for (let d = 0; d <= STOP_BACK.forExit; d += 0.5) if (clear(d, paths) && clear(d, exits)) return d;
-    for (let d = 0; d < STOP_BACK.most; d += 0.5) if (clear(d, paths)) return d;
-    return STOP_BACK.most;
+    for (const c of conns) {
+      const before = laneInto(c);
+      note(before, before.len - STOP_BACK.before, before.len, c.in);
+      note(c.poly, 0, c.poly.len, c.in);
+      note(c.out.lane[c.outIdx], 0, STOP_BACK.after, c.in);
+    }
+    for (const c of conns) {
+      const others = [...ways.values()].filter(({ from }) => from.size > 1 || !from.has(c.in));
+      c.back = stopBack(
+        laneInto(c),
+        others.flatMap(({ points }) => points),
+      );
+    }
+  }
+  function stopBack(lane, others) {
+    const { len, half } = WAITING_CAR;
+    const roomAt = (back) => {
+      const car = lane.at(Math.max(0, lane.len - WAITS_BEFORE - back - len / 2));
+      let room = Infinity;
+      for (const p of others) {
+        const along = Math.abs((p.x - car.x) * car.dx + (p.z - car.z) * car.dz) - len / 2;
+        const side = Math.abs((p.x - car.x) * car.dz - (p.z - car.z) * car.dx) - half;
+        room = Math.min(room, hyp(Math.max(along, 0), Math.max(side, 0)) - half);
+      }
+      return room;
+    };
+    const longest = Math.min(STOP_BACK.most, lane.len - WAITS_BEFORE - len - TAIL_ROOM);
+    let best = 0;
+    let most = roomAt(0);
+    for (let back = STOP_BACK.step; most < STOP_BACK.room && back <= longest; back += STOP_BACK.step) {
+      const room = roomAt(back);
+      if (room > most + STOP_BACK.better) [best, most] = [back, room];
+    }
+    return best;
   }
 }
 
