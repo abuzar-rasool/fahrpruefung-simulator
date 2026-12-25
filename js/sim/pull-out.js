@@ -96,7 +96,8 @@ const hazardNow = () => [EX.ballEv, EX.doorEv, EX.pullEv].some((hazard) => hazar
 function noPlaceToPark(P) {
   const junction = P.apNode && P.apNode.type !== 'pass' && P.apDist < KEEP_CLEAR.junction;
   if (junction || EX.task || RUN.now || P.stalled || TR.siren || EX.sir || hazardNow()) return true;
-  if (P.e.lot || P.e.kind === 'ramp' || Math.abs(P.fwd) < KERB.facing || inNarrow(P.e, P.es)) return true;
+  if (P.e.lot || P.e.kind === 'ramp' || (P.e.oneway ? P.fwd : Math.abs(P.fwd)) < KERB.facing || inNarrow(P.e, P.es))
+    return true;
   if ((EX.lead && EX.leadGap < KEEP_CLEAR.queue) || markAhead(P) || besideBus(P)) return true;
   return !!tramBoarding(P) || tramNear(P.x, P.z, KEEP_CLEAR.tram);
 }
