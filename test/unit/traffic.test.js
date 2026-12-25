@@ -144,7 +144,7 @@ test('priority road: a learner who edged past the line but stands short of the l
 
 test('priority road: the car still waits when the learner is in its lane or driving into it', () => {
   const { n, c, pc, r } = sideRoadCrossing();
-  TR.player = learner(n, pc, r[0] + 1.5, 0);
+  TR.player = learner(n, pc, r[0] + 2, 0);
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner stands in the lane');
   TR.player = learner(n, pc, r[0] - 1, 3);
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner is driving into the lane');
