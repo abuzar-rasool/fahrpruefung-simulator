@@ -155,9 +155,9 @@ export async function overpassCached(query, file, log = console.log, offset = 0,
   throw new Error('The OpenStreetMap servers did not answer. Run the same command again, finished downloads are kept');
 }
 
-export function rings(relation, proj) {
+export function rings(relation, proj, inner = false) {
   const ways = relation.members
-    .filter((m) => m.type === 'way' && m.role !== 'inner' && m.geometry)
+    .filter((m) => m.type === 'way' && (m.role === 'inner') === inner && m.geometry)
     .map((m) => m.geometry.map((g) => proj(g.lat, g.lon)));
   const out = [];
   const key = (p) => p.x.toFixed(2) + ',' + p.z.toFixed(2);
