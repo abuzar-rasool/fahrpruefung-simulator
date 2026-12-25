@@ -27,6 +27,10 @@ function untilLookIsOver(key, dt) {
   if (drivingForwards()) P.lookShown += dt;
   return P.lookShown > SHORT_LOOK.seconds ? null : key;
 }
+function stillLooking(ht) {
+  if (ht?.on && ht.dStays) return ht.dStays.side > 0 ? 'shL' : 'shR';
+  return isShoulder(P.lookHeld) && P.lookShown <= SHORT_LOOK.longest ? P.lookHeld : null;
+}
 export function lookStep(dt, ht) {
   let ty = 0;
   let tp = 0;
@@ -119,6 +123,8 @@ export function lookStep(dt, ht) {
   P.lookAt = pressed || (tgt && (sv || P.lookHold >= need) ? tgt : null);
   P.lookAtMirror = P.lookAt === 'mirror' ? 'I' : P.lookAt === 'mirrorR' ? 'R' : P.lookAt === 'mirrorL' ? 'L' : null;
   if (P.lookAt && P.lookAt !== pressed) out.push(P.lookAt[0] === 's' ? P.lookAt : 'mirror');
+  const still = stillLooking(ht);
+  if (still && !out.includes(still)) out.push(still);
   const tNow = performance.now();
   if (P.lookAt && P.lookAt !== P.lookEvPrev && !(P.lookAt === P.lookEvLast && tNow - P.lookEvT < 1000)) {
     const k = P.lookAt;

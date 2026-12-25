@@ -124,10 +124,8 @@ export function playerReset(x, z, h, v) {
     lookHeld: null,
     lookShown: 0,
     lookShort: false,
-    steadyKey: 0,
     steadyT: 0,
     steadyLeft: 0,
-    steadyOver: true,
     clutch: 0,
     clEng: 1,
     mg: v ? (v < 9 ? 2 : v < 15 ? 3 : v < 21 ? 4 : v < 28 ? 5 : 6) : 0,
@@ -426,9 +424,7 @@ export function playerStep(dt, opt, ctl) {
   } else {
     const lim = wheelForLateral(KEY_STEER.lateral, sp, load);
     const keepLock = P.gear === 'R' || !!opt.inTask;
-    if (opt.wheelStays) {
-      if (steerIn) P.steerCoolT = 0;
-    } else if (steerIn) {
+    if (steerIn) {
       if (P.steerDir !== steerIn) P.steerT = P.steerAhead = 0;
       else P.steerT = (P.steerT || 0) + dt;
       P.steerDir = steerIn;
@@ -466,7 +462,7 @@ export function playerStep(dt, opt, ctl) {
           ? clamp(wheelForCurvature(opt.laneCurvature, sp, load), -lim, lim)
           : wheelThatHoldsTheLaneHeading(opt.laneHeading);
       const off = P.wheel - rest;
-      const back = wheelReturnRate(off, sp, keepLock) * dt;
+      const back = opt.wheelStays ? 0 : wheelReturnRate(off, sp, keepLock) * dt;
       P.wheel = Math.abs(off) <= back ? rest : P.wheel - Math.sign(off) * back;
     }
   }

@@ -16,13 +16,9 @@ const turning = () => !!P.jx || Math.abs(P.steeringCurvature) > STEADY.bend;
 const mayStay = () => P.sv > STEADY.slowest && P.gear !== 'R' && !EX.task && !EX.inBay && SIM.opt.steer !== 'mouse';
 
 export function wheelStays(ctl, dt) {
-  const key = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
   const hidden = roadHidden();
-  if (hidden && !P.steadyT) Object.assign(P, { steadyKey: key, steadyOver: false });
   P.steadyT = hidden ? P.steadyT + dt : 0;
-  P.steadyLeft = hidden ? STEADY.after : Math.max(0, P.steadyLeft - dt);
-  if (!key) P.steadyKey = 0;
-  else if (key !== P.steadyKey) P.steadyOver = true;
-  if (!P.steadyLeft || P.steadyT > STEADY.longest) P.steadyOver = true;
-  return !!ctl.keySteer && !P.steadyOver && turning() && mayStay();
+  if (!hidden) P.steadyLeft = Math.max(0, P.steadyLeft - dt);
+  else P.steadyLeft = P.steadyT <= STEADY.longest ? STEADY.after : 0;
+  return !!ctl.keySteer && !ctl.left && !ctl.right && P.steadyLeft > 0 && turning() && mayStay();
 }

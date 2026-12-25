@@ -260,7 +260,8 @@ export function driveStep(dt, ctl, looks) {
     if (!AP.on) {
       for (const k of seen) {
         exLook(k);
-        if ((k === 'shL' || k === 'shR') && (P.lookKey === k || P.padLook != null)) exLook('mirror');
+        if ((k === 'shL' || k === 'shR') && (P.lookKey === k || P.lookHeld === k || P.padLook != null))
+          exLook('mirror');
       }
     }
   }

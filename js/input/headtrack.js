@@ -51,6 +51,7 @@ export const HT = {
   dTimeout: false,
   dAhead: false,
   dLeast: 0,
+  dStays: null,
 };
 export const HT_CFG = {
   mode: 'direct',
@@ -212,6 +213,7 @@ export function htStop() {
   HT.dLock = 0;
   HT.dTimeout = false;
   HT.dAhead = false;
+  HT.dStays = null;
   HT.dHold = 0;
   HT.dCen = 0;
   HT.rel = null;
@@ -247,6 +249,7 @@ export function htCalibrate() {
   HT.dLock = 0;
   HT.dTimeout = false;
   HT.dAhead = false;
+  HT.dStays = null;
   HT.dHold = 0;
   HT.dCen = 0;
   HT.gaze = null;
@@ -312,7 +315,7 @@ export const HT_TGT = {
   shL: [1.85, 0],
   shR: [-1.85, 0],
 };
-export const SHORT_LOOK = { yaw: (105 * Math.PI) / 180, seconds: 0.56, slowest: 5 / 3.6, onwards: 4 };
+export const SHORT_LOOK = { yaw: (105 * Math.PI) / 180, seconds: 0.56, slowest: 7 / 3.6, onwards: 4, longest: 8 };
 export const drivingForwards = () => P.gear !== 'R' && P.sv > SHORT_LOOK.slowest;
 const HT_DIR = {
   enter: 23.5,
@@ -325,7 +328,6 @@ const HT_DIR = {
   viewR: 126,
   inMs: 115,
   outMs: 185,
-  maxMs: 8000,
   lostMs: 2400,
   lostEnter: 0.72,
   knL: [
@@ -419,6 +421,7 @@ const lookTarget = (S) =>
 function lookBegins(side, now) {
   HT.dOut = null;
   HT.dAhead = false;
+  HT.dStays = null;
   HT.dsh = { side, t0: now, below: 0, from: HT.yaw || 0, short: drivingForwards(), driven: 0 };
 }
 function lookIsOver(S, dt) {
@@ -431,8 +434,15 @@ function viewGoesAhead(S, now) {
   HT.dTimeout = true;
   HT.dAhead = true;
   HT.dLeast = Infinity;
+  HT.dStays = S;
   HT.dsh = null;
   HT.dHold = 0;
+}
+function headStays(side, aDeg, now) {
+  const S = HT.dStays;
+  if (!S) return;
+  S.below = side === S.side && aDeg >= HT_DIR.exit ? 0 : S.below + 1;
+  if (S.below >= 2 || now - S.t0 > SHORT_LOOK.longest * 1000) HT.dStays = null;
 }
 function viewStaysAhead(aDeg) {
   if (!HT.dAhead) return false;
@@ -459,13 +469,14 @@ function htDirect(ya, pa, dt, now) {
     HT.dLock = 0;
     HT.dTimeout = false;
   }
+  headStays(side, aDeg, now);
   let S = HT.dsh;
   if (S) {
-    const over = lookIsOver(S, dt) || now - S.t0 > D.maxMs;
+    const over = lookIsOver(S, dt) || now - S.t0 > SHORT_LOOK.longest * 1000;
     S.below = side === S.side && aDeg >= D.exit ? 0 : S.below + 1;
     if (S.below >= 2 || over) {
       viewGoesAhead(S, now);
-      if (!over) HT.dTimeout = HT.dAhead = false;
+      if (!over) Object.assign(HT, { dTimeout: false, dAhead: false, dStays: null });
       S = null;
     }
   }
@@ -764,6 +775,7 @@ function htTickRun() {
         viewGoesAhead(HT.dsh, now);
       }
       if (HT.dAhead) HT.yaw = comingBack(now);
+      if (lost >= HT_DIR.lostMs) HT.dStays = null;
     }
     if (now - HT.seen > 450) {
       HT.face = false;
