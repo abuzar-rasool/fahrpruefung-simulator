@@ -8,7 +8,7 @@ import { Poly } from '../../js/core/util.js';
 import { riverPieces } from '../../js/render/river.js';
 import { findings } from '../../tools/city_check.js';
 import { checkEverything, streetsInWater } from '../../tools/city_everything.js';
-import { describeResult, placesIn, resultOf } from '../../tools/city_result.js';
+import { describeResult, gameLink, placesIn, resultOf } from '../../tools/city_result.js';
 import { packDir } from '../../tools/city_sources.js';
 
 const GEO = [50, 8, 0, 0];
@@ -140,4 +140,10 @@ test('a point to look at does not stop the city, and it leads to its place', () 
   assert.match(lines[1], /does not stop the city/);
   assert.match(lines[2], /^1\. One demo drive/);
   assert.ok(lines.some((line) => line.includes('in the game: ?at')));
+});
+
+test('the address in the game fits a map of one file and a map that comes in cells', () => {
+  const spot = { x: -40, z: 250 };
+  assert.equal(gameLink({ id: 'ulm' }, spot), '?town=ulm&city=1&go=roam&at=-40_250');
+  assert.equal(gameLink({ id: 'ulm', cities: [{ id: 'ulm' }] }, spot), '?world=ulm&go=roam&at=-40_250');
 });
