@@ -7,7 +7,7 @@ import { CITIES } from '../js/data/cities.js';
 import { SHARED, cityRecord, fetchExtract, packDir, relationsOf, sourcesOf } from './city_sources.js';
 import { readExtract } from './osm_pbf.js';
 import { DRIVABLE } from './build_city.js';
-import { zipEntries } from './lod2_bulk.js';
+import { isPage, zipEntries } from './lod2_bulk.js';
 import { carriedOver } from '../js/core/starts.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
 import { isTrainedJunction } from '../js/sim/spots.js';
@@ -64,22 +64,30 @@ export const LICENCES = {
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'street-facts');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function cached(file, offline, request, attempts = 6) {
+const ANSWER_TIME = /,"timeStamp":"[^"]*"/;
+const withoutTime = (body) =>
+  body.length < 1e6 && ANSWER_TIME.test(body.toString('latin1'))
+    ? Buffer.from(body.toString('utf8').replace(ANSWER_TIME, ''))
+    : body;
+
+export async function cached(file, offline, request, attempts = 6, pause = 15000) {
   if (fs.existsSync(file)) return file;
   if (offline) throw new Error('Offline input missing: ' + file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (attempt) await sleep(15000 * 2 ** (attempt - 1));
+    if (attempt) await sleep(pause * 2 ** (attempt - 1));
     const response = await request().catch((error) => ({ ok: false, status: error.message }));
     if (response.ok) {
-      const body = Buffer.from(await response.arrayBuffer());
-      if (!body.includes('"remark": "runtime error')) {
+      const body = withoutTime(Buffer.from(await response.arrayBuffer()));
+      if (!isPage(body) && !body.includes('"remark": "runtime error')) {
         fs.writeFileSync(file + '.part', body);
         fs.renameSync(file + '.part', file);
         return file;
       }
-    }
-    console.log(`  ${path.basename(file)}: ${response.status}`);
+      console.log(
+        `  ${path.basename(file)}: the server sent ${isPage(body) ? 'a web page' : 'an error'} and not the file`,
+      );
+    } else console.log(`  ${path.basename(file)}: ${response.status}`);
   }
   throw new Error('No answer for ' + file);
 }
@@ -277,7 +285,10 @@ export async function buildFacts(record, dir, { offline = false, cache = default
   const stationTables = [];
   for (const year of STATION_YEARS) {
     const file = await download(path.join(cache, 'bast', `jawe${year}.csv`), stationUrl(year), offline);
-    stationTables.push(fs.readFileSync(file, 'latin1'));
+    const text = fs.readFileSync(file, 'latin1');
+    if (!text.split('\n', 1)[0].includes('DTV_Kfz_W_Q'))
+      throw new Error(`No traffic counts in ${file}. Delete the file and build again`);
+    stationTables.push(text);
   }
   const { counts: known, utmZone: zone } = sourcesOf(record);
   const counts = known ? readJson(await download(path.join(cache, known.file), known.url, offline)) : null;
