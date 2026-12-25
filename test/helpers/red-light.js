@@ -26,13 +26,16 @@ export function turnsRed(c, least = 15) {
 
 const forCars = (c) => !c.bike && !c.far && !c.closed;
 export const laneTo = (c) => c.appr || c.lead || c.in.lane[c.inIdx];
-export const waysAtLights = () =>
-  MAP.nodeList
-    .filter(({ type }) => type === 'light')
-    .flatMap(({ conns }) => conns)
-    .filter((c) => forCars(c) && !c.in.noAI && !c.in.narrow && !c.in.bus);
+const atLights = () => MAP.nodeList.filter(({ type }) => type === 'light').flatMap(({ conns }) => conns);
+export const waysAtLights = () => atLights().filter((c) => forCars(c) && !c.in.noAI && !c.in.narrow && !c.in.bus);
 export const straightOn = ({ node, in: e, inIdx }) =>
   node.connMap[e.id].find((c) => forCars(c) && c.turn === 'straight' && c.inIdx === inIdx);
+export const leftLanesWithSameExit = () =>
+  atLights().filter((c) => {
+    if (!c.far || c.bike || c.closed || c.turn !== 'straight') return false;
+    const beside = straightOn(c);
+    return beside?.out === c.out && beside.outIdx === c.outIdx && laneTo(beside) !== laneTo(c);
+  });
 export const toTheEdge = ({ e, idx }, { x, z }) => e.hw - e.core.project(x, z).d * (idx ? -1 : 1);
 
 const corners = ({ x, z, h, len, wid }) =>
@@ -85,6 +88,7 @@ export function isBeside(bike) {
   return Math.abs(along) < (P.len + bike.len) / 2 && z * Math.cos(P.h) - x * Math.sin(P.h) > 0;
 }
 
+const RIDES = 0.5;
 export function watchCyclist(c, others) {
   const seen = { beside: 0, gap: Infinity, edge: Infinity, brake: 0, first: null };
   return {
@@ -93,7 +97,7 @@ export function watchCyclist(c, others) {
       if (others().includes(P) && lightFor(c) !== 'g' && bike.v < 0.3 && isBeside(bike)) seen.beside += DT;
       for (const car of others()) seen.gap = Math.min(seen.gap, gapBetween(car, bike));
       if (!bike.conn && !bike.dead) seen.edge = Math.min(seen.edge, toTheEdge(bike, bike));
-      seen.brake = Math.min(seen.brake, bike.acc);
+      if (bike.v > RIDES) seen.brake = Math.min(seen.brake, bike.acc);
       const car = others().find((v) => (v === P ? EX.lastExit?.node : v.lastConn?.node) === c.node);
       seen.first ??= bike.lastConn?.node === c.node ? 'cyclist' : car ? 'car' : null;
     },
@@ -101,7 +105,10 @@ export function watchCyclist(c, others) {
 }
 
 const through = () => !!EX.lastExit && EX.t - EX.lastExit.t > LEARNER.after;
-export function waitWithCyclist(c, { metres = 28, onCycleLane = false, red = 15, goes = () => true } = {}) {
+export function waitWithCyclist(
+  c,
+  { metres = 28, onCycleLane = false, red = 15, goes = () => true, most = LEARNER.most } = {},
+) {
   setRng(mulberry32(1));
   putCar(c.in, c.inIdx, AT_LINE);
   Object.assign(TR, { density: 0, trams: [], ab: [] });
@@ -116,7 +123,7 @@ export function waitWithCyclist(c, { metres = 28, onCycleLane = false, red = 15,
   for (let t = 0; light.found && t < LONGEST && !through() && !EX.crash; t += DT) {
     if (lightFor(c) === 'g') green ??= t;
     const mayGo = !!P.jx || !!EX.lastExit || lightFor(c) === 'g';
-    v = clamp(v + (mayGo && goes(bike, t - green) ? LEARNER.gas : -LEARNER.brake) * DT, 0, LEARNER.most);
+    v = clamp(v + (mayGo && goes(bike, t - green) ? LEARNER.gas : -LEARNER.brake) * DT, 0, most);
     s += v * DT;
     P.ind = c.turn === 'right' && !EX.lastExit ? 1 : 0;
     if (Math.round(t / DT) % 20 === 0) for (const look of ['mirror', 'shR']) exLook(look);

@@ -629,6 +629,18 @@ function sameMouth(v, W) {
     LEAD.w = W;
   }
 }
+const sameExit = (c, o) =>
+  MAP.info.city && c.in === o.in && c.out === o.out && c.outIdx === o.outIdx && !c.bike && !o.bike;
+function roomBehind(v, c, P) {
+  const toExit = c.poly.len - (v.conn ? v.s : v.s - v.poly.len);
+  return toExit - (P.conn.poly.len - P.s) - (v.len + P.len) / 2;
+}
+function followIntoExit(v, P) {
+  const c = v.conn || v.next;
+  if (!c || !P.conn || c === P.conn || !sameExit(c, P.conn)) return;
+  const gap = roomBehind(v, c, P);
+  if (gap > 0 && gap < LEAD.gap) Object.assign(LEAD, { gap, lv: P.v, w: P });
+}
 const HEAD_LOCK = { after: 5, passes: 8 };
 const passesBy = (v, W) => v.passing === W && TR.time < v.passUntil;
 function freeHeadLock(v, dt) {
@@ -662,6 +674,7 @@ function leader(v, least = 0) {
     letBusOut(v, TR.bus);
   }
   for (const W of TR.trams) leadCheck(v, W, n);
+  if (TR.player?.jx && !v.isGhost) followIntoExit(v, TR.player);
   if (MAP.info.city && v.conn) {
     for (const i of vehiclesNear(v.x, v.z, 40)) sameMouth(v, TR.veh[i]);
     if (TR.player && !v.isGhost && TR.player.jx) sameMouth(v, TR.player);
@@ -1065,13 +1078,11 @@ function convergingLanes(c, other) {
   const b = other.poly.at(0);
   return hyp(a.x - b.x, a.z - b.z) > TIGHT && tightPair(c, other);
 }
-const sameExit = (c, o) =>
-  MAP.info.city && c.in === o.in && c.out === o.out && c.outIdx === o.outIdx && !c.bike && !o.bike;
 const AT_LINE = 4;
 const cameFirst = (W, v) => (W.commit === v.commit ? W.apDist < AT_LINE && (W.lineT || 0) > (v.lineT || 0) : W.commit);
 const wayIsFree = (W, c, o) =>
   !exitFull(W, o) && !pairLeftAhead(o, true) && !TR.veh.some((U) => U.conn === c || U.conn === o);
-const BESIDE = { far: 12, level: 1, patience: 5 };
+const BESIDE = { far: 12, level: 1, patience: 5, letsIn: 3 };
 function besideGoesFirst(v, c, front, W, dt) {
   const o = W.apConn;
   const zips = !!W.isPlayer && sameExit(c, o) && W.apDist < front + BESIDE.level;
@@ -1283,6 +1294,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       const stood = W.isPlayer ? TR.time - W.movedAt : W.stuckT || 0;
       if (MAP.info.city && stood > 4 && W.v < 0.2 && v.v < 0.3) return false;
       if (convergingLanes(c, W.conn)) return W.isPlayer || v.isGhost || !pastConverging(c, W);
+      if (W.isPlayer && sameExit(c, W.conn)) return roomBehind(v, c, W) < BESIDE.letsIn;
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
         return W.s - W.len / 2 < W.conn.poly.len * 0.6;
       const r = n.cr[c.id + '|' + W.conn.id];

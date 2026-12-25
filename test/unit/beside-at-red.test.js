@@ -13,6 +13,7 @@ import {
   cyclistBehind,
   isBeside,
   laneTo,
+  leftLanesWithSameExit,
   lightFor,
   putAtLight,
   straightOn,
@@ -35,7 +36,9 @@ const between = (least, most) => (c) =>
 const withRoom = between(1, 2.2);
 const withoutRoom = between(0.2, 0.8);
 const usual = ({ out, outIdx }) => !out.vb && out.lane[outIdx].len > 30;
-const longEnough = (c) => laneTo(c).len > COMES_FROM + 15 && usual(c);
+const roomToCome = (c) => laneTo(c).len > COMES_FROM + 15;
+const longEnough = (c) => roomToCome(c) && usual(c);
+const usualWays = () => waysAtLights().filter(longEnough);
 const goesStraight = (c) => c.turn === 'straight' && Math.abs(c.poly.turn(0, c.poly.len)) < 0.1;
 const staysStraight = (c) => goesStraight(c) && Math.abs(c.out.lane[c.outIdx].turn(0, 20)) < 0.1;
 const turnsFromSameLane = (c) => c.turn === 'right' && !!straightOn(c) && laneTo(straightOn(c)) === laneTo(c);
@@ -66,6 +69,15 @@ function isOneMistake({ beside, faults }, where) {
 
 const SAME_LANE = { fits: (c) => withRoom(c) && turnsFromSameLane(c), options: {} };
 const CYCLE_LANE = { fits: besideCycleLane, options: { onCycleLane: true, metres: 12 } };
+const LEFT_LANE = {
+  ways: leftLanesWithSameExit,
+  fits: (c) => roomToCome(c) && roomToCome(straightOn(c)) && !c.out.vb,
+  check({ beside, first, faults, brake }, where) {
+    assert.ok(beside > 1, `${where}: beside the learner for ${beside.toFixed(1)} s`);
+    assert.deepEqual({ first, faults }, { first: 'car', faults: [] }, where);
+    assert.ok(brake > -3, `${where}: brakes with ${brake.toFixed(1)} m/s²`);
+  },
+};
 const CASES = [
   {
     name: 'a cyclist rolls up beside the learner at a red light and goes first when the learner turns right',
@@ -91,6 +103,12 @@ const CASES = [
       assert.deepEqual(faults, [], where);
     },
   },
+  {
+    name: 'who drives on from the left lane beside a cyclist gets no fault, and the cyclist follows calmly',
+    ...LEFT_LANE,
+    options: { most: 3.8 },
+  },
+  { name: 'the cyclist also follows calmly when the learner only rolls', ...LEFT_LANE, options: { most: 2 } },
   { name: 'turning right in front of a cyclist in the same lane is one mistake', ...SAME_LANE, check: isOneMistake },
   { name: 'turning right in front of a cyclist on the cycle lane is one mistake', ...CYCLE_LANE, check: isOneMistake },
   { name: 'waiting for a cyclist on the cycle lane is right', ...CYCLE_LANE, goes: cyclistIsGone, check: goesFirst },
@@ -100,12 +118,12 @@ const CASES = [
 const citiesWith = new Map(CASES.map(({ name }) => [name, 0]));
 const cities = CITIES.filter(({ mockTest }) => mockTest);
 for (const city of cities)
-  for (const { name, fits, options, goes, check } of CASES)
+  for (const { name, ways = usualWays, fits, options, goes, check } of CASES)
     test(`${city.id}: ${name}`, (t) => {
       useRoute(city, 1);
       trafficInit(P);
       let tried = 0;
-      for (const c of waysAtLights().filter((way) => longEnough(way) && fits(way))) {
+      for (const c of ways().filter(fits)) {
         const seen = waitWithCyclist(c, { ...options, goes });
         if (!seen.found) continue;
         check(seen, c.id);
