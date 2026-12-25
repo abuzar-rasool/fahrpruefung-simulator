@@ -58,6 +58,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Oncoming cars keep going.** At a junction they no longer stop for you while you wait in your own lane. Before, some stopped, started again with you and had to brake hard.
 - **Police car beside you.** When it cannot pass you before a junction, it now brakes and drives behind you. Before, it could drive into your lane and hit you.
 - **Overtaking cyclists.** On long roads outside town, cars and the demo drive pass a cyclist again, also when there is a bridge further on.
+- **Two cyclists in a row.** Other cars and the demo drive now overtake both in one go. Before, they stayed behind them for minutes.
 - **Right lane that turns off suddenly.** Mock tests avoid streets where the right lane leads off only on its last few metres.
 - **Practice junctions.** No street at a practice junction is closed by chance any more. Before, the lesson could not happen then.
 - **Turns into short streets.** These turns are now real curves with enough room. Two cars that turn past each other no longer touch.
@@ -87,6 +88,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Enge Kurven.** Autos bremsen nur noch vor der Kurve, nicht mehr auf der ganzen Straße.
 - **Radfahrende neben dir.** An einer roten Ampel fahren sie neben dir vor, wo Platz ist. Lass sie zuerst fahren, wenn du rechts abbiegst.
 - **Radfahrende gegen die Einbahnstraße.** Wo ein Schild es erlaubt, kommen sie dir entgegen. Fahr rechts und langsam.
+- **Zwei Radfahrende hintereinander.** Andere Autos und die Vorführfahrt überholen sie jetzt in einem Zug. Vorher blieben sie minutenlang dahinter.
 - **Warten an deiner Linie.** An einigen Kreuzungen berührte dich dort ein anderes Auto. Jetzt hält es an, wenn der Platz nicht reicht.
 - **Straßenbahngleise.** Autos warten davor, bis dahinter Platz ist.
 - **Anfahren kurz vor einer Kreuzung.** Ein Auto aus einer anderen Straße zählt dabei nicht mehr als Fehler. Dort gilt nur die Vorfahrt.
