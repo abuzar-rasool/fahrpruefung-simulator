@@ -5,7 +5,7 @@ import { listGrid, listNear } from '../core/grid.js';
 import { hyp } from '../core/util.js';
 import { photoPending } from './surfaces.js';
 import { barkTexture, leafAtlas } from './textures.js';
-import { wallSeed } from './lod2mesh.js';
+import { usualWidth } from './crown.js';
 
 let treeNodes;
 
@@ -166,7 +166,7 @@ export function treesBuild(scene, geo, T) {
     if (t.m) continue;
     d.position.set(t.x, 0, t.z);
     d.rotation.set(0, t.ry, 0);
-    t.crownWidth = t.width || 0.76 + 0.28 * wallSeed(t, 2, 4);
+    t.crownWidth = t.width || usualWidth(t.x, t.z);
     d.scale.set(t.k * t.crownWidth, t.k, t.k * t.crownWidth);
     d.updateMatrix();
     t.m = new Float32Array(16);
