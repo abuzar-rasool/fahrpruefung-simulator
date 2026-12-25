@@ -466,3 +466,32 @@ test('in the running examiner, waiting for a pedestrian on the road at the junct
   });
   assert.deepEqual(r.faults, []);
 });
+
+function closeBehind(vehicle, level) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  const P = EX.P;
+  Object.assign(P, { x: 0, z: 0, h: 0, v: 12, sv: 12, lv: level, e: { kind: 'main', hw: 3.5 }, jx: null });
+  const w = { len: 6, wid: 2.4, z: 0, h: 0, v: 0, lv: 0, ...vehicle(P) };
+  if (w.type === 'tram') TR.trams = [w];
+  else TR.veh.push(Object.assign(mkVeh('car'), w));
+  EX.t = 30;
+  for (let i = 0; i < 1.5 / DT; i++) {
+    w.x = P.x + 8;
+    if (w.type !== 'tram') TR.veh[0].x = w.x;
+    followCheck(DT);
+  }
+  TR.trams = [];
+  return codes().filter((c) => c === 'followQ');
+}
+
+test('in a tunnel, a tram or a car on the street above is not the vehicle ahead', () => {
+  const tram = () => ({ type: 'tram', k: 0 });
+  const carAbove = () => ({ e: { kind: 'town' } });
+  const carOnTheRamp = (P) => ({ e: P.e });
+  assert.deepEqual(closeBehind(tram, -2), []);
+  assert.deepEqual(closeBehind(carAbove, -2), []);
+  assert.deepEqual(closeBehind(tram, 0), ['followQ']);
+  assert.deepEqual(closeBehind(carOnTheRamp, -1), ['followQ']);
+});

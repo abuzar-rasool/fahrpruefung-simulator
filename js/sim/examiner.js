@@ -2743,6 +2743,7 @@ export function prioYieldCheck(dt) {
     );
   }
 }
+const onOtherLevel = (P, w) => (w.lv || 0) !== (P.lv || 0) && (w.type === 'tram' || (!!w.e && w.e !== P.e));
 export function followCheck(dt) {
   const P = EX.P;
   bikeHint(P);
@@ -2751,6 +2752,7 @@ export function followCheck(dt) {
   let best = null;
   let bg = 1e9;
   const see = (w) => {
+    if (onOtherLevel(P, w)) return;
     const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
     if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
