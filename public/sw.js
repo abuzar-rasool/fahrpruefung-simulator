@@ -33,7 +33,7 @@ async function complete(urls) {
     if (isListed(url) && !(await store.match(url))) await store.add(new Request(url, { cache: 'force-cache' }));
 }
 
-self.addEventListener('install', () => self.skipWaiting());
+for (const type of ['install', 'message']) self.addEventListener(type, () => self.skipWaiting());
 if (KEEP) {
   self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
   self.addEventListener('message', (event) => event.waitUntil(complete(event.data).catch(() => {})));

@@ -1,3 +1,5 @@
+const BETWEEN_ASKS = 1000;
+
 export async function keepFiles() {
   const { serviceWorker } = navigator;
   if (!import.meta.env?.PROD || !serviceWorker) return;
@@ -8,8 +10,9 @@ export async function keepFiles() {
   };
   serviceWorker.addEventListener('controllerchange', tell);
   try {
-    await serviceWorker.register(new URL('./sw.js', location.href));
-    tell();
+    const registration = await serviceWorker.register(new URL('./sw.js', location.href));
+    if (!registration.installing && !registration.waiting) tell();
+    setInterval(() => registration.waiting?.postMessage([]), BETWEEN_ASKS);
   } catch (error) {
     console.warn('Files are not kept for the next visit', error);
   }
