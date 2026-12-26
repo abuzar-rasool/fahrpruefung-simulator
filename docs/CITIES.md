@@ -262,6 +262,10 @@ published. `npm test` checks every city in `js/data/cities.js`.
   `tools/city_surfaces.js`. Asphalt and streets without these tags are not stored: the game takes asphalt;
 - **lamps:** `lit` in `graph.json` lists the streets with (`yes`) and without lamps (`no`), from `lit` in OpenStreetMap. In the game
   it is `e.lit`. A street in neither list has no data;
+- **Autobahn:** the two sides never lie over each other, and the central barrier stands in no lane. `placements` in `graph.json` says how many
+  lanes lie left of the line that OpenStreetMap draws, from its tag `placement` (`tools/city_placements.js`). `js/core/motorway.js` lays the
+  lanes beside this line and places the barrier. `node tools/add_placements.js <id>` adds the field to a finished map whose streets have
+  changed in OpenStreetMap;
 - **look:** signs, trees, shops and lamps for each km of town street, the share of green ground, and for how many houses the
   front, the wall colour and the number of floors are known. These lines are `note` only: they say how much of the place is
   real data, not if it resembles the real street. `npm run city:look` prints them alone, in seconds.

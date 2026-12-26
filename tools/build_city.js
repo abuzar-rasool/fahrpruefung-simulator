@@ -32,6 +32,7 @@ import {
   signCacheComplete,
 } from './mapillary_signs.js';
 import { streetFurniture } from './city_crossings.js';
+import { lanePlacements, placementsOf } from './city_placements.js';
 import { bumpKind, edgeLights, edgeSurfaces, speedBumps } from './city_surfaces.js';
 import { edgeLimits, isTownSign } from './city_limits.js';
 import { advisoryLanes, cityMarkings } from './city_markings.js';
@@ -1269,7 +1270,7 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   markLefts(net, read.lefts, 35);
   laneEnds(net);
   log(`  ${laneStarts(net)} branches start on the lane they continue`);
-  log(`  ${spreadPairs(net)} carriageways moved apart that lay on the oncoming one`);
+  log(`  ${spreadPairs(net, placementsOf(read.ways))} carriageways moved apart that lay on the oncoming one`);
   log(`  ${inferZones(net)} unmarked streets inside a Tempo 30 zone`);
   const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < LONE_LIGHT));
@@ -1486,6 +1487,7 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
       const back = f.ow ? 1 : Math.max(1, nl[1]);
       return fwd === 1 && back === 1 ? [] : [[i, fwd, back, f.bl ? 1 : 0]];
     }),
+    placements: lanePlacements(read.ways, oriented),
     lefts: oriented.flatMap((f, i) => {
       const own = (k) => !!(f.tu && f.tu[k] && f.tu[k].includes('L'));
       return [own(0) ? [i, 0] : null, !f.ow && own(1) ? [i, 1] : null].filter(Boolean);

@@ -1,17 +1,16 @@
 import { decodeCoverSteps } from './cover.js';
 import { CELL_JUNCTION_FIELDS, CELL_STREET_FIELDS, withFields } from './fields.js';
-import { Poly, addAll } from './util.js';
+import { addAll } from './util.js';
 import { gridAdd, makeGrid, prepareMapGrids } from './grid.js';
 import { applyArmFits } from './kerbs.js';
 import { joinTrams, unpackTrams } from './tram-cells.js';
 import { WORLD_SIZE, WORLD_VERSION } from './world-format.js';
 
-import { buildLanes, cityShape, KIND, makeConn, setArm, streetDimensions } from './map.js';
+import { buildLanes, cityShape, KIND, layPoly, makeConn, setArm, streetDimensions } from './map.js';
 
 function* decodeEdge({ path, reversed, ends, steps, shifts, ...data }, worker) {
   const [na, nb] = ends.map(([id, x, z, type]) => ({ id, x, z, type }));
   const shape = reversed ? cityShape(nb, na, data.kind, path).reverse() : cityShape(na, nb, data.kind, path);
-  const poly = new Poly([{ x: na.x, z: na.z }, ...shape, { x: nb.x, z: nb.z }]);
   const e = withFields(CELL_STREET_FIELDS, {
     ...KIND[data.kind],
     drives: [],
@@ -26,10 +25,9 @@ function* decodeEdge({ path, reversed, ends, steps, shifts, ...data }, worker) {
     a: na.id,
     b: nb.id,
     shape,
-    poly,
-
     steps: steps.map((s) => s ?? Infinity),
   });
+  e.poly = layPoly(e, na, nb);
   streetDimensions(e);
   if (!worker) yield* buildLanes(e, true, shifts);
   return e;
