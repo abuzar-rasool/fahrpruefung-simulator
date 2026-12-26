@@ -12,6 +12,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Full screen.** A drive starts in full screen. Esc only pauses; hold Esc to leave full screen. The game remembers your choice. A button on the home and pause screens switches it.
 
 ### Better
+- **Directions come earlier.** The examiner speaks about 10 seconds before a turn. You have time for mirror, signal and brakes, also on short streets.
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
 - **No camera question any more.** You look around with the keys. A small line in the menu opens the camera set-up. If you use the camera, it stays on.
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
@@ -35,6 +36,7 @@ The next version repairs these.
 
 ### Kurz auf Deutsch
 - **Vollbild.** Eine Fahrt startet im Vollbild. Esc macht nur eine Pause; halte Esc gedrückt, um das Vollbild zu verlassen. Das Spiel merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
+- **Ansagen kommen früher.** Der Prüfer spricht etwa 10 Sekunden vor dem Abbiegen. So bleibt Zeit für Spiegel, Blinker und Bremse, auch in kurzen Straßen.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Ruhiger Start auf der Autobahn.** Die Übung wartet, bis du Gas gibst, und der Weg vor dir ist frei. Auf einer Auffahrt startest du im Stand.
 - **Keine Frage nach der Kamera mehr.** Du schaust dich mit den Tasten um. Eine kleine Zeile im Menü öffnet die Einrichtung der Kamera. Nutzt du die Kamera, bleibt sie an.
