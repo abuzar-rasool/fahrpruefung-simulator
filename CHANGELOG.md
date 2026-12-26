@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **Statistics.** If you agreed, a drive also sends how long your computer needs for a picture and how often the picture quality changed. This shows us what is slow.
+
+### Kurz auf Deutsch
+- **Statistik.** Hast du zugestimmt, sendet eine Fahrt auch, wie lange dein Computer für ein Bild braucht und wie oft die Bildqualität wechselte. So sehen wir, was langsam ist.
+
 ## 2.7.0 (2026-12-26)
 
 [FaazAbidi](https://github.com/FaazAbidi) made the signs on the right, full screen, the calm start on the Autobahn, the trees at bridges and more. Thank you!
