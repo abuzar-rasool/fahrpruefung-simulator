@@ -7,6 +7,7 @@ import { loadModels } from '../render/world.js';
 import { voicePrefetch } from '../audio/sound.js';
 import { OPENING_LINES } from '../ui/modes.js';
 import { busOn } from '../core/events.js';
+import { STREET } from '../render/street-parts.js';
 import { STREET_LABEL } from '../ui/street-wait.js';
 import { keepFiles } from './keep-files.js';
 import { resumes } from './lost-picture.js';
@@ -56,15 +57,19 @@ async function audio(report, voice) {
   await within(voice.finished, 8000);
 }
 
-const drivesAtOnce = () =>
-  resumes() || ['boot-skip', 'boot-quick'].some((name) => document.documentElement.classList.contains(name));
+const has = (name) => document.documentElement.classList.contains(name);
 
 async function street(report) {
+  const drivable = new Promise((ok) => {
+    busOn('streetPart', (done, total) => {
+      report(done, total);
+      if (STREET.state.drivable) ok(null);
+    });
+  });
   const complete = completeStreet();
   complete.then(keepFiles);
-  if (!drivesAtOnce()) return;
-  busOn('streetPart', report);
-  await complete;
+  if (has('boot-skip')) await complete;
+  else if (resumes() || has('boot-quick')) await drivable;
 }
 
 const STAGES = [
@@ -95,7 +100,8 @@ export async function preload(onProgress) {
   let base = LOAD_WEIGHTS.download / sum;
   let shown = base;
   for (const [index, s] of STAGES.entries()) {
-    const end = index === STAGES.length - 1 ? 1 : base + LOAD_WEIGHTS[s.stage] / sum;
+    const goesOn = index === STAGES.length - 1;
+    const end = goesOn ? 1 : base + LOAD_WEIGHTS[s.stage] / sum;
     const last = { done: 0, total: 0 };
     const tell = (fraction) => {
       try {
@@ -103,7 +109,7 @@ export async function preload(onProgress) {
       } catch (e) {}
     };
     const report = (done, total) => {
-      if (result.stages[s.stage] !== undefined) return;
+      if (!goesOn && result.stages[s.stage] !== undefined) return;
       Object.assign(last, { done, total });
       shown = Math.max(shown, base + (end - base) * (total > 0 ? Math.min(1, done / total) : 0));
       tell(shown);
@@ -116,8 +122,10 @@ export async function preload(onProgress) {
       result.failed.push(s.stage);
       console.warn('[preload] ' + s.stage, e);
     }
-    base = shown = end;
-    tell(end);
+    if (!goesOn && last.total) {
+      base = shown = end;
+      tell(end);
+    }
     result.stages[s.stage] = Math.round(performance.now() - start);
     loadMeasure(s.stage, start);
   }

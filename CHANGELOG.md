@@ -5,6 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **Drive sooner.** On computers with WebGPU, the first drive starts much earlier. The game prepares what you see from the car first, and the rest while you drive. Trees and people far away get their details a few seconds later. One bar shows the way from the page to the drive.
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
 
 ### Fixed
@@ -14,10 +15,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
 
 ### Kurz auf Deutsch
+- **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
+- **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Straßen, die sich teilen.** Entgegenkommende Autos haben jetzt mehr Platz, wo sich eine Straße in zwei Einbahnstraßen teilt. Vorher konnten sie sich dort berühren.
 - **Sehr kurze Straßen.** Zwischen zwei Kreuzungen, die nah beieinanderliegen, ist mehr Platz zum Halten.
 - **Demofahrt vor einer kurzen Straße.** Sie wartet vor der Kreuzung, wenn das Auto davor nicht weiterfahren kann. Vorher konnte sie mitten auf der Kreuzung stehen bleiben.
-- **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
 
 ## 2.8.0 (2026-12-26)

@@ -52,28 +52,34 @@ app/entry.js                       small first file, runs at once
        └─ app/preload.js  preload()
             ├─ models    render/world.js  loadModels()   from assets/models.bin
             ├─ world     render/view.js   init3D(), then the sky pictures
-            ├─ shaders   render/view.js   warmUp()    compile every material, then one picture; with WebGPU behind the menu
+            ├─ shaders   render/view.js   warmUp()    with WebGL: compile every material, then one picture
             ├─ audio     audio/sound.js   voicePrefetch()
-            └─ street    render/view.js   completeStreet()   behind the menu
+            └─ street    render/view.js   warmDriverView() with WebGPU, then completeStreet(), both behind the menu
        then requestAnimationFrame(frame)
 ```
 
-- `loadProgress` (`app/progress.js`) reports a `fraction` from 0 to 1 that never goes back. `LOAD_WEIGHTS` holds the share of each stage.
+- `loadProgress` (`app/progress.js`) reports a `fraction` from 0 to 1 that never goes back. `LOAD_WEIGHTS` holds the
+  share of each stage, from measured times. There is one bar from the page to the drive. A stage without work gives its share to the next one.
 - The progress also goes out as the window event `glowlane:load`, because the loading screen (`public/boot.js`) runs before any game code.
   At the end, `loadDone` sets `<html data-boot="ready">` and sends `glowlane:ready`.
 - Every wait has a time limit, and a failing stage is only logged, so the game still starts. Only without a 3D world does it not start.
 - **Models and pictures are files, not code.** `node tools/pack_models.js` packs `tools/glb/*.glb` into `assets/models.bin`;
   `render/model-files.js` reads it. `loadPictures()` (`render/surfaces.js`) loads only the pictures that the place uses, and
   `render/env.js` first loads the sky of the first drive.
-- **People, rich trees and street things load behind the menu.** They register with `STREET.later(load)` (`render/street-parts.js`). Loading
-  begins when all files of the first picture are there. Until `STREET.state.whole`, the menu shows the picture of the place, and a drive waits
-  under the loading screen (`whenStreetComplete()`, `ui/street-wait.js`). Links that start a drive, and automated tests, wait before the start.
+- **What the driver sees first** is one rule: `warmDriverView()` (`render/view.js`). It draws the view of the driver with the mirrors, one of
+  every simple kind of thing (houses, roads, trees, cars, people) and an accident, until nothing is missing. It begins while files still arrive. Then `STREET.state.drivable` is true
+  and a drive can start (`whenDrivable()`, `ui/street-wait.js`). With WebGL a drive still waits for everything.
+- **The rest comes during the drive.** People, rich trees, street things and other skies register with `STREET.later(load)`
+  (`render/street-parts.js`). They load after `drivable`. When all are prepared, `STREET.state.whole` is true. Until then the menu shows the picture
+  of the place, and automated tests wait.
+- **Simple first, detailed later.** Until `whole`, people, trees and street things have their simple shape, so nobody is missing. Then
+  `inDetail()` (`render/late-detail.js`) decides: what the driver already saw changes only from 50 m away.
 - **Files that did not change stay in the browser.** `public/sw.js` keeps only files from `assets/`; their names change with their content, so old and
   new files never mix. Pages, maps, voices and statistics always come from the server. When a page of a new version is complete, the files of the old
   version are deleted. The build stops when `assets/` is larger than 40 MB. To switch this off for all players, set `KEEP` in `public/sw.js` to `false` and
   release: the worker then removes itself and its files.
-- **With WebGPU a city prepares its graphics behind the menu** (`warmNative()`, a `STREET.first` part). The picture of the place covers the
-  town, so nothing is drawn there. The work goes in small steps, so the menu reacts. A shader is never built in a drive.
+- **One picture makes only a few new shaders** (`patientPipelines()`, `render/patient.js`). An object without its shader is left out and comes in one of
+  the next pictures. So a new shader never stops a drive while the street is not whole.
 - **Large pictures** come through `pictureTexture()` (`render/pictures.js`). The browser unpacks them beside the game and frees them once they are
   on the graphics card.
 - `test/e2e/loading.test.js` limits the size of the first download and finds files that load twice.

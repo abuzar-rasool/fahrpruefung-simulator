@@ -1,6 +1,6 @@
 import { busEmit } from '../core/events.js';
 
-export const LOAD_WEIGHTS = { download: 40, models: 10, world: 36, shaders: 8, audio: 2, street: 10 };
+export const LOAD_WEIGHTS = { download: 22, models: 1, world: 13, shaders: 48, audio: 1, street: 15 };
 
 export function loadProgress(progress) {
   busEmit('loadProgress', progress);
