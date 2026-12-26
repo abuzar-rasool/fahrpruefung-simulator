@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { junctionOutline } from '../../js/core/kerbs.js';
 import { MAP } from '../../js/core/map.js';
 import { bayDepth } from '../../js/core/bays.js';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
+import { CITIES } from '../../js/data/cities.js';
 import { isLit } from '../../js/core/town-limits.js';
 import { decodeCell, prepareView, runSlice } from '../../js/core/world-cells.js';
 import { BRIDGE } from '../../js/render/bridges.js';
@@ -14,6 +16,7 @@ import { buildingTilesFor, mapRoads, meshTile, roadIndex, tileParts } from '../.
 import { streetProps } from '../../js/render/streetprops.js';
 import { workerDetail } from '../../js/render/world-detail.js';
 import { bakeWorld, cellText } from '../../tools/split_world.js';
+import { closeCity } from '../helpers/exam-drive.js';
 import { realTown, townDir } from '../helpers/real-town.js';
 import { gridTown } from '../helpers/world.js';
 
@@ -80,6 +83,43 @@ const beside = (e, lamps) =>
   lamps.filter((l) => {
     const at = e.poly.project(l.x, l.z);
     return at.s > e.trimA && at.s < e.len - e.trimB && at.dist < e.hw + 1.2;
+  });
+
+function inside(outline, { x, z }) {
+  return outline.reduce((odd, a, i) => {
+    const b = outline.at(i - 1);
+    return a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x ? !odd : odd;
+  }, false);
+}
+
+const isMapped = ({ x, z, decoded }) =>
+  decoded.some(({ ground }) =>
+    ground?.lamps.some((at, i, all) => i % 2 === 0 && Math.hypot(at - x, all[i + 1] - z) < 0.01),
+  );
+
+for (const { id } of CITIES)
+  test(`${id}: a lit junction without traffic lights has a lamp at its corner, and no invented one on its road`, () => {
+    realTown(id);
+    const lamps = lampsIn(id, new Set(MAP.edgeList));
+    const junctions = MAP.nodeList.filter(
+      (n) => n.arms.length > 2 && ['rvl', 'prio'].includes(n.type) && n.arms.every(({ e }) => isLit(e) && !e.lot),
+    );
+    const near = (n, metres) => lamps.filter((l) => Math.hypot(l.x - n.x, l.z - n.z) < metres);
+    const dark = junctions.filter((n) => !near(n, 20).length);
+    assert.ok(junctions.length > 40, `${junctions.length} lit junctions`);
+    assert.ok(
+      dark.length < 0.15 * junctions.length,
+      `${dark.length} of ${junctions.length} without a lamp within 20 m`,
+    );
+    const onRoad = junctions.filter((n) => {
+      const outline = junctionOutline(n).flat();
+      return near(n, 30).some((l) => !isMapped(l) && inside(outline, l));
+    });
+    assert.deepEqual(
+      onRoad.map((n) => n.id),
+      [],
+    );
+    closeCity();
   });
 
 const longest = (count, fits) =>
