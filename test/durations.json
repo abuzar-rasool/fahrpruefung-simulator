@@ -175,6 +175,7 @@
   "unit/next-mock-test.test.js": 2,
   "unit/offenbach-streets.test.js": 11,
   "unit/old-buildings.test.js": 2,
+  "unit/oncoming-cars.test.js": 49,
   "unit/online-upload.test.js": 2,
   "unit/openlist.test.js": 2,
   "unit/overtaking.test.js": 38,

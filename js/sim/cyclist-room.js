@@ -170,17 +170,18 @@ export function learnerAside(P, others, lane) {
   return cyclistComing(car, others) ? -toTheRight(car) : roomForCyclists(car, others, true);
 }
 
-export function makeRoom(v, others, v0, dt) {
+export function makeRoom(v, others, v0, dt, right = 0) {
   if (v.type !== 'car' || v.over || v.pull || v.siren) return v0;
   const coming = cyclistComing(v, others);
-  moveAside(v, others, !!coming, dt);
+  moveAside(v, others, !!coming, dt, right);
   return coming && ridesAgainstOneWay(coming.w) ? Math.min(v0, paceToMeet(v, coming)) : v0;
 }
-function moveAside(v, others, meets, dt) {
+function moveAside(v, others, meets, dt, right) {
   if (isPass(v.conn) && !meets) return;
-  const want = meets ? -toTheRight(v) : roomForCyclists(v, others);
+  const want = meets ? -toTheRight(v) : roomForCyclists(v, others) || -right;
   if (!want && !v.aside) return;
-  const slope = !meets ? ASIDE.slope : v.conn ? MEET.turns : MEET.slope;
+  const inTurn = right || (v.conn && (meets || v.lo < 0));
+  const slope = inTurn ? MEET.turns : meets ? MEET.slope : ASIDE.slope;
   const most = slope * v.v * dt;
   const step = clamp(want - v.lo, -most, most);
   v.lo += step;

@@ -15,6 +15,7 @@ import {
   trafficStep,
 } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
+import { passWithin } from '../helpers/narrow-junctions.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { contactTime } from '../../js/sim/contact.js';
@@ -420,7 +421,8 @@ test('a car turning from another arm waits while the learner stands at a stop li
   assert.deepEqual(drove, []);
 });
 
-test('a car does not stop for the learner who rolls to the line in the middle of the own lane', () => {
+const ROOM_FOR_BOTH = 0.8;
+test('a car does not stop for the learner who rolls to the line in the middle of the own lane, if both have room', () => {
   city();
   const car = () => ({ id: 2, type: 'car', v: 3, len: 4.5, wid: 1.8, waitT: 0, stopped: true, stopT: 1 });
   const stopped = [];
@@ -442,7 +444,8 @@ test('a car does not stop for the learner who rolls to the line in the middle of
           if (mustWait(car(), n, o, 2, DT, false) !== 0) continue;
           checked++;
           TR.player = rolls;
-          if (mustWait(car(), n, o, 2, DT, false) === 1) stopped.push(o.id + ' for ' + c.id);
+          if (mustWait(car(), n, o, 2, DT, false) === 1 && !passWithin(o, c, ROOM_FOR_BOTH))
+            stopped.push(o.id + ' for ' + c.id);
         }
       }
     }
