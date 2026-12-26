@@ -53,6 +53,7 @@ import {
   streamAdoptObjects,
   streamIdle,
   streamInit,
+  streamMapGrew,
   streamSquares,
   streamUpdate,
   warmTiles,
@@ -472,6 +473,7 @@ function cityStream() {
     },
   });
   streamSquares(W3.squares, W3.roadSamples, P);
+  if (MAP.world) busOn('worldChange', streamMapGrew);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
     streamAdoptObjects([...W3.sigGroup.children], scene);
     scene.remove(W3.sigGroup);

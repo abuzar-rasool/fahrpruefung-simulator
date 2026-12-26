@@ -74,6 +74,30 @@ test('after a jump the road at the car is there at once and the rest of the view
   assert.equal(new Set(log.placed).size, log.placed.length);
 });
 
+test('when the map around a waiting car comes later, its road is there in the next picture', () => {
+  let loaded = 0;
+  const { roads, log } = setup({ has: (key) => Math.abs(Number(key.split(',')[0])) < loaded });
+  loaded = 8;
+  roads.arrive({ x: 100, z: 100 });
+  const p = { x: 5000, z: 100 };
+  roads.arrive(p);
+  roads.step(p, p, 1);
+  assert.deepEqual(missing(roads, p, 1).length, 1, 'this part of the map is not loaded yet');
+  loaded = 40;
+  roads.mapGrew();
+  assert.equal(roads.arrive(p), true);
+  assert.deepEqual(missing(roads, p, 100), []);
+  for (let picture = 0; picture < 100 && !roads.idle(); picture++) {
+    roads.arrive(p);
+    roads.step(p, p, 1);
+  }
+  assert.deepEqual(missing(roads, p, range.statics), []);
+  const { length } = log.placed;
+  roads.mapGrew();
+  assert.equal(roads.arrive(p), false, 'nothing is missing, so nothing is built again');
+  assert.equal(log.placed.length, length);
+});
+
 test('on a slow computer the road at the car is still complete in the first picture', () => {
   const { roads } = setup({ stepMs: 5 });
   roads.arrive({ x: 100, z: 100 });

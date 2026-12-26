@@ -186,12 +186,15 @@ test('a sign beside a raised road stands on the deck, and one beside the road be
   const profiles = roadProfiles(MAP);
   const deck = MAP.edgeList.find((e) => e.street === 'Waldstraße' && e.kind === 'land' && e.levels);
   const [a, b] = deck.levels[0];
-  const q = deck.poly.at((a + b) / 2);
+  const { x, z } = deck.poly.at((a + b) / 2);
+  const middle = [x, z];
+  const below = MAP.edgeList.find(
+    (e) => e.kind === 'motorway' && !levelAt(e, e.poly.project(...middle).s) && e.poly.project(...middle).dist < 30,
+  );
+  const over = Array.from({ length: Math.floor(b - a) }, (_, k) => deck.poly.at(a + k));
+  const [q] = over.sort((p, r) => below.poly.project(p.x, p.z).dist - below.poly.project(r.x, r.z).dist);
   const side = deck.hw + 1;
   assert.equal(groundHeight(MAP, profiles, q.x - q.dz * side, q.z + q.dx * side), LEVEL.height);
-  const below = MAP.edgeList.find(
-    (e) => e.kind === 'motorway' && e.poly.project(q.x, q.z).dist < e.hw && !levelAt(e, e.poly.project(q.x, q.z).s),
-  );
   const p = below.poly.at(below.poly.project(q.x, q.z).s);
   const off = below.hw + 1;
   assert.equal(groundHeight(MAP, profiles, p.x + p.dz * off, p.z - p.dx * off), 0);

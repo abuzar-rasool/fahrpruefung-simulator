@@ -18,6 +18,7 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
   let looked = null;
   let resting = true;
   let landing = false;
+  let grown = false;
 
   const has = (key) => builders.some((builder) => builder.has(key));
 
@@ -55,6 +56,11 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
     job = null;
   }
 
+  function holeNear(p, toward) {
+    look(p, toward);
+    return waiting(p, NEAR);
+  }
+
   const waiting = (p, reach) => (job && distanceTo(job.key, p) < reach) || queue.some((q) => q.d < reach);
 
   function leaveJob() {
@@ -87,11 +93,14 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
     built,
     has,
     idle: () => !job && !queue.length,
+    mapGrew: () => (grown = true),
     arrive(p, toward = p) {
       const first = !eye;
       const jumped = first || apart(eye, p) > JUMP;
       eye = spot(p);
-      if (!jumped) return false;
+      const hole = grown && !jumped && holeNear(p, toward);
+      grown = false;
+      if (!jumped && !hole) return false;
       leaveJob();
       if (first) buildAround(p);
       else land(p, toward);

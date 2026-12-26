@@ -30,6 +30,10 @@ function load([a, b]) {
           if (trees && tile.ground) addAll(tile.ground.trees, trees);
           if (S.shops) tile.storefronts = matchShops(shopsAround(S.shops, tile), tile.parts);
           return tile;
+        })
+        .catch((error) => {
+          S.cache.delete(key);
+          throw error;
         }),
     );
   const hit = S.cache.get(key);

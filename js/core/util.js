@@ -178,6 +178,18 @@ export class Poly {
     }
     return { s: bs, d: bd, dist: Math.sqrt(best) };
   }
+  dense(step) {
+    const pts = this.p.flatMap((b, i) => {
+      const parts = i ? Math.ceil((this.cum[i] - this.cum[i - 1]) / step) : 1;
+      const a = this.p[i - 1];
+      const between = Array.from({ length: parts - 1 }, (_, k) => {
+        const t = (k + 1) / parts;
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      });
+      return [...between, b];
+    });
+    return new Poly(pts);
+  }
   offset(off) {
     const p = this.p;
     const n = p.length;
@@ -200,7 +212,8 @@ export class Poly {
       const l = hyp(nx, nz) || 1;
       nx /= l;
       nz /= l;
-      const k = off / Math.max(0.5, nx * -d1.z + nz * d1.x);
+      const by = typeof off === 'function' ? off(this.cum[i]) : off;
+      const k = by / Math.max(0.5, nx * -d1.z + nz * d1.x);
       out.push({ x: p[i].x + nx * k, z: p[i].z + nz * k });
     }
     return new Poly(out);
