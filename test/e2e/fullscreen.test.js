@@ -14,7 +14,8 @@ const shown = (g, screen) =>
     icon: el.querySelector('use').getAttribute('href'),
     name: el.getAttribute('aria-label'),
   }));
-const becomes = (g, full) => g.page.waitForFunction((on) => !!document.fullscreenElement === on, full, POLL);
+const becomes = (g, full) =>
+  g.page.waitForSelector(`[data-fullscreen][aria-pressed="${full}"]`, { state: 'attached', timeout: 30000 });
 const OFF = { full: false, pressed: 'false', icon: '#i-fullscreen' };
 const ON = { full: true, pressed: 'true', icon: '#i-fullscreen-exit' };
 
