@@ -14,5 +14,5 @@ interface Performance {
 }
 
 interface Navigator {
-  keyboard?: { getLayoutMap(): Promise<Map<string, string>> };
+  keyboard?: { getLayoutMap(): Promise<Map<string, string>>; lock?(keyCodes: string[]): Promise<void> };
 }

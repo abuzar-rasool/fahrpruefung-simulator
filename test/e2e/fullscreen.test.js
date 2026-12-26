@@ -74,6 +74,67 @@ test('a drive starts in full screen until the player leaves it, also on the next
   assert.deepEqual(g.errors, []);
 });
 
+function leavesOnEscapeWithoutKeyboardLock() {
+  let locked = false;
+  navigator.keyboard.lock = async (keys) => {
+    locked = keys.includes('Escape');
+  };
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (ev.code !== 'Escape' || !document.fullscreenElement || locked) return;
+      ev.stopImmediatePropagation();
+      document.exitFullscreen();
+    },
+    true,
+  );
+}
+
+function leavesOnEscapeWithoutTheStandardOption() {
+  Object.defineProperty(Navigator.prototype, 'keyboard', { get: () => undefined });
+  const enter = Element.prototype.requestFullscreen;
+  let option;
+  Element.prototype.requestFullscreen = function (options) {
+    option = options?.keyboardLock;
+    return enter.call(this, options);
+  };
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (ev.code !== 'Escape' || !document.fullscreenElement) return;
+      if (option !== 'browser') ev.stopImmediatePropagation();
+      setTimeout(() => (option !== 'browser' || !ev.defaultPrevented) && document.exitFullscreen());
+    },
+    true,
+  );
+}
+
+for (const [name, rules] of Object.entries({
+  'Chrome and Edge': leavesOnEscapeWithoutKeyboardLock,
+  'Firefox and Safari': leavesOnEscapeWithoutTheStandardOption,
+}))
+  test(`Esc in full screen only pauses, and the next drive is in full screen again: ${name}`, ONE_TEST, async () => {
+    const g = await game(undefined, rules);
+    const start = async () => {
+      await g.page.click('#bContinue');
+      await becomes(g, true);
+      await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+    };
+    const now = () => g.page.evaluate(() => [SIM.state, !!document.fullscreenElement]);
+    await g.page.click('#consentNo');
+    await start();
+    await g.page.keyboard.down('Escape');
+    await g.page.keyboard.down('Escape');
+    await g.page.keyboard.up('Escape');
+    await g.page.waitForTimeout(500);
+    assert.deepEqual(await now(), ['pause', true], 'a key that is held counts once');
+    await g.page.keyboard.press('Escape');
+    assert.deepEqual(await now(), ['drive', true]);
+    await g.page.reload();
+    await start();
+    assert.deepEqual(g.errors, []);
+  });
+
 test('a link that starts a drive without a click starts it in the window', ONE_TEST, async () => {
   const page = await (await desktop()).newPage();
   await page.addInitScript(() => {
