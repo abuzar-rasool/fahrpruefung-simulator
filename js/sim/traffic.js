@@ -154,7 +154,7 @@ export function chooseNext(v) {
 function preChoose(v, c) {
   if (v.isGhost) return;
   v.after = null;
-  if (!MAP.info.city || v.type === 'bike') return;
+  if (v.type === 'bike') return;
   const next = pickNext(v, c.out, c.outIdx, c);
   v.after = { e: c.out, idx: c.outIdx, c: next };
   v.ahead = (next && (next.appr || next.lead)) || null;
@@ -385,7 +385,7 @@ function connLevel(c, s) {
 }
 function secondTurn(v, e, idx) {
   const c = v.isGhost ? v.yc : v.after?.c;
-  return MAP.info.city && c?.in === e && c.inIdx === idx ? c : null;
+  return c?.in === e && c.inIdx === idx ? c : null;
 }
 function sideAhead({ lo, rollUp }, d) {
   return rollUp?.on ? lo + (rollUp.lo - lo) * Math.min(1, d / ROLL_UP.swing) : lo || 0;

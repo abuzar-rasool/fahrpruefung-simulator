@@ -13,6 +13,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Signal right after a direction.** You no longer get a mistake when you signal at once and first drive straight through a junction where you cannot turn that way.
 - **Clear direction behind two junctions.** The examiner no longer says "at the next junction" when you cannot turn that way there. They now say "the next available turn".
 - **Cars after a traffic jam.** When the jam is over, these cars overtake a cyclist again. They no longer crawl behind for minutes, with you behind them.
+- **Cars behind a short street.** In the practice town, other cars see you in time behind a very short street. They no longer brake hard there, and you no longer get a give-way mistake for it.
 
 ### Kurz auf Deutsch
 - **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
@@ -23,6 +24,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Blinken gleich nach der Ansage.** Das ist kein Fehler mehr, wenn du vorher geradeaus über eine Kreuzung fährst, an der du nicht in diese Richtung abbiegen kannst.
 - **Klare Ansage hinter zwei Kreuzungen.** Der Prüfer sagt nicht mehr „an der nächsten Kreuzung“, wenn du dort nicht in diese Richtung abbiegen kannst. Jetzt heißt es „bei der nächsten Möglichkeit“.
 - **Autos nach einem Stau.** Ist der Stau vorbei, überholen diese Autos wieder Radfahrer. Sie schleichen nicht mehr minutenlang hinterher, mit dir dahinter.
+- **Autos hinter einer kurzen Straße.** In der Übungsstadt sehen dich andere Autos hinter einer sehr kurzen Straße rechtzeitig. Sie bremsen dort nicht mehr stark, und du bekommst dafür keinen Vorfahrtsfehler mehr.
 
 ## 2.7.0 (2026-12-26)
 

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState, splitFlows } from '../../js/core/map.js';
+import { ms } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, mkVeh, navInfo, placeOnLane, setPose, stepVeh, trafficInit } from '../../js/sim/traffic.js';
-import { DT, useTown } from '../helpers/district.js';
+import { DT, moveTo, useTown } from '../helpers/district.js';
+import { emptyTraffic } from '../helpers/game.js';
 
 const STEP = 0.5;
 const SEVERAL_CYCLES = 300;
@@ -131,3 +133,58 @@ for (const { id } of CITIES) {
     assert.deepEqual(corners, []);
   });
 }
+
+const PRACTICE_SEEDS = [1, 7, 12, 23];
+const BETWEEN_TWO = 15;
+const LEARNER = { from: 0, pace: 3 };
+const CAR_BEFORE = 20;
+const CALM_BRAKE = 4;
+const straightOn = (n, e) => carWays(n).find((c) => c.in === e && c.turn === 'straight');
+const drivesOn = ({ node, in: e }) => node.type === 'prio' && node.prio.includes(e.id);
+
+function overShortStreet() {
+  return junctions()
+    .flatMap(carWays)
+    .filter((c) => c.turn === 'straight' && c.out.lane[c.outIdx].len < BETWEEN_TWO && drivesOn(c))
+    .map((c) => ({ first: c, second: straightOn(endOf(c), c.out) }))
+    .filter(({ first, second }) => second && drivesOn(second) && first.in.lane[first.inIdx].len > CAR_BEFORE)
+    .filter(({ second }) => second.out.lane[second.outIdx].len > 60);
+}
+
+function hardestBrakeBehindLearner({ first, second }) {
+  const lane = second.out.lane[second.outIdx];
+  const from = first.in.lane[first.inIdx];
+  Object.assign(TR, { veh: [], peds: [], trams: [], bus: null, player: P, density: 0, spawnT: 1e9 });
+  const v = Object.assign(mkVeh('car'), { aggr: false, v0f: 1 });
+  for (let k = 0; k < 100 && !(v.next === first && (v.after?.c ?? second) === second); k++)
+    placeOnLane(v, first.in, first.inIdx, from.len - CAR_BEFORE);
+  v.v = ms(first.in.limit);
+  TR.veh.push(v);
+  let hardest = 0;
+  for (let t = 0, s = LEARNER.from; t < 8; t += DT, s += LEARNER.pace * DT) {
+    TR.time += DT;
+    moveTo(lane, s, LEARNER.pace);
+    Object.assign(P, { e: second.out, dir: second.outIdx, es: second.out.poly.project(P.x, P.z).s });
+    Object.assign(P, { jx: null, conn: null, apNode: null, apConn: null, apDist: 1e9 });
+    navInfo(v);
+    stepVeh(v, DT);
+    hardest = Math.min(hardest, v.acc);
+  }
+  return -hardest;
+}
+
+test('practice town: a car sees a slow learner behind a very short street in time to brake calmly', () => {
+  const brakes = PRACTICE_SEEDS.flatMap((seed) => {
+    Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false });
+    emptyTraffic(seed);
+    return overShortStreet().map((ways) => ({
+      way: `${seed} ${ways.first.id}`,
+      brake: hardestBrakeBehindLearner(ways),
+    }));
+  });
+  assert.ok(brakes.length > 0, 'there is such a street');
+  assert.deepEqual(
+    brakes.filter(({ brake }) => brake > CALM_BRAKE).map(({ way, brake }) => `${way} ${brake.toFixed(1)}`),
+    [],
+  );
+});
