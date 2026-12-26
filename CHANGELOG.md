@@ -5,6 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **Drive at night.** You can choose "Night" as the time of day in the settings. Turn on your headlights. With "Random" a drive is still by day or in the evening.
 - **Side streets are easier to see.** The pavement is brighter than the road now, also in rain, and the kerb stands out. You see earlier where a street begins.
 - **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
 - **A word on a long road.** When no direction comes for 75 seconds in the mock test, the examiner says: "We carry on from here." After two and a half more minutes without a direction you hear it again.
@@ -27,6 +28,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Kurz auf Deutsch
+- **Fahren bei Nacht.** Du kannst in den Einstellungen bei „Tageszeit“ jetzt „Nacht“ wählen. Schalte dann das Licht ein. Bei „Zufall“ fährst du weiterhin am Tag oder am Abend.
 - **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.

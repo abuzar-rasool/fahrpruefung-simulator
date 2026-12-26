@@ -279,7 +279,7 @@ test('the game page has a calm home screen without required prep steps, the cali
   const timeSelect = HTML.match(/<select id="oTime">[\s\S]*?<\/select>/)?.[0] || '';
   const weatherSelect = HTML.match(/<select id="oWeather">[\s\S]*?<\/select>/)?.[0] || '';
   assert.ok(timeSelect.includes('value="tag"') && timeSelect.includes('value="abend"'));
-  assert.ok(!timeSelect.includes('daemmerung') && !timeSelect.includes('nacht'));
+  assert.ok(timeSelect.includes('value="nacht"') && !timeSelect.includes('daemmerung'));
   assert.ok(weatherSelect.includes('value="klar"') && weatherSelect.includes('value="bewoelkt"'));
   assert.ok(!weatherSelect.includes('regen') && !weatherSelect.includes('nebel'));
 });
