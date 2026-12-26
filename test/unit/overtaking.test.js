@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { markSolids, solidLines } from '../../js/core/road-lines.js';
 import { MAP } from '../../js/core/map.js';
-import { ms } from '../../js/core/util.js';
+import { ms, mulberry32 } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
+import { JAM, jamStep, stageJam } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { TRAMS } from '../../js/sim/trams.js';
 import { TR, mkVeh, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
@@ -560,6 +561,30 @@ test('two cars overtake a cyclist one after the other', () => {
   });
   assert.ok(seenFrom(rider, second).along > 10, 'the second car passes too');
   assert.ok(least > 2, `only ${least.toFixed(1)} m between the two cars`);
+});
+
+test('cars of a traffic jam overtake a cyclist after the jam, like all other cars', () => {
+  useTown('offenbach');
+  const jammed = [];
+  for (const kind of ['town', 'main', 'land']) {
+    const long = (c) => !c.bike && c.out.kind === kind && withoutStop(c.out) && c.out.lane[c.outIdx].len > 300;
+    const c = MAP.nodeList.flatMap((n) => n.conns).find(long);
+    if (!c) continue;
+    clearRoad();
+    const jam = stageJam(c.node, c, mulberry32(4));
+    JAM.on = { ...jam, step: { node: c.node.id } };
+    Object.assign(P, { x: c.node.x + 2000, z: c.node.z, jx: null, apNode: null, v: 0 });
+    jamStep(DT, P, [], 'exam');
+    assert.equal(JAM.on, null, 'the learner drives elsewhere, so the jam is over');
+    const rider = riderInFront(jam.head, BEHIND);
+    run(PASS_TAKES + 15, () => seenFrom(rider, jam.head).along > TOGETHER);
+    jammed.push([kind, seenFrom(rider, jam.head).along > TOGETHER]);
+  }
+  assert.equal(jammed.length, 3);
+  assert.deepEqual(
+    jammed.filter(([, passed]) => !passed),
+    [],
+  );
 });
 
 test('a learner may stay left until the cyclist is a good distance behind, but not longer', () => {
