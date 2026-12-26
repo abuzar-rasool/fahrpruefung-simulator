@@ -3484,7 +3484,7 @@ function abCheck(dt) {
       10,
     );
   const join = CW.joins.some(([s0, s1]) => F.s > s0 && F.s < s1);
-  if (F.d - 0.9 < CW.dMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
+  if (F.d - 0.9 < CW.dMedE - CW.barrierAt(F.s)) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
   else if (!join && F.d + 0.9 > (zone === 'aux' ? CW.dAuxOuter : CW.dOuterE - (CW.dEdgeE - rightEdge(F.s))) + 1.1)
     exCrash('rail', 'Leitplanke berührt', 'Hit the crash barrier');
   if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
