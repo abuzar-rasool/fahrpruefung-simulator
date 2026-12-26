@@ -79,13 +79,13 @@ for (const city of CITIES.filter(({ mockTest }) => mockTest))
   });
 
 for (const city of CITIES.filter(({ mockTest }) => mockTest))
-  test(`${city.id}: at least nine of the ten mock tests have a traffic situation`, () => {
-    const planned = Array.from({ length: 10 }, (_, k) => {
+  test(`${city.id}: at least nine in ten of the first 30 mock tests have a traffic situation`, () => {
+    const planned = Array.from({ length: 30 }, (_, k) => {
       useRoute(city, k + 1);
       startSimDrive('exam');
       return RUN.plan.length;
     });
-    assert.ok(planned.filter(Boolean).length >= 9, planned.join(', '));
+    assert.ok(planned.filter(Boolean).length >= 27, planned.join(', '));
   });
 
 const CYCLISTS = { rider: 'a cyclist at a right turn', meet: 'a cyclist who may ride against a one-way street' };

@@ -17,6 +17,7 @@ import { placeBoxes, straightestPlace } from './bays.js';
 import { completeTasks } from './exam-tasks.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
+import { CAR, roomAtForks } from './forks.js';
 import { junctionsOf } from './starts.js';
 import { giveRingsTheWay } from './roundabouts.js';
 import { markSignalCrossings } from './signal-crossings.js';
@@ -675,7 +676,6 @@ export const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.onew
 export const WAITS_BEFORE = 1.8;
 export const TAIL_ROOM = 1.2;
 const STOP_BACK = { most: 10, step: 0.5, before: 30, after: 8, room: 0.6, better: 0.05 };
-const WAITING_CAR = { len: 4.6, half: 0.925 };
 const CORNER_REACHES = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
@@ -1725,7 +1725,7 @@ export function metresTogether(path, along, lim) {
   const first = firstTogether(path, along, lim, 0, 1);
   return first < 0 ? null : [first, firstTogether(path, along, lim, Math.floor(along.len / CROSSING.step), -1)];
 }
-const MOUTH = { corner: 5, zoneCorner: 3.5, least: 2, core: 1.5, sideBySide: 0.7 };
+const MOUTH = { corner: 5, zoneCorner: 3.5, least: 2, core: 3, betweenKerbs: 1.5, sideBySide: 0.7 };
 const cornerRoom = (e) => (e.zone || e.vb ? MOUTH.zoneCorner : MOUTH.corner);
 function setTrim(arm, trim) {
   arm.trim = trim;
@@ -1733,6 +1733,11 @@ function setTrim(arm, trim) {
   else arm.e.trimB = trim;
 }
 const MAPPED_PATH = new WeakMap();
+function lanesOf(e) {
+  const lanes = buildLanes(e, true);
+  while (!lanes.next().done) continue;
+  return e.lane;
+}
 function moveEnd(n, e, metres) {
   const { d } = n.arms[0];
   n.x -= d.x * metres;
@@ -1759,10 +1764,15 @@ function kerbsMeet(arm, other) {
   if (along > MOUTH.sideBySide || apart <= 0.3) return 0;
   return Math.max(0, (other.e.hw + arm.e.hw * along) / apart);
 }
-function leastTrim(n, arm) {
-  if (n.type !== 'rvl' && n.type !== 'prio') return 0;
-  const corners = n.arms.filter((o) => o !== arm).map((o) => kerbsMeet(arm, o));
-  return Math.min(arm.trim, Math.max(...corners) + MOUTH.least);
+function mouthOf(n, arm) {
+  if (n.type !== 'rvl' && n.type !== 'prio') return { corner: 0, wanted: 0 };
+  const corner = Math.max(...n.arms.filter((o) => o !== arm).map((o) => kerbsMeet(arm, o)));
+  return { corner: Math.min(arm.trim, corner), wanted: Math.min(arm.trim, corner + MOUTH.least) };
+}
+function grow(mouths, goals, most) {
+  const missing = goals.map((goal, k) => Math.max(0, goal - mouths[k]));
+  const share = clamp((most - mouths[0] - mouths[1]) / (missing[0] + missing[1] || 1), 0, 1);
+  return mouths.map((mouth, k) => mouth + missing[k] * share);
 }
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
@@ -1772,12 +1782,20 @@ function fitShortTrims(M) {
     if (sum <= 0) continue;
     const room = e.len > CORE_MIN ? (e.len - CORE_MIN) / sum : (e.len * 0.4) / sum;
     const arms = [e.na, e.nb].map((n) => n.arms.find((a) => a.e === e));
-    const least = arms.map((a) => a.trim * room);
-    const lights = arms.some((a) => a.n.type === 'light');
-    const more = arms.map((a, k) => (lights ? 0 : Math.max(0, leastTrim(a.n, a) - least[k])));
-    const free = e.len - MOUTH.core - least[0] - least[1];
-    const share = clamp(free / (more[0] + more[1] || 1), 0, 1);
-    arms.forEach((a, k) => setTrim(a, least[k] + more[k] * share));
+    let mouths = arms.map((a) => a.trim * room);
+    if (!arms.some((a) => a.n.type === 'light')) {
+      const [first, second] = arms.map((a) => mouthOf(a.n, a));
+      const wanted = [first.wanted, second.wanted].map((metres, k) => Math.max(metres, mouths[k]));
+      const corners = [first.corner, second.corner];
+      const evenly = grow(mouths, wanted, e.len - MOUTH.core);
+      const atKerbs = grow(
+        mouths.map((metres, k) => Math.min(metres, corners[k])),
+        corners,
+        e.len - MOUTH.betweenKerbs,
+      );
+      mouths = evenly.every((metres, k) => metres >= corners[k]) ? evenly : grow(atKerbs, wanted, e.len - MOUTH.core);
+    }
+    arms.forEach((a, k) => setTrim(a, mouths[k]));
   }
 }
 const dot = (a, b) => a.x * b.x + a.z * b.z;
@@ -1972,6 +1990,7 @@ function buildGraph() {
   if (M.info.city) {
     lengthenAtMapEdge(M);
     fitShortTrims(M);
+    roomAtForks(M, lanesOf, setTrim);
     M.info.stops = placeMappedStops(M.edgeList, realTown()?.streetPoints || []);
     for (const e of M.edgeList)
       if (e.bumps) e.bumps = e.bumps.map((b) => ({ ...b, s: e.poly.project(b.x, b.z).s })).sort((a, b) => a.s - b.s);
@@ -2092,7 +2111,7 @@ function buildGraph() {
     }
   }
   function stopBack(lane, others) {
-    const { len, half } = WAITING_CAR;
+    const { len, half } = CAR;
     const roomAt = (back) => {
       const car = lane.at(Math.max(0, lane.len - WAITS_BEFORE - back - len / 2));
       let room = Infinity;
