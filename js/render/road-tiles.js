@@ -26,6 +26,52 @@ export const ROAD_LAYERS = {
   back: { flat: false, sign: true },
 };
 const UP = [0, 127, 0, 0];
+export const LONGEST = 100;
+
+function longSide(pos, triangle) {
+  let most = LONGEST * LONGEST;
+  let side = -1;
+  for (let k = 0; k < 3; k++) {
+    const a = triangle[k] * 3;
+    const b = triangle[(k + 1) % 3] * 3;
+    const long = (pos[a] - pos[b]) ** 2 + (pos[a + 2] - pos[b + 2]) ** 2;
+    if (long <= most) continue;
+    most = long;
+    side = k;
+  }
+  return side;
+}
+
+export function cutLong(batch) {
+  const { pos, uv, wear, idx } = batch;
+  const middles = new Map();
+  const middle = (a, b) => {
+    const key = a < b ? a + ',' + b : b + ',' + a;
+    if (!middles.has(key)) {
+      for (let k = 0; k < 3; k++) pos.push((pos[a * 3 + k] + pos[b * 3 + k]) / 2);
+      for (let k = 0; k < 2; k++) uv.push((uv[a * 2 + k] + uv[b * 2 + k]) / 2);
+      if (wear) wear[batch.n] = ((wear[a] ?? 1) + (wear[b] ?? 1)) / 2;
+      middles.set(key, batch.n++);
+    }
+    return middles.get(key);
+  };
+  const cut = (triangle) => {
+    const side = longSide(pos, triangle);
+    if (side < 0) return triangle;
+    const [a, b, c] = [0, 1, 2].map((k) => triangle[(side + k) % 3]);
+    const m = middle(a, b);
+    return [...cut([a, m, c]), ...cut([m, b, c])];
+  };
+  const triangle = [0, 0, 0];
+  let kept = null;
+  for (let t = 0; t < idx.length; t += 3) {
+    for (let k = 0; k < 3; k++) triangle[k] = idx[t + k];
+    if (!kept && longSide(pos, triangle) < 0) continue;
+    kept ??= idx.slice(0, t);
+    addAll(kept, cut(triangle));
+  }
+  if (kept) batch.idx = kept;
+}
 
 export function facingUp({ pos, idx }) {
   for (let i = 0; i < idx.length; i += 3) {
@@ -68,6 +114,7 @@ class TileLayer {
     this.n = 0;
   }
   take(batch) {
+    cutLong(batch);
     if (this.flat) facingUp(batch);
     const { pos, idx } = batch;
     const at = (v) => Math.fround(pos[v]);

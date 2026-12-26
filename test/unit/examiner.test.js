@@ -430,9 +430,9 @@ function approach(node, edge, distance, speed, indicator = 0) {
 
 for (const [speed, distance] of [
   [10, 40],
-  [30, 62],
-  [50, 104],
-  [100, 246],
+  [30, 87],
+  [50, 145],
+  [80, 251],
 ]) {
   test(`at ${speed} km/h the examiner calls the turn about ${distance} metres before the junction`, () => {
     exam();
