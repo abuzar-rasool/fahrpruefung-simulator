@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIM } from '../../js/core/state.js';
 import { P } from '../../js/sim/player.js';
-import { INPUT, inputLoadMap, keyUnused, padSettle, readControls } from '../../js/input/controls.js';
+import { INPUT, inputLoadMap, keyUnused, layoutOf, padSettle, readControls } from '../../js/input/controls.js';
 
 function fresh() {
   inputLoadMap(null);
@@ -86,4 +86,45 @@ test('a new action does not take a key that the player already uses for somethin
   assert.equal(INPUT.map.test[0], 'KeyB');
   fresh();
   assert.equal(INPUT.map.test[0], 'Enter');
+});
+
+const keysOf = (id) => INPUT.map[id].filter((c) => !/^(Pad|Touch):/.test(c));
+const DRIVE = ['gas', 'left', 'brake', 'right'];
+
+test('one hand drives and the other hand looks around, with the arrows and with the letters', () => {
+  const ARROWS = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+  const LETTERS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  for (const [name, hand, other] of [
+    ['arrows', ARROWS, LETTERS],
+    ['wasd', LETTERS, ARROWS],
+  ]) {
+    inputLoadMap(null, name);
+    assert.deepEqual(DRIVE.flatMap(keysOf), hand);
+    assert.deepEqual(
+      ['mirror', 'shL', 'shR'].map((id) => keysOf(id)[0]),
+      [other[0], other[1], other[3]],
+    );
+    const all = Object.keys(INPUT.map).flatMap(keysOf);
+    assert.equal(new Set(all).size, all.length, 'no key does two things');
+  }
+  fresh();
+});
+
+test('until the player has pressed a driving key both hands can drive', () => {
+  fresh();
+  assert.equal(INPUT.layout, null);
+  assert.deepEqual(keysOf('gas'), ['ArrowUp', 'KeyW']);
+  assert.deepEqual(['ArrowLeft', 'KeyS', 'KeyQ', 'KeyZ'].map(layoutOf), ['arrows', 'wasd', null, null]);
+});
+
+test('stored keys of an older version stay as they are when the player had changed one', () => {
+  fresh();
+  const old = Object.fromEntries(Object.keys(INPUT.map).map((id) => [id, keysOf(id)]));
+  delete old.hazard;
+  inputLoadMap(old);
+  assert.equal(INPUT.layout, null, 'the old standard keys are no choice');
+  inputLoadMap({ ...old, horn: ['KeyB'] });
+  assert.equal(INPUT.layout, 'own');
+  assert.deepEqual([keysOf('gas'), keysOf('horn'), keysOf('hazard')], [['ArrowUp', 'KeyW'], ['KeyB'], []]);
+  fresh();
 });

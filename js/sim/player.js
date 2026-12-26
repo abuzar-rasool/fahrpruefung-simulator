@@ -147,14 +147,21 @@ export function playerReset(x, z, h, v) {
     wiper: !!P.wiper,
     grind: 0,
     demo: false,
+    haz: false,
+    backKey: false,
+    backHold: 0,
+    brakeHeld: false,
+    stoodT: 0,
   });
   P.navEv.length = 0;
   parkAround(P);
 }
 
 export function playerAction(act) {
+  if (act === 'gear' || act === 'gearUp' || act === 'gearDn') P.backKey = false;
   if (act === 'indL') P.ind = P.ind === -1 ? 0 : -1;
   else if (act === 'indR') P.ind = P.ind === 1 ? 0 : 1;
+  else if (act === 'hazard') P.haz = !P.haz;
   else if (act === 'hand') P.hand = !P.hand;
   else if (act === 'lights') P.lights = !P.lights;
   else if (act === 'wiper') P.wiper = !P.wiper;

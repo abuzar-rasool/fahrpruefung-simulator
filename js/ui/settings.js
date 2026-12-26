@@ -1,5 +1,5 @@
 import { HELP_LEVELS, SIM } from '../core/state.js';
-import { ACTIONS, INPUT, inputLoadMap, keyUnused, keyWorks } from '../input/controls.js';
+import { ACTIONS, CLUSTERS, INPUT, inputLoadMap, keyUnused, keyWorks, useLayout } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
@@ -57,9 +57,11 @@ export function loadOpt() {
   }
   if (!['auto', 'high', 'low'].includes(SIM.opt.gfx)) SIM.opt.gfx = 'auto';
   if (!camInUse(SIM.opt)) SIM.opt.cam = false;
-  inputLoadMap(SIM.opt.keys);
+  if (typeof SIM.opt.brakeReverse !== 'boolean') SIM.opt.brakeReverse = true;
+  inputLoadMap(SIM.opt.keys, SIM.opt.layout);
 }
 export function saveOpt() {
+  SIM.opt.layout = INPUT.layout;
   SIM.opt.keys = {};
   for (const k in INPUT.map) SIM.opt.keys[k] = INPUT.map[k].filter((c) => !/^(Pad|Touch):/.test(c));
   try {
@@ -97,7 +99,16 @@ function keyLegendHtml() {
       [firstKeys(['shL', 'shR']), 'Schulterblick', 'Shoulder check'],
     );
   rows.push([firstKeys(['repeat']), 'Ansage wiederholen', 'Repeat instruction']);
-  if (!manual) rows.push([firstKeys(['gear']), 'Rückwärtsgang', 'Reverse']);
+  if (!manual)
+    rows.push(
+      SIM.opt.brakeReverse
+        ? [
+            firstKeys(['brake']),
+            'Rückwärts: im Stand neu drücken und halten',
+            'Reverse: when stopped, press again and hold',
+          ]
+        : [firstKeys(['gear']), 'Rückwärtsgang', 'Reverse'],
+    );
   if (INPUT.lookKeys)
     rows.push([firstKeys(['shR']), 'Nach hinten schauen (im R-Gang)', 'Look behind you (in reverse)']);
   if (!manual && keyUnused('KeyC')) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
@@ -178,12 +189,55 @@ function keyRowHtml({ id, de, en }) {
   );
 }
 
+const GROUPS = [
+  ['drive', 'Fahren', 'Driving'],
+  ['look', 'Umschauen und blinken', 'Looking and signals'],
+  ['car', 'Auto und Ansagen', 'Car and instructions'],
+];
+const groupHtml = ([group, de, en]) =>
+  '<h2>' +
+  bi(de, en) +
+  '</h2>' +
+  usedActions()
+    .filter((action) => action.group === group)
+    .map((action) => '<div class="setRow">' + keyRowHtml(action) + '</div>')
+    .join('');
+
+const keyPad = ({ gas, left, brake, right }) => [gas, left, brake, right].map(keyLabel);
+function layoutHtml(name) {
+  const hand = CLUSTERS[name];
+  const other = name === 'arrows' ? CLUSTERS.wasd : CLUSTERS.arrows;
+  const caps = keyPad(hand);
+  const letters = caps.join(' ');
+  const looks = [other.left, other.gas, other.right].map(keyLabel).join(' ');
+  const title = name === 'arrows' ? bi('Pfeiltasten', 'Arrow keys') : escHtml(letters);
+  return (
+    '<button class="choice layout" type="button" data-layout="' +
+    name +
+    '" aria-pressed="' +
+    (INPUT.layout === name) +
+    '"><span class="keyPad" aria-hidden="true">' +
+    caps.map(kbd).join('') +
+    '</span><span class="layoutText"><strong>' +
+    title +
+    '</strong>' +
+    (INPUT.lookKeys ? '<small>' + bi('Umschauen: ', 'Look around: ') + escHtml(looks) + '</small>' : '') +
+    '</span></button>'
+  );
+}
+
+export function chooseLayout(name) {
+  useLayout(name);
+  saveOpt();
+  renderKeys();
+}
+
 export function renderKeys() {
   fillKeys();
   REMAP.drawing = true;
-  $('keys').innerHTML = usedActions()
-    .map((action) => '<div class="setRow">' + keyRowHtml(action) + '</div>')
-    .join('');
+  $('layouts').innerHTML = Object.keys(CLUSTERS).map(layoutHtml).join('');
+  $('keysOwn').hidden = INPUT.layout !== 'own';
+  $('keys').innerHTML = GROUPS.map(groupHtml).join('');
   REMAP.drawing = false;
 }
 
@@ -198,6 +252,7 @@ function assignKey(id, code) {
     if (other !== id && INPUT.map[other].includes(code))
       INPUT.map[other] = INPUT.map[other].filter((k) => k !== code).concat(old.length ? [old[0]] : []);
   INPUT.map[id] = [code, 'Pad:' + id, 'Touch:' + id];
+  INPUT.layout = 'own';
   saveOpt();
 }
 
@@ -219,6 +274,24 @@ export function remapKey(code) {
   }
   if (code !== 'Escape') assignKey(id, code);
   keyFocus('[data-remap="' + id + '"]');
+}
+
+function bindLayouts() {
+  const choose = (name) => {
+    SIM.remap = null;
+    REMAP.clash = null;
+    chooseLayout(name);
+    busEmit('settingChanged', 'layout', name || 'reset');
+  };
+  $('layouts').addEventListener('click', (ev) => {
+    const name = ev.target instanceof Element ? ev.target.closest('button')?.dataset.layout : null;
+    if (!name) return;
+    choose(name);
+    $('layouts')
+      .querySelector('[data-layout="' + name + '"]')
+      .focus({ preventScroll: true });
+  });
+  $('bKeysReset').addEventListener('click', () => choose(null));
 }
 
 function bindKeyList() {
@@ -276,12 +349,14 @@ export function bindOptions() {
     ['oCam', 'cam'],
     ['oCamView', 'selfView'],
     ['oHands', 'hands'],
+    ['oBrakeReverse', 'brakeReverse'],
   ];
   const langCls = () => {
     document.body.className = 'lang-' + o.lang;
     document.documentElement.dataset.lang = o.lang;
   };
   langCls();
+  bindLayouts();
   bindKeyList();
   for (const [id, k] of sel) {
     const el = $(id);
@@ -329,6 +404,7 @@ export function bindOptions() {
       saveOpt();
       busEmit('settingChanged', k, o[k]);
       if (k === 'cam' || k === 'selfView') camApply();
+      if (k === 'brakeReverse') fillKeys();
       if (k === 'sound' && audio) audio.master.gain.value = o.sound ? 1 : 0;
       if ((k === 'sound' || k === 'voice') && !o[k]) speakStop();
     };

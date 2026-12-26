@@ -4,6 +4,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **Arrow keys or WASD.** One hand drives, the other hand looks around: arrow keys and `A` `W` `D`, or WASD and the arrow keys. Your first press chooses. *Settings → Keys* shows both ways, and you can change or reset every key. Keys that you changed before stay.
+- **Reverse with the brake.** Stop, press the brake again and hold it: the car drives back. Let go and it stops. Press the accelerator to drive forward. It does not start at a junction or in a queue. The key for reverse still works. You can turn this off in *Settings → Driving*.
+- **Hazard lights.** Press `B`.
+
 ### Better
 - **Side streets are easier to see.** The pavement is brighter than the road now, also in rain, and the kerb stands out. You see earlier where a street begins.
 - **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
@@ -27,6 +32,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Kurz auf Deutsch
+- **Pfeiltasten oder WASD.** Eine Hand fährt, die andere schaut: Pfeiltasten und `A` `W` `D`, oder WASD und die Pfeiltasten. Dein erster Tastendruck entscheidet. Unter *Einstellungen → Tasten* kannst du wechseln, jede Taste ändern und alles zurücksetzen. Eigene Tasten bleiben.
+- **Rückwärts mit der Bremse.** Halte an, drücke die Bremse neu und halte sie: Das Auto fährt rückwärts. Lässt du los, hält es an. Mit Gas geht es wieder vorwärts. An Kreuzungen und im Stau passiert das nicht. Die Taste für den Rückwärtsgang bleibt. Abschalten: *Einstellungen → Fahren*.
+- **Warnblinker.** Drücke `B`.
 - **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.

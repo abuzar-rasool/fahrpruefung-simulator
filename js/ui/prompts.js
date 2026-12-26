@@ -60,6 +60,8 @@ function coachPrompt(step) {
   return key('coach-' + step, second ? [action, second] : [action], icon, de, en, { step });
 }
 
+const looksPrompt = (s) => (s.looks ? key('looks', ['shL', 'mirror', 'shR'], 'eye', 'Umschauen', 'Look around') : null);
+
 export function promptFor(s) {
   if (s.demo) return key('demo', ['pause'], 'info', 'Vorführung anhalten', 'Pause the demo');
   if (s.paused) return null;
@@ -72,7 +74,7 @@ export function promptFor(s) {
   if (control) return control;
   if (s.lesson) return s.lesson;
   const help = s.help ? helpPrompt(s) : null;
-  return help || test || coachPrompt(s.coach) || (s.help && s.hints && (s.task || s.notice)) || null;
+  return help || test || coachPrompt(s.coach) || looksPrompt(s) || (s.help && s.hints && (s.task || s.notice)) || null;
 }
 
 export function promptDone(prompt, s) {
@@ -83,6 +85,7 @@ export function promptDone(prompt, s) {
   if (prompt.id === 'mirror') return !s.mirrorDue && s.mirrorFresh;
   if (prompt.id === 'ind') return Math.sign(s.ind) === prompt.side;
   if (prompt.id === 'look') return !s.lookTurn;
+  if (prompt.id === 'looks') return !!s.looked;
   if (prompt.id === 'lookback') return !!s.lookingBack;
   if (prompt.id === 'lights') return !!s.lights;
   if (prompt.id === 'wiper') return !!s.wiper;

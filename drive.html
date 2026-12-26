@@ -214,6 +214,7 @@
     <div class="setPanel">
       <section class="panel" id="panel-drive" data-panel="drive" role="tabpanel" aria-labelledby="tab-drive">
         <label class="setRow" for="oTrans"><span class="ml"><strong><span class="de">Getriebe</span><span class="en">Gearbox</span></strong></span><select id="oTrans"><option value="auto" data-de="Automatik" data-en="Automatic">Automatik</option><option value="manual" data-de="Schaltung mit Kupplung" data-en="Manual with clutch">Schaltung mit Kupplung</option></select></label>
+        <label class="setRow" for="oBrakeReverse"><span class="ml"><strong><span class="de">Rückwärts mit der Bremse</span><span class="en">Reverse with the brake</span></strong><small><span class="de">Im Stand die Bremse neu drücken und halten. Nur mit Automatik.</span><span class="en">When stopped, press the brake again and hold it. Automatic only.</span></small></span><input type="checkbox" id="oBrakeReverse"></label>
         <label class="setRow" for="oSteer"><span class="ml"><strong><span class="de">Lenken mit</span><span class="en">Steer with</span></strong></span><select id="oSteer"><option value="keys" data-de="Tastatur" data-en="Keyboard">Tastatur</option><option value="mouse" data-de="Maus" data-en="Mouse">Maus</option></select></label>
         <label class="setRow" for="oDens"><span class="ml"><strong><span class="de">Verkehr</span><span class="en">Traffic</span></strong></span><select id="oDens"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="0.6" data-de="Wenig" data-en="Light">Wenig</option><option value="1" data-de="Normal" data-en="Normal">Normal</option><option value="1.5" data-de="Dicht" data-en="Heavy">Dicht</option></select></label>
         <label class="setRow" for="oTime"><span class="ml"><strong><span class="de">Tageszeit</span><span class="en">Time of day</span></strong></span><select id="oTime"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="tag" data-de="Tag" data-en="Day">Tag</option><option value="abend" data-de="Abend" data-en="Evening">Abend</option></select></label>
@@ -251,7 +252,11 @@
         </details>
       </section>
       <section class="panel" id="panel-keys" data-panel="keys" role="tabpanel" aria-labelledby="tab-keys" hidden>
+        <h2><span class="de">Womit fährst du?</span><span class="en">What do you drive with?</span></h2>
+        <div class="layouts" id="layouts"></div>
+        <p class="setNote" id="keysOwn" role="status" hidden><span class="de">Du hast eigene Tasten gewählt.</span><span class="en">You chose your own keys.</span></p>
         <div id="keys"></div>
+        <div class="setAct"><button class="btn" id="bKeysReset" type="button"><span class="de">Alle Tasten zurücksetzen</span><span class="en">Reset all keys</span></button></div>
       </section>
       <section class="panel" id="panel-sound" data-panel="sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
         <label class="setRow" for="oLang"><span class="ml"><strong><span class="de">Sprache</span><span class="en">Language</span></strong></span><select id="oLang"><option value="de">Deutsch</option><option value="en">English</option></select></label>

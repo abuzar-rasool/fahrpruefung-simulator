@@ -51,5 +51,6 @@ export const PLAYER_FIELDS = blank(
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook demo gearDenied movedAt lv apDist inTL dir lat ln es',
     'fwd s wantOut asked lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
     'lookEvLast lookHeld lookShown lookLasts lookSlow lookShort lookAgain steadyT steadyLeft haz wreck pairT pairIdle',
+    'brakeReverses backKey backHold brakeHeld stoodT',
   ].join(' '),
 );
