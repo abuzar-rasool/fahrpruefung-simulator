@@ -901,7 +901,9 @@ export function drawFrame(now, startedAt) {
   } else applyLevel({ ...menuLadder.level, script: driven.script });
   work.measure(() => render(false, now), startedAt);
 }
+const tenths = (ms) => (ms == null ? null : Math.round(ms * 10) / 10);
 export function pictureReport() {
+  const usual = ladder?.usual;
   return {
     renderer: native ? 'webgpu' : 'webgl',
     webgpuOffered: !!Reflect.get(navigator, 'gpu'),
@@ -913,6 +915,9 @@ export function pictureReport() {
       picture_graphics_step: driven.graphics,
       picture_script_step: driven.script,
       picture_half_rate: driven.hold,
+      picture_changes: usual?.changes ?? 0,
+      picture_script_ms: tenths(usual?.script),
+      picture_graphics_ms: tenths(usual?.graphics),
     },
   };
 }
