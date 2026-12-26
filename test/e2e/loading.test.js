@@ -45,6 +45,25 @@ test('a city that cannot be loaded says so and offers to load again', ONE_TEST, 
   assert.deepEqual([at.bar, at.retry, at.focus], [false, true, 'bBootReload']);
 });
 
+test('houses whose first download fails are fetched again and stand beside the street', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute');
+  const broken = new Set();
+  await g.page.route(/\/t_-?\d+_-?\d+\.bin/, (route) => {
+    const url = route.request().url();
+    if (broken.has(url)) return route.continue();
+    broken.add(url);
+    return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' }, body: '' });
+  });
+  await g.page.goto(g.page.url().replace(/\?.*/, '?town=offenbach&city=1&route=exam&seed=7&nointro&mute'));
+  const near = () => {
+    const { STREAM } = window.fahrsim?.render_stream ?? {};
+    const tiles = [...(STREAM?.tiles.values() ?? [])].filter((tile) => tile.d < 150);
+    return tiles.length > 1 && tiles.every((tile) => tile.detail?.children.length > 0);
+  };
+  await g.page.waitForFunction(near, null, { ...POLL, timeout: 120000 });
+  assert.ok(broken.size > 1, `${broken.size} downloads failed first`);
+});
+
 test('a game that fails after the download says so instead of blaming the connection', ONE_TEST, async () => {
   const throws = { contentType: 'text/javascript', body: 'throw new Error("broken game")' };
   for (const [name, broken] of [
