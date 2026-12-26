@@ -12,7 +12,9 @@ test('the stored times are above zero, and no time is left for a removed file', 
     assert.ok(files.includes(file), `${file} no longer exists`);
     assert.ok(time > 0, file);
   }
-  for (const file of Object.keys(titleTimes())) assert.ok(files.includes(file), `${file} no longer exists`);
+  for (const plain of [true, false])
+    for (const file of [...Object.keys(titleTimes(plain)), ...Object.keys(readTimes(plain))])
+      assert.ok(files.includes(file), `${file} no longer exists`);
 });
 
 test('shards are balanced by time: the slowest file is never stacked on top of others when there is room', () => {

@@ -1,9 +1,16 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { CW } from '../../js/core/carriageway.js';
+import { MAP } from '../../js/core/map.js';
 import { ms } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
+import { EX, exSay, exStep } from '../../js/sim/examiner.js';
 import { spokenSeconds } from '../../js/sim/lane-call.js';
+import { P } from '../../js/sim/player.js';
+import { updatePlayerNav } from '../../js/sim/traffic.js';
 import { listenToRoute } from '../helpers/directions.js';
+import { DT, moveTo, putCar, useTown } from '../helpers/district.js';
+import { sameCity } from '../helpers/fingerprint.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { useRoute } from '../helpers/mock-test.js';
 import { recordedSeconds, sentencesOf } from '../helpers/recording.js';
@@ -97,4 +104,66 @@ test('a learner who signals as soon as the direction is over gets no fault for i
     faults.filter((f) => /^ind/.test(f.code)).map((f) => `${name} ${f.road}: ${f.en}`),
   );
   assert.deepEqual(wrong, []);
+});
+
+const KEEP_ON = 'Wir fahren hier weiter.';
+
+test('on a long road the examiner says that we carry on, never soon after a sentence or just before a direction', () => {
+  let count = 0;
+  for (const { name, heard } of drives)
+    for (const [k, { said, t }] of heard.entries()) {
+      if (said.de !== KEEP_ON) continue;
+      count++;
+      const [before, next] = [heard[k - 1], heard[k + 1]];
+      const least = before.said.de === KEEP_ON ? 150 : 75;
+      assert.ok(t - before.t >= least - DT, `${name}: ${t - before.t} s of silence before`);
+      const spoken = recordedSeconds(wordsOf({ said }));
+      if (next) assert.ok(next.t - t > spoken + 5, `${name}: ${next.t - t} s to ${next.said.de}`);
+    }
+  assert.ok(count >= CITIES.length, `said ${count} times`);
+});
+
+function silentRoad(mode, seconds) {
+  useTown('offenbach');
+  const e = MAP.edgeList.find((q) => q.kind === 'land' && !q.oneway && q.len > 60 + ms(q.limit) * 30);
+  const c = e.nb.connMap[e.id].find((q) => !q.bike && !q.closed);
+  putCar(e, 0, e.lane[0].len - 40, ms(50), mode);
+  EX.plan = [{ node: c.node.id, out: c.out.id }];
+  exSay('Bitte fahren Sie los.', 'Please drive off.');
+  const times = [];
+  EX.onSay = (de) => de === KEEP_ON && times.push(Math.round(EX.t));
+  while (EX.t < seconds) {
+    moveTo(e.lane[0], 40, ms(50));
+    updatePlayerNav(P);
+    exStep(DT);
+  }
+  return times;
+}
+
+test('without any direction the examiner says it after 75 seconds, then every two and a half minutes', () => {
+  assert.deepEqual(silentRoad('exam', 700), [75, 225, 375, 525, 675]);
+  assert.deepEqual(silentRoad('train', 200), []);
+});
+
+function silentMotorway(beforeExitCall) {
+  sameCity(1, 'exam');
+  const start = MAP.edgeList.find((q) => q.kind === 'land' && !q.oneway && q.len > 60);
+  putCar(start, 0, start.lane[0].len - 40, ms(100), 'exam');
+  EX.plan = [{ node: MAP.role.abEntry, out: MAP.role.exitRamp, ab: true }];
+  exSay('Fahren Sie bitte auf die Autobahn.', 'Please drive onto the Autobahn.');
+  const s = CW.exitCall - beforeExitCall;
+  const times = [];
+  EX.onSay = (de) => de === KEEP_ON && times.push(Math.round(EX.t));
+  while (EX.t < 100 && EX.phase === 'drive') {
+    const at = CW.world(s, CW.laneE[0]);
+    Object.assign(P, { x: at.x, z: at.z, h: CW.worldHeading(s, 0), v: ms(100), sv: ms(100) });
+    updatePlayerNav(P);
+    exStep(DT);
+  }
+  return times;
+}
+
+test('the examiner also says it on the Autobahn, but not shortly before the exit is called', () => {
+  assert.deepEqual(silentMotorway(1000), [75]);
+  assert.deepEqual(silentMotorway(300), []);
 });

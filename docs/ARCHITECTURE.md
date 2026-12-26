@@ -238,6 +238,9 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
   (`spokenSeconds`) and works out how far the car gets. A standing car gets nowhere, so a queue delays the call by itself.
 - **If the street after a junction is too short for this, the direction comes before that junction** (`nextAction`), unless the learner could
   turn there by mistake. Two directions come in one sentence when the second one alone would be too late (`urgentAfterJunction`).
+- **On a long road** the examiner says "We carry on from here" after `KEEP_ON.after` seconds without a sentence (`keepsOn`), and again
+  after `KEEP_ON.again` seconds. It comes in the mock test only, also on the Autobahn,
+  and only when no direction, task or closed road is due in the next `KEEP_ON.clear` seconds.
 - **One source for lanes:** `js/core/lane-choice.js`. Planner, examiner, hints and judgement use it, so they cannot disagree.
 - `laneDue` decides who names the lane. With one lane to change, arrows on the road and enough time it is the learner's task; otherwise the
   examiner asks for the lane.
@@ -299,6 +302,9 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
   drives on when the learner stands at least 1.2 m from the middle of its way there (`ROLL.beside`), which is 0.3 m beside a car. Else it
   brakes. Roundabouts have their own rule. `node tools/priority_meetings.js [town]` counts how often the others brake, and whether they still
   brake when the learner takes their way.
+- **The others guess the way of the learner** from the signal (`updatePlayerNav`). A signal for a lane or fork that the examiner asked for behind
+  the junction does not count (`P.asked`, from `askedAhead` in `js/sim/examiner.js`): then the others expect the learner to go straight on until
+  the car really turns.
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
 - **A car in a junction that meets the learner** follows both ways with the outline of both cars (`metresToLearner` in `js/sim/traffic.js`).

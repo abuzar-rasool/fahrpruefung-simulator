@@ -828,19 +828,39 @@ const together = (first, then) => {
   return [first[0] + ' ' + de, first[1] + ' ' + en, first[2]];
 };
 const offers = (n, e, turn) => n.connMap[e.id].some((q) => !q.closed && !q.bike && q.turn === turn);
-function fitsCall(side, from) {
-  if (side === EX.laneWish?.side) return true;
+function* plannedWays(from) {
   let e = from;
   for (const [k, st] of EX.plan.entries()) {
     const n = MAP.nodes[st.node];
     const c = n && connFor(n, e, st.out, EX.plan[k + 1]?.out);
-    if (!c) return false;
-    const turn = signalSide(c) || forkSide(n, e, c);
-    if (turn) return turn === side && st.calledAt != null;
-    if (ringPart(c) || n.type === 'roundabout' || offers(n, e, sideEn(side))) return false;
+    if (!c) return;
+    yield { c, st };
     e = c.out;
   }
-  return false;
+}
+function calledSide(from) {
+  const passed = [];
+  for (const { c, st } of plannedWays(from)) {
+    const turn = signalSide(c);
+    const side = turn || forkSide(c.node, c.in, c);
+    const early = !!turn && passed.some((p) => offers(p.node, p.in, sideEn(turn)));
+    if (side) return st.calledAt == null || early ? 0 : side;
+    if (ringPart(c) || c.node.type === 'roundabout') return 0;
+    passed.push(c);
+  }
+  return 0;
+}
+const fitsCall = (side, from) => side === EX.laneWish?.side || side === calledSide(from);
+function askedAhead({ jx, e }) {
+  const from = jx?.inEdge || e;
+  const side = from && ((jx ? jx.asked : EX.laneWish?.side) || calledSide(from));
+  if (!side) return null;
+  const straightOn = [];
+  for (const { c } of plannedWays(from)) {
+    if (signalSide(c)) break;
+    straightOn.push(c.node);
+  }
+  return { side, straightOn };
 }
 const showsRoad = (n, e, turn) => {
   const { d } = n.armOf[e.id];
@@ -964,6 +984,39 @@ const stillTalking = () => !!EX.said && EX.t - EX.said.t < spokenSeconds([EX.sai
 const resting = (metres) =>
   timeTo(metres) > CALL.urgent && ((EX.leftAt != null && EX.t - EX.leftAt < CALL.settle) || stillTalking());
 
+const KEEP_ON = { after: 75, again: 150, clear: 25, merged: 150, speed: ms(20) };
+function clearAhead(st, current) {
+  const far = usualMetres(EX.P.e, KEEP_ON.clear);
+  let edge = EX.P.e;
+  let metres = EX.P.apDist;
+  let c = current;
+  for (let k = EX.plan.indexOf(st); metres <= far; k++) {
+    const step = EX.plan[k];
+    if (!step || step.ab || step.uturn || step.task || trapWaits(step, edge.id)) return false;
+    const n = MAP.nodes[step.node];
+    c = k ? connFor(n, edge, step.out) : c;
+    if (!c || c.closed || directionFor(k, n, edge)) return false;
+    edge = c.out;
+    metres += c.poly.len + edge.core.len;
+  }
+  return true;
+}
+function clearMotorway() {
+  if (typeof EX.ab.zone !== 'number' || EX.ab.exitSaid) return false;
+  const { s } = CW.local(EX.P.x, EX.P.z);
+  return s > entryEnd() + KEEP_ON.merged && s + EX.P.v * KEEP_ON.clear < CW.exitCall;
+}
+function keepsOn() {
+  if (EX.mode !== 'exam' || EX.task || EX.P.v < KEEP_ON.speed || calmStart()) return false;
+  if (!EX.said) return false;
+  const silence = EX.said.keepsOn ? KEEP_ON.again : KEEP_ON.after;
+  return EX.t - EX.said.t >= silence;
+}
+function sayKeepOn() {
+  exSay('Wir fahren hier weiter.', 'We carry on from here.', '');
+  EX.said.keepsOn = true;
+}
+
 function routeStep(dt) {
   const P = EX.P;
   EX.laneWish = null;
@@ -1005,6 +1058,7 @@ function routeStep(dt) {
   const st = EX.plan[0];
   if (!st || st.ab || P.jx || !P.apNode) {
     tm('mis', false, dt);
+    if (st?.ab && keepsOn() && clearMotorway()) sayKeepOn();
     return;
   }
   if (P.apNode.id !== st.node && !st.uturn) {
@@ -1076,6 +1130,8 @@ function routeStep(dt) {
       sayRouteDirection(until, then ? withFollowUp(d, then) : withLane(d));
       EX.said.at = st;
     }
+  } else if (keepsOn() && clearAhead(st, current)) {
+    sayKeepOn();
   } else if (st.said && EX.t - st.calledAt > REPEAT_S && callDue(st)) {
     const turns = signalSide(current) || forkSide(P.apNode, P.e, current);
     const first = turns && directionFor(0, P.apNode, P.e);
@@ -4682,6 +4738,7 @@ export function exStep(dt, frame) {
   streetJudge();
   EX.pace = paceStep(EX.pace, P.v, dt);
   routeStep(dt);
+  P.asked = askedAhead(P);
   windDown(dt, abz != null);
   if (EX.phase !== 'drive') {
     TR.events.length = 0;

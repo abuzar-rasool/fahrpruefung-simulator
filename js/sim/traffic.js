@@ -156,7 +156,7 @@ export function chooseNext(v) {
 function preChoose(v, c) {
   if (v.isGhost) return;
   v.after = null;
-  if (!MAP.info.city || v.type === 'bike') return;
+  if (v.type === 'bike') return;
   const next = pickNext(v, c.out, c.outIdx, c);
   v.after = { e: c.out, idx: c.outIdx, c: next };
   v.ahead = (next && (next.appr || next.lead)) || null;
@@ -387,7 +387,7 @@ function connLevel(c, s) {
 }
 function secondTurn(v, e, idx) {
   const c = v.isGhost ? v.yc : v.after?.c;
-  return MAP.info.city && c?.in === e && c.inIdx === idx ? c : null;
+  return c?.in === e && c.inIdx === idx ? c : null;
 }
 function sideAhead({ lo, rollUp }, d) {
   return rollUp?.on ? lo + (rollUp.lo - lo) * Math.min(1, d / ROLL_UP.swing) : lo || 0;
@@ -3292,11 +3292,14 @@ function abPlayer() {
   if (CW.chain && P.e && !P.jx && F.s > CW.decel[0] && !CW.chain.includes(P.e.id)) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
+const CALM_FOLLOWING = 2;
+const brakesCalmlyBehind = (c, { s, v, len }) => idm(c.v, c.v, s - c.s - (len + c.len) / 2, v, 2.5) > -CALM_FOLLOWING;
 function abLaneFree(c, L, P) {
   const lz = CW.laneE[L];
   const blocked = (o) => {
     if (Math.abs(o.d - lz) > 2.6) return false;
     const dx = o.s - c.s;
+    if (o.isPlayer && dx > 0 && !brakesCalmlyBehind(c, o)) return true;
     const back = o.isPlayer
       ? kmh(o.v) * 0.5 + 18 + Math.max(0, o.v - c.v) * 3.5
       : 14 + o.v + Math.max(0, o.v - c.v) * 3.5;
@@ -3471,6 +3474,7 @@ function fromOwnLane(c, P) {
       if (Math.abs(sideAtLine(o) - P.loc.d) < Math.abs(sideAtLine(best) - P.loc.d) - 0.3) best = o;
   return best;
 }
+const signalsLater = ({ ind, asked }, n) => !!ind && ind === asked?.side && asked.straightOn.includes(n);
 export function updatePlayerNav(P) {
   const loc = followConn(P, locate(P.x, P.z, P.level || 0, P.e, MAP.info.city ? P.h : null));
   P.loc = loc;
@@ -3535,7 +3539,8 @@ export function updatePlayerNav(P) {
       if (n.conns.length && n.connMap[onEdge.id]) {
         P.apNode = n;
         P.apDist = (P.dir === 0 ? onEdge.len - loc.s - onEdge.trimB : loc.s - onEdge.trimA) - P.len / 2;
-        P.apConn = guessConn(n, onEdge, P.ind);
+        const ind = signalsLater(P, n) ? 0 : P.ind;
+        P.apConn = guessConn(n, onEdge, ind);
         const tl = onEdge.tl[P.dir];
         P.inTL =
           !!tl &&
@@ -3544,7 +3549,7 @@ export function updatePlayerNav(P) {
         if (tl)
           P.apConn =
             (n.connMap[onEdge.id] || []).find(
-              (c) => leftish(c) === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight')),
+              (c) => leftish(c) === P.inTL && (P.inTL || c.turn === (ind > 0 ? 'right' : 'straight')),
             ) || P.apConn;
         P.apConn = fromOwnLane(P.apConn, P);
       }
@@ -3552,6 +3557,7 @@ export function updatePlayerNav(P) {
   }
   P.jn = P.jx ? P.jx.node : null;
   if (P.jx) {
+    const later = signalsLater(P, P.jx.node);
     const list = P.jx.node.connMap[P.jx.inEdge.id];
     const alt = [];
     let best = null;
@@ -3563,7 +3569,7 @@ export function updatePlayerNav(P) {
         const dh = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));
         const want = P.ind < 0 ? 'left' : P.ind > 0 ? 'right' : 'straight';
         const planned = MAP.info.city && P.wantOut === P.jx.node.id + '>' + c.out.id ? CONN_KEEP.planned : 0;
-        const sc = pr.dist + 3 * dh + (c.turn === want ? 0 : 1.5) - planned;
+        const sc = pr.dist + 3 * dh + (later || c.turn === want ? 0 : 1.5) - planned;
         if (P.jx.node.type === 'roundabout') {
           if (pr.dist < 3) alt.push({ c, rem: c.poly.len - pr.s, s: pr.s });
         } else if (sc < bs) {

@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  schedule:
+    - cron: '47 1 * * *'
   push:
     branches: [main]
     paths: ['**', '!**.md', '!docs/**', 'docs/PUBLISH.md', 'docs/CREDITS.md']
@@ -28,11 +30,13 @@ jobs:
     outputs:
       kept: ${{ steps.same.outputs.kept }}
       same: ${{ steps.same.outputs.same }}
+      full: ${{ steps.same.outputs.full }}
       logic: ${{ steps.plan.outputs.logic }}
       browser: ${{ steps.plan.outputs.browser }}
+      some_logic: ${{ steps.plan.outputs.some_logic }}
+      some_browser: ${{ steps.plan.outputs.some_browser }}
       lanes: ${{ steps.plan.outputs.lanes }}
       plain: ${{ steps.plan.outputs.plain }}
-      matrix: ${{ steps.plan.outputs.matrix }}
       layout: ${{ steps.plan.outputs.layout }}
       windows: ${{ steps.plan.outputs.windows }}
     steps:
@@ -42,42 +46,31 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          package-manager-cache: false
+          cache: npm
       - id: same
-        name: Look for a green run of exactly the same files
+        name: Decide how much runs, and look for a green run of exactly the same files
         env:
           EVENT: ${{ github.event_name }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          case "$EVENT:$BRANCH" in
-            pull_request:release/*) mode=all ;;
-            pull_request:* | workflow_dispatch:wip/*) mode=changed ;;
-            *) mode=all ;;
-          esac
-          kept="passed-$mode-$(git rev-parse 'HEAD^{tree}')"
-          same=""
-          if [ "$mode" = changed ]; then
-            same=$(node tools/same_tree.js "$kept") || same=""
-          fi
-          {
-            echo "mode=$mode"
-            echo "kept=$kept"
-            echo "same=$same"
-          } >> "$GITHUB_OUTPUT"
-          if [ -n "$same" ]; then
-            echo "Nothing runs again: [this earlier run]($same) passed with exactly the same files." >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: node tools/ci_mode.js
+      - if: steps.same.outputs.same == ''
+        run: npm ci
+      - if: steps.same.outputs.same == ''
+        run: npm run maps
+      - name: Read which tests passed on main
+        if: steps.same.outputs.mode == 'changed' && steps.same.outputs.same == ''
+        uses: actions/cache/restore@v5
+        with:
+          path: test-passes
+          key: test-passes-${{ github.run_id }}
+          restore-keys: test-passes-
       - id: plan
-        name: Balance the tests by time and pick the browser tests from the changed files
+        name: Pick the tests that a change can reach and share them between jobs
         if: steps.same.outputs.same == ''
         env:
           MODE: ${{ steps.same.outputs.mode }}
-        run: |
-          if [ "$MODE" = changed ]; then
-            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
-          fi
-          node tools/ci_plan.js "$MODE" "$RUNNER_TEMP/changed.txt"
+        run: node tools/ci_plan.js "$MODE"
 
   build:
     name: Lint, types and build
@@ -96,11 +89,16 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Audit the code that ships to players
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit the developer tools (shown, not blocking)
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
 
   logic:
     name: Logic tests (${{ matrix.shard }})
     needs: plan
-    if: needs.plan.outputs.same == ''
+    if: needs.plan.outputs.some_logic == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -120,37 +118,26 @@ jobs:
       - name: Run the logic test files of this job
         env:
           FILES: ${{ matrix.files }}
-        run: >-
-          node --test
-          --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$RUNNER_TEMP/times.md"
-          $FILES
-      - name: Show the time of each file
-        if: ${{ !cancelled() }}
-        run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/times.md"
-      - name: City drives
-        if: ${{ !cancelled() && matrix.city }}
-        run: npm run test:city
-      - name: Map fidelity
-        if: ${{ !cancelled() && matrix.city }}
-        run: npm run fidelity
-      - name: Audit the code that ships to players
-        if: ${{ !cancelled() && matrix.city }}
-        run: npm audit --omit=dev --audit-level=moderate
-      - name: Audit the developer tools (shown, not blocking)
-        if: ${{ !cancelled() && matrix.city }}
-        run: npm audit --audit-level=moderate
-        continue-on-error: true
+          GLOWLANE_RECORDS: ${{ github.ref == 'refs/heads/main' && format('{0}/records', runner.temp) || '' }}
+        run: node tools/logic_tests.js online $FILES
+      - name: Keep what the passed tests have read
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: records-logic-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/records
+          if-no-files-found: ignore
+          retention-days: 2
 
   browser:
     name: Browser tests (${{ matrix.shard }})
     needs: plan
-    if: needs.plan.outputs.browser == 'true'
+    if: needs.plan.outputs.some_browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.browser) }}
     concurrency:
       group: ${{ matrix.machine }}
       queue: max
@@ -168,10 +155,16 @@ jobs:
           LANES: ${{ needs.plan.outputs.lanes }}
           NO_PICTURE: ${{ needs.plan.outputs.plain }}
           PARTS: ${{ matrix.parts }}
-        run: node tools/browser_tests.js "$LANES" "$RUNNER_TEMP/times.md"
-      - name: Show the time of each file
-        if: ${{ !cancelled() }}
-        run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/times.md"
+          GLOWLANE_RECORDS: ${{ needs.plan.outputs.plain && github.ref == 'refs/heads/main' && format('{0}/records', runner.temp) || '' }}
+        run: node tools/browser_tests.js "$LANES"
+      - name: Keep what the passed tests have read
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: records-browser-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/records
+          if-no-files-found: ignore
+          retention-days: 2
 
   layout:
     name: Layout on Windows
@@ -216,3 +209,43 @@ jobs:
           name: ${{ needs.plan.outputs.kept }}
           path: ${{ runner.temp }}/passed.txt
           retention-days: 14
+
+  every:
+    name: Every test ran
+    needs: [plan, passed]
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "All tests ran and passed for these files, with the 3D picture and without earlier results."
+
+  remember:
+    name: Remember what passed
+    needs: [plan, logic, browser]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run maps
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: records-*
+          path: ${{ runner.temp }}/records
+      - uses: actions/cache/restore@v5
+        with:
+          path: test-passes
+          key: test-passes-${{ github.run_id }}
+          restore-keys: test-passes-
+      - run: |
+          if [ -d test-passes ]; then mv test-passes "$RUNNER_TEMP/older"; fi
+          node tools/passes.js keep "$RUNNER_TEMP/records" test-passes "$RUNNER_TEMP/older"
+      - uses: actions/cache/save@v5
+        with:
+          path: test-passes
+          key: test-passes-${{ github.run_id }}-${{ github.run_attempt }}

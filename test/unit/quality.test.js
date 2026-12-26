@@ -497,3 +497,14 @@ test('a slow computer shows full trees only half as far, a fast one keeps them',
   const at = (graphics, script, lowEnd = false) => treeReach({ graphics, script }, lowEnd);
   assert.deepEqual([at(0, 0), at(1, 1), at(2, 0), at(0, 2), at(0, 0, true)], [1, 1, 0.5, 0.5, 0.5]);
 });
+
+test('the ladder reports the usual work of a drive and forgets it for the next one', () => {
+  const pc = computer({ script: 7, graphics: 9 }).run(seconds(10));
+  assert.deepEqual(pc.ladder.usual, { script: 7, graphics: 9, changes: 0 });
+  pc.graphics = (level) => 3 + 30 * pixels(level);
+  pc.run(seconds(10));
+  assert.ok(pc.ladder.usual.changes > 0);
+  pc.ladder.forgetSlow();
+  assert.deepEqual(pc.ladder.usual, { script: null, graphics: null, changes: 0 });
+  assert.equal(computer({ measured: false }).run(seconds(5)).ladder.usual.graphics, null);
+});

@@ -85,6 +85,7 @@
   "unit/drivehelp.test.js": 2,
   "unit/driving-experience.test.js": 2,
   "unit/e2e-shards.test.js": 2,
+  "unit/early-signal.test.js": 17,
   "unit/exam-reach.test.js": 2,
   "unit/exam-round.test.js": 27,
   "unit/exam-route.test.js": 68,
