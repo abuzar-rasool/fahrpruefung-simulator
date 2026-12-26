@@ -1,4 +1,5 @@
 import { heightAt } from '../core/levels.js';
+import { barrierAt } from '../core/motorway.js';
 import { Poly } from '../core/util.js';
 
 export const BRIDGE = {
@@ -22,6 +23,8 @@ export const BRIDGE = {
   gap: 2,
   shortest: 2,
   beside: 0.2,
+  edge: 0.32,
+  inset: 0.38,
 };
 export const COLOUR = {
   fascia: 0xbdb9b0,
@@ -54,8 +57,9 @@ function kindOf(span, covered, a, b) {
 }
 
 export function bridgeSections(edge, line, profile, spans = [], over = []) {
-  const width = edge.hw + (edge.sw || 0) + 0.32;
-  const left = line.offset(-width).p;
+  const width = edge.hw + (edge.sw || 0) + BRIDGE.edge;
+  const toBarrier = (s) => -(edge.hw + barrierAt(edge, s).room + BRIDGE.inset);
+  const left = line.offset(edge.barrier ? toBarrier : -width).p;
   const right = line.offset(width).p;
   const sections = [];
   for (let k = 1; k < line.p.length; k++) {
@@ -362,14 +366,15 @@ export function bridgeFaces(g, sections, inTile) {
 }
 
 function motorwayRail(road, rail) {
-  const line = new Poly(road.pts);
+  const line = new Poly(road.pts).dense(BRIDGE.post);
   const y = heightLine(road);
-  const side = line.offset(-(road.hw + 0.45));
+  const side = line.offset((s) => -(road.hw + barrierAt(road, s).room));
   const deck = (s) => road.sections?.some((sec) => sec.kind === 'deck' && s >= sec.s0 && s <= sec.s1);
   for (let k = 1; k < side.p.length; k++) {
     const s0 = line.cum[k - 1];
     const s1 = line.cum[k];
-    if (s1 < road.trimA || s0 > road.len - road.trimB || deck((s0 + s1) / 2)) continue;
+    const s = (s0 + s1) / 2;
+    if (s1 < road.trimA || s0 > road.len - road.trimB || deck(s) || !barrierAt(road, s).own) continue;
     const a = side.p[k - 1];
     const b = side.p[k];
     rail(road.i + 'm', [a.x, 0, a.z], [b.x, 0, b.z], y(s0), y(s1));
@@ -512,7 +517,7 @@ export function* bridgeSteps(roads, index, size) {
   const lower = lowerRoads(roads, index, size);
   for (const road of roads) {
     yield;
-    if (road.kind === 'motorway' && road.oneway) motorwayRail(road, rail);
+    if (road.barrier) motorwayRail(road, rail);
     if (!road.sections) continue;
     for (const sec of road.sections) {
       const [l0, l1, r1, r0] = sec.ring;
@@ -526,8 +531,8 @@ export function* bridgeSteps(roads, index, size) {
           along(inset(p0, q0, 0.12), inset(p1, q1, 0.12), p0[1], p1[1], -0.05, BRIDGE.cap, 0.62, COLOUR.parapet);
           rail(
             road.i + key,
-            inset(p0, q0, 0.38),
-            inset(p1, q1, 0.38),
+            inset(p0, q0, BRIDGE.inset),
+            inset(p1, q1, BRIDGE.inset),
             p0[1] + BRIDGE.cap - 0.1,
             p1[1] + BRIDGE.cap - 0.1,
           );
@@ -535,7 +540,7 @@ export function* bridgeSteps(roads, index, size) {
           posts(road.i + key + 'g', p0, p1, p0[1] + BRIDGE.cap, p1[1] + BRIDGE.cap, BRIDGE.parapet - BRIDGE.cap, 0.05);
         }
       } else if (sec.kind === 'fill' && Math.max(l0[1], l1[1]) > BRIDGE.rail) {
-        rail(road.i + 'l', inset(l0, r0, 0.3), inset(l1, r1, 0.3), l0[1], l1[1]);
+        if (!road.barrier) rail(road.i + 'l', inset(l0, r0, 0.3), inset(l1, r1, 0.3), l0[1], l1[1]);
         rail(road.i + 'r', inset(r0, l0, 0.3), inset(r1, l1, 0.3), r0[1], r1[1]);
       } else if (sec.kind === 'cut') {
         rail(road.i + 'l', l0, l1, 0, 0);

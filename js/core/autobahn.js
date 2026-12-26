@@ -1,6 +1,7 @@
 import { Poly, hyp } from './util.js';
-import { polyFrame, useCarriageway, closing } from './carriageway.js';
+import { polyFrame, useCarriageway } from './carriageway.js';
 import { levelAt } from './levels.js';
+import { barrierAt } from './motorway.js';
 
 export const LANES = {
   lw: 3.75,
@@ -79,7 +80,9 @@ function chainOf(M, pFrom, pTo, toEnd = false) {
   return along(chain[chain.length - 1].nb) > L ? chain : null;
 }
 
-function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
+const lanes = (e) => (e.nl ? e.nl[0] : 1);
+
+function middleOfLeftLanes(chain, n) {
   const pts = [];
   const at = new Map();
   const startOf = new Map();
@@ -87,13 +90,19 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
   for (const e of chain) {
     startOf.set(e, s);
     at.set(e.na, s);
-    for (const q of e.poly.p)
-      if (!pts.length || hyp(q.x - pts[pts.length - 1].x, q.z - pts[pts.length - 1].z) > 1e-3)
-        pts.push({ x: q.x, z: q.z });
-    s += e.len;
+    const line = e.poly.offset(((n - lanes(e)) * LANES.lw) / 2);
+    for (const q of pts.length ? line.p.slice(1) : line.p) {
+      const last = pts[pts.length - 1];
+      if (last) s += hyp(q.x - last.x, q.z - last.z);
+      pts.push(q);
+    }
     at.set(e.nb, s);
   }
-  const poly = new Poly(pts);
+  return { poly: new Poly(pts), at, startOf };
+}
+
+function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
+  let { poly, at, startOf } = middleOfLeftLanes(chain, lanes(chain[0]));
   const sFrom = poly.project(pIn[0], pIn[1]).s;
   const sTo = poly.project(pOut[0], pOut[1]).s;
   const rampIn = (n) => n.arms.find((a) => a.e.kind === 'ramp' && a.e.nb === n && canEnter(a.e));
@@ -105,22 +114,17 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
   if (!entryEdge || !exitEdge) return null;
   const entry = entryEdge.na;
   const exit = exitEdge.nb;
-  const sIn = at.get(entry);
-  const sOut = at.get(exit);
-  const lanes = (e) => (e.nl ? e.nl[0] : 1);
   const before = chain[chain.indexOf(entryEdge) - 1];
   let n = lanes(entryEdge);
-  let accel = null;
-  let gain = null;
-  if (before && lanes(entryEdge) > lanes(before)) {
-    gain = sIn;
-    const drop = chain.slice(chain.indexOf(entryEdge)).find((e) => lanes(e) <= lanes(before));
-    if (drop && startOf.get(drop) - sIn < 800) {
-      n = lanes(before);
-      accel = [sIn, startOf.get(drop)];
-      gain = null;
-    }
-  }
+  const joins = !!before && lanes(entryEdge) > lanes(before);
+  const ends = joins && chain.slice(chain.indexOf(entryEdge)).find((e) => lanes(e) <= lanes(before));
+  const merges = ends && startOf.get(ends) - at.get(entry) < 800;
+  if (merges) n = lanes(before);
+  ({ poly, at, startOf } = middleOfLeftLanes(chain, n));
+  const sIn = at.get(entry);
+  const sOut = at.get(exit);
+  const accel = merges ? [sIn, startOf.get(ends)] : null;
+  const gain = joins && !merges ? sIn : null;
   const lw = LANES.lw;
   const exitLane = lanes(exitEdge) > n ? startOf.get(exitEdge) : sOut - LANES.decel;
   const decel = [Math.min(exitLane, sOut - LANES.decelMin), sOut];
@@ -170,6 +174,10 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
       const e = edgeAt(q);
       return levelAt(e, q - startOf.get(e));
     },
+    barrierAt: (q) => {
+      const e = edgeAt(q);
+      return barrierAt(e, q - startOf.get(e)).room;
+    },
     edgeAt,
     chain: chain.map((e) => e.id),
   };
@@ -179,8 +187,7 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
     abExit: exit.id,
     exitRamp: rampOut(exit).e.id,
   };
-  const frame = polyFrame(poly, 0, (q) => (drop ? (dropN * lw * closing(drop, q)) / 2 : 0));
-  return { spec, frame, roles };
+  return { spec, frame: polyFrame(poly, 0), roles };
 }
 
 function reachable(M, ramp) {

@@ -9,6 +9,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
 ### Fixed
+- **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
 - **Signs on the right.** Traffic signs now stand on the right side of the street, as in real life. Fewer signs hide behind each other or in front of a traffic light.
 - **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
 - **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
@@ -18,6 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Kurz auf Deutsch
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
+- **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
 - **Schilder stehen rechts.** Verkehrsschilder stehen jetzt wie in echt am rechten Straßenrand. Weniger Schilder verdecken einander oder eine Ampel.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.

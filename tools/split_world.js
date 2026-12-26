@@ -132,6 +132,7 @@ export const CELL_FIELDS = {
   duals: 'carriageway widths',
   medians: 'median widths',
   lanes: 'lane layout',
+  placements: 'lanes left of the mapped motorway line',
   lefts: 'turn pockets',
   bikes: 'cycle lanes',
   advisory: 'dashed cycle lanes',

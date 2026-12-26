@@ -1,5 +1,6 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
+import { alignMotorways, middleOfLanes } from '../core/motorway.js';
 import { stonesOf } from '../core/paving.js';
 import { isLit } from '../core/town-limits.js';
 import { bridgeDecks, decksOf, riverMeshes, riverPieces } from './river.js';
@@ -7,6 +8,7 @@ import { bridgeRails, railMesh } from './railings.js';
 import { bridgeFaces, bridgeSections, embankments, flatBridges } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
+import { Poly } from '../core/util.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
 import { SQUARE } from './squares.js';
 import { farTrees, streetsNear, tileAreas, tileDetail, tileGround } from './stream-detail.js';
@@ -77,6 +79,11 @@ export function graphRoads(graph) {
     nodes[b].arms.push({ r: i, end: 1 });
     return road;
   });
+  alignMotorways(roads, new Map((graph.placements || []).map(([i, left]) => [roads[i], left])));
+  for (const road of roads) {
+    road.pts = middleOfLanes(new Poly(road.pts), road).p;
+    road.len = lengthOf(road.pts);
+  }
   junctionTrims(roads, nodes);
   return { roads, nodes };
 }
@@ -132,6 +139,7 @@ export function mappedRoad(e, i, a, b, profile) {
     zebra: e.zebra,
     bay: e.bay ? { ...e.bay } : null,
     laneEnd: e.laneEnd || null,
+    barrier: e.barrier || null,
   };
 }
 

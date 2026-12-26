@@ -33,22 +33,22 @@ export function straightFrame() {
   };
 }
 
-export const closing = (drop, s) => {
+const closing = (drop, s) => {
   if (!drop) return 0;
   const t = Math.min(1, Math.max(0, (s - drop[1]) / 40));
   return t * t * (3 - 2 * t);
 };
 
-export function polyFrame(poly, dBase, shiftAt = (_s) => 0) {
+export function polyFrame(poly, dBase) {
   return {
     straight: false,
     local(x, z) {
       const pr = poly.project(x, z);
-      return { s: pr.s, d: dBase + pr.d - shiftAt(pr.s) };
+      return { s: pr.s, d: dBase + pr.d };
     },
     world(s, d) {
       const q = poly.at(s);
-      const o = d - dBase + shiftAt(s);
+      const o = d - dBase;
       return { x: q.x - q.dz * o, z: q.z + q.dx * o };
     },
     worldHeading: (s, h) => h + poly.heading(s),
@@ -57,7 +57,16 @@ export function polyFrame(poly, dBase, shiftAt = (_s) => 0) {
 }
 
 export function makeCarriageway(spec, frame = straightFrame()) {
-  return { on: true, accel: null, exits: {}, limitAt: () => Infinity, levelAt: () => 0, ...spec, ...frame };
+  return {
+    on: true,
+    accel: null,
+    exits: {},
+    limitAt: () => Infinity,
+    levelAt: () => 0,
+    barrierAt: () => 0.4,
+    ...spec,
+    ...frame,
+  };
 }
 
 export const CW = makeCarriageway(COUNTRY_AUTOBAHN);

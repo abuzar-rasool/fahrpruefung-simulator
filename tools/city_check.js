@@ -6,6 +6,8 @@ import { openFacts } from './facts_files.js';
 import { MAP, START, buildMap, buildPieceMap, setCityGraph, sigState, yieldsTo } from '../js/core/map.js';
 import { CW } from '../js/core/carriageway.js';
 import { autobahnSeconds, planSeconds } from '../js/core/exam-route.js';
+import { levelAt } from '../js/core/levels.js';
+import { barrierAt, motorwaysOf, oncoming } from '../js/core/motorway.js';
 import { DT } from '../js/core/state.js';
 import { startFrom } from '../js/core/starts.js';
 import { ON_ROAD, decodeBuildingTile } from '../js/core/tiles.js';
@@ -38,6 +40,7 @@ const STANDSTILL = 150;
 const CELL = 24;
 const MEDIANS = 3;
 const PICTURE = 110000;
+const MOTORWAY = { step: 5, rail: 0.1 };
 const SHARE = { streets: 0.01, crossing: 0.15, bus: 0.25, trees: 0.05, walls: 0.001, lights: 0.05, ages: 0.5 };
 
 const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -199,6 +202,28 @@ function crosses(a, b) {
       if (side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q)) return true;
     }
   return false;
+}
+
+export function checkMotorways(M, out) {
+  const roads = motorwaysOf(M.edgeList);
+  const found = { overlap: [], barrier: [] };
+  for (const e of roads) {
+    const beside = oncoming(e, roads);
+    for (let s = 0; s <= e.len; s += MOTORWAY.step) {
+      const other = beside(s);
+      if (!other || levelAt(e, s) !== levelAt(other.o, other.s)) continue;
+      const { x, z } = e.poly.at(s);
+      const { room } = barrierAt(e, s);
+      const drawn = s >= e.trimA && s <= e.len - e.trimB;
+      const at = `${Math.round(x)}, ${Math.round(z)}`;
+      if (other.gap < 0) found.overlap.push(at);
+      else if (drawn && Math.min(room, other.gap - room) < MOTORWAY.rail) found.barrier.push(at);
+    }
+  }
+  const todo = 'Look at the tag placement of these ways and at spreadPairs in tools/city_pairs.js';
+  if (found.overlap.length)
+    out.bad(`The two sides of the Autobahn lie over each other at ${some(found.overlap, 3)}`, todo);
+  if (found.barrier.length) out.bad(`The central barrier stands in a lane at ${some(found.barrier, 3)}`, todo);
 }
 
 export function checkConflicts(M, out) {
@@ -648,6 +673,7 @@ export function checkPack(dir, record) {
   for (const view of viewsOf(pack)) checkExam(view, out);
   const M = layOut(pack);
   checkStreets(M, out);
+  checkMotorways(M, out);
   checkOneLine(pack.graph, out);
   checkJunctions(M, out);
   checkConflicts(M, out);
