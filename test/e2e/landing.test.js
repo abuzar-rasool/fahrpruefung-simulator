@@ -123,6 +123,39 @@ test('a phone reads without scrolling that the game needs a computer, and again 
     }
 });
 
+test('a finger that is quick on a phone hits the answer it sees, because the page does not move under it', async () => {
+  for (const size of [phoneOf(375, 667), phone]) {
+    const { page, close } = await openStart(size);
+    const touch = await page.context().newCDPSession(page);
+    const press = async (selector) => {
+      const [x, y, text] = await page.evaluate((part) => {
+        const button = document.querySelector(part);
+        const box = button.getBoundingClientRect();
+        return [box.x + box.width / 2, box.y + box.height / 2, button.textContent];
+      }, selector);
+      assert.ok(y > 0 && y < size.viewport.height, `${text} is in view at once`);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await page.waitForTimeout(100);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForFunction((want) => window.pressed === want, text, { polling: 20, timeout: 5000 });
+    };
+    await page.evaluate(() =>
+      addEventListener('click', (e) => (window.pressed = e.target.closest('button, a')?.textContent), true),
+    );
+    await press('.hero a.here');
+    await press('#answers button');
+    await page.evaluate(() => {
+      const { top } = document.querySelector('#nextOne').getBoundingClientRect();
+      scrollBy({ top: top - innerHeight * 0.45, behavior: 'instant' });
+    });
+    await press('#nextOne');
+    await press('#answers button');
+    assert.equal(await page.locator('#answers button:disabled').count(), 2);
+    assert.equal(await page.locator('#rLines li').count(), 2);
+    await close();
+  }
+});
+
 test('a phone gets the situations and a link to send, but no way into a drive it cannot run', async () => {
   const { page, problems, close } = await openStart(phone);
   assert.ok(await page.locator('.hero button.send').isVisible());
