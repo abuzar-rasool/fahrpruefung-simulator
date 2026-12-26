@@ -76,7 +76,7 @@ test('the Autobahn sessions use every way on and off the A 3 that the map has', 
     new Set(['Obertshausen', 'Hanau', 'Offenbach'].map((q) => 'A 3, Ausfahrt ' + q)),
   );
   assert.deepEqual(new Set(places.map(({ ab }) => ab)), new Set(Object.keys(MAP.ab.list)));
-  for (const { kind, spot } of places) assert.ok(kind === 'leave' ? spot.v * 3.6 > 90 : spot.v * 3.6 > 50);
+  for (const { kind, spot } of places) assert.ok(kind === 'leave' ? spot.v * 3.6 > 90 : !spot.v);
 });
 
 test('a simple town without real streets has no topics', () => {

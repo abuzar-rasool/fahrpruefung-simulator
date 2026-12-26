@@ -178,6 +178,8 @@ There is one car (`js/sim/player.js`). Only the way from the input to the angle 
   0.35 s after it, a released wheel does not run back. A held or new key steers as always. It ends after 1.5 s. It is off below 4 km/h, in reverse,
   in basic tasks, and where the lane help steers.
 - **Gas and brake keys** build up over time. Shift gives full power or full braking. In an emergency stop the brake key alone brakes fully.
+- **A start with speed waits for the player** (`js/sim/ready.js`). The simulation stands still until a pedal or a steering key is pressed.
+  Only the Autobahn starts with speed. On a ramp the car stands before the bend (`beforeBend`, `js/sim/topic-places.js`).
 - **Tyre paths** show where both front tyres go with the present steering and grip. A key (at first `G`) switches them for each mode.
 
 ### The body on its springs
@@ -232,8 +234,10 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
 
 ### Directions and lanes
 
-- **The examiner counts seconds, not metres.** `callDistance` (`js/sim/lane-call.js`) asks how far the car gets in `CALL.seconds`. A standing car gets
-  nowhere, so a queue delays the call by itself.
+- **A sentence must be over `CALL.after` seconds before the turn.** `callDistance` (`js/sim/lane-call.js`) adds the time to say it
+  (`spokenSeconds`) and works out how far the car gets. A standing car gets nowhere, so a queue delays the call by itself.
+- **If the street after a junction is too short for this, the direction comes before that junction** (`nextAction`), unless the learner could
+  turn there by mistake. Two directions come in one sentence when the second one alone would be too late (`urgentAfterJunction`).
 - **One source for lanes:** `js/core/lane-choice.js`. Planner, examiner, hints and judgement use it, so they cannot disagree.
 - `laneDue` decides who names the lane. With one lane to change, arrows on the road and enough time it is the learner's task; otherwise the
   examiner asks for the lane.
@@ -491,12 +495,12 @@ Small real towns use `scenery.js`. The rules for where scenery may stand are in 
 
 - **Loading screen.** `public/boot.js` is a classic script, so it runs before any module. It keeps its own list of names (`REAL`). The picture
   `public/brand/place-<id>.webp` is the first camera view of the menu, so it fades into nearly the same live view.
-- **First visit:** the question about statistics (`#consent`), then the home screen with the first drive. The camera question comes once, when the
-  player is back in the menu after a drive (`askForCamera` in `js/ui/screens.js`).
+- **First visit:** the question about statistics (`#consent`), then the home screen with the first drive.
 - **First mock test:** `hintsFirst` in the learning progress is true for a new player. It switches *With hints* on and makes the mock test with hints
   the next step after the first drive. The first mock test sets it to false.
-- **The camera is recommended, never needed.** `js/ui/camrules.js` decides who is asked. `camInUse` is true only when the setup is done. Then the head looks
-  and the look keys rest. In a mock test the drive waits when the camera does not see the face.
+- **The camera is an extra.** The keys are the normal way, and nothing asks for the camera. A quiet line in the menu, the settings and the help open the
+  setup. `camInUse` (`js/ui/camrules.js`) is true only when the setup is done. Then the line is gone, the head looks and the look keys rest. In a mock
+  test the drive waits when the camera does not see the face.
 - **Automated tests,** `?nointro` and `?debug` skip the loading screen and keep the look keys (`?onboard` turns this off).
 - **Another town needs a new page,** because the 3D town is built once. `pinTown` keeps the present town, and `goToPlace` loads the page of the new one.
   `&go=<mode>` starts the drive by itself, `&place=<id>` or `&at=<x>_<z>` (metres in that map) says where.

@@ -51,7 +51,7 @@ export function bindInput() {
         const el = document.getElementById(id);
         return el && !el.hidden;
       });
-      if (!subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
+      if (!ev.repeat && !subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
       return;
     }
     const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));

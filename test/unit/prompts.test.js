@@ -45,6 +45,12 @@ test('a stalled engine wins over every other prompt', () => {
   assert.equal(p.icon, 'tt-engine');
 });
 
+test('a start with speed asks for the gas pedal, also without hints', () => {
+  const p = promptFor({ ...rolling, hints: false, startsAt: 105 });
+  assert.deepEqual([p.keys, p.de, p.en], [['gas'], 'Mit 105 km/h losfahren', 'Start at 105 km/h']);
+  assert.ok(ICONS[p.icon]);
+});
+
 test('a speed warning comes before every other prompt, in practice and in a mock test', () => {
   const fast = { ...rolling, speedWarning: true, stalled: true, mirrorDue: true, coach: 'steer' };
   assert.deepEqual([id(fast), promptFor(fast).keys], ['speed', ['brake']]);

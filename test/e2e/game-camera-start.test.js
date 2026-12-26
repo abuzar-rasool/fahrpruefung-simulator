@@ -11,7 +11,6 @@ const game = gameSuite();
 
 const refusedCamera = () => {
   window.cameraRequests = 0;
-  navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
   navigator.mediaDevices.getUserMedia = () => {
     window.cameraRequests++;
     return Promise.reject(new DOMException('denied', 'NotAllowedError'));
@@ -27,7 +26,6 @@ const cameraToAnswer = () => {
     setInterval(() => paint.fillRect(0, 0, canvas.width, canvas.height), 50);
     return canvas.captureStream();
   };
-  navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
   navigator.mediaDevices.getUserMedia = () =>
     new Promise((resolve, reject) => {
       const request = {
@@ -50,59 +48,52 @@ const faceInPicture = () => {
 const INTO_FIRST_DRIVE = { state: 'drive', lesson: 'first-drive', lookKeys: true, camOnly: false };
 const setupPage = (page, name) => page.waitForFunction((pg) => OB.pg === pg, name, POLL);
 
-test(
-  'a new player comes to the first drive without the camera question, and is asked once after a drive',
-  FULL_START,
-  async () => {
-    const { page, errors } = await game('?onboard=1&mute', refusedCamera);
-    const focus = (id) => page.waitForFunction((want) => document.activeElement.id === want, id, POLL);
-    const setup = () => visibleIds(page, '#ob button');
-    const requests = () => page.evaluate(() => window.cameraRequests);
-    const driving = () =>
-      page.evaluate(() => ({
-        state: SIM.state,
-        lesson: SIM.lesson?.id,
-        lookKeys: INPUT.lookKeys,
-        camOnly: document.documentElement.classList.contains('camOnly'),
-      }));
-    await page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
-    assert.deepEqual(await setup(), [], 'the question about statistics comes first');
-    await page.locator('#consentNo').click();
-    await focus('bContinue');
-    assert.deepEqual(await setup(), [], 'one question at a time');
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
-    assert.deepEqual(await driving(), INTO_FIRST_DRIVE);
-    await page.evaluate(() => {
-      EX.dist = 600;
-      toMenu();
-    });
-    await focus('bObAllow');
-    assert.deepEqual(await setup(), ['bObAllow', 'bObNoCam']);
-    assert.equal(await requests(), 0, 'the browser asks for the camera only after a click');
+test('a new player is never asked about the camera, and a quiet line opens the setup', FULL_START, async () => {
+  const { page, errors } = await game('?onboard=1&mute', refusedCamera);
+  const focus = (id) => page.waitForFunction((want) => document.activeElement.id === want, id, POLL);
+  const setup = () => visibleIds(page, '#ob button');
+  const requests = () => page.evaluate(() => window.cameraRequests);
+  const driving = () =>
+    page.evaluate(() => ({
+      state: SIM.state,
+      lesson: SIM.lesson?.id,
+      lookKeys: INPUT.lookKeys,
+      camOnly: document.documentElement.classList.contains('camOnly'),
+    }));
+  await page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
+  await page.locator('#consentNo').click();
+  await focus('bContinue');
+  assert.deepEqual(await setup(), []);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  assert.deepEqual(await driving(), INTO_FIRST_DRIVE);
+  await page.evaluate(() => {
+    EX.dist = 600;
+    toMenu();
+  });
+  await focus('bRoam');
+  assert.deepEqual(await setup(), [], 'no question after the first drive');
 
-    await page.locator('#bObNoCam').click();
-    await focus('bRoam');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.fahrsim).htSetup), 'skip');
-    await page.locator('#bHomeCam').click();
-    assert.deepEqual(await setup(), ['bObBack', 'bObAllow', 'bObNoCam']);
-    await page.locator('#bObAllow').click();
-    await focus('bObRetry');
-    assert.equal(await requests(), 1);
-    await page.locator('#bObNoCam2').click();
-    await page.locator('#bHomeCam').click();
-    assert.deepEqual(await setup(), ['bObBack', 'bObRetry', 'bObNoCam2'], 'after a refusal the way leads to the help');
-    await page.keyboard.press('Escape');
-
-    await page.evaluate(() => {
-      startDrive('free');
-      toMenu();
-    });
-    await focus('bRoam');
-    assert.deepEqual(await setup(), [], 'nobody is asked twice');
-    assert.deepEqual(errors, []);
-  },
-);
+  for (const id of ['bExam', 'bPractice', 'bHomeCam']) {
+    await page.keyboard.press('ArrowDown');
+    await focus(id);
+  }
+  await page.keyboard.press('Enter');
+  await focus('bObAllow');
+  assert.deepEqual(await setup(), ['bObBack', 'bObAllow', 'bObNoCam']);
+  assert.equal(await requests(), 0, 'the browser asks for the camera only after a click');
+  await page.locator('#bObAllow').click();
+  await focus('bObRetry');
+  assert.equal(await requests(), 1);
+  await page.locator('#bObNoCam2').click();
+  await focus('bRoam');
+  await page.locator('#bHomeCam').click();
+  assert.deepEqual(await setup(), ['bObBack', 'bObRetry', 'bObNoCam2'], 'after a refusal the way leads to the help');
+  await page.keyboard.press('Escape');
+  await focus('bRoam');
+  assert.deepEqual(await setup(), []);
+  assert.deepEqual(errors, []);
+});
 
 test(
   'every page of the camera setup keeps its buttons in reach in a low window, in both languages',
@@ -201,22 +192,22 @@ test('a camera request that was given up stops its own picture and leaves the ne
 
 test('with a camera that is set up, the head does the looking and the look keys rest', FULL_START, async () => {
   const g = await game('?onboard=1&mute', () => {
-    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
     localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', cam: true, htSetup: 'done' }));
   });
   const at = () =>
     g.page.evaluate(() => ({
       lookKeys: INPUT.lookKeys,
       camOnly: document.documentElement.classList.contains('camOnly'),
-      recommended: !document.getElementById('bHomeCam').hidden,
+      line: !document.getElementById('bHomeCam').hidden,
+      setup: OB.open,
     }));
-  assert.deepEqual(await at(), { lookKeys: false, camOnly: true, recommended: false });
+  assert.deepEqual(await at(), { lookKeys: false, camOnly: true, line: false, setup: false });
   await g.page.evaluate(() => {
     const box = document.getElementById('oCam');
     box.checked = false;
     box.dispatchEvent(new Event('change'));
   });
-  assert.deepEqual(await at(), { lookKeys: true, camOnly: false, recommended: true });
+  assert.deepEqual(await at(), { lookKeys: true, camOnly: false, line: true, setup: false });
 });
 
 test(

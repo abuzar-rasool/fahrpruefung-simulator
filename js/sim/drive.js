@@ -41,6 +41,7 @@ import { dropTask } from './basictasks.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
 import { junctionLookInit, junctionLookStep } from './junction-look.js';
+import { readyStep, waitIfRolling, waitsForPlayer } from './ready.js';
 import { RUN } from './situation-plan.js';
 import { runJudge, runTraffic, startRun } from './situation-run.js';
 import { INTRO, closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
@@ -147,7 +148,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
     playerReset(c.x - c.dz * off, c.z + c.dx * off, Math.atan2(c.dz, c.dx), 0);
   }
   trafficInit(P);
-  if (custom) clearAround(P.x, P.z, 36);
+  if (custom) clearAround(P.x, P.z, clearRoom(P.v));
   exInit(mode === 'free' ? 'free' : 'exam', P);
   junctionLookInit();
   startRun(mode, !!(custom && spot.plan));
@@ -164,6 +165,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   P.navEv.length = 0;
   if (custom && spot.scene) openScene(spot.scene);
   if (custom && spot.intro) openIntro(spot);
+  waitIfRolling();
 }
 
 export function jumpToSpot(spot) {
@@ -173,7 +175,7 @@ export function jumpToSpot(spot) {
   }
   closeScene();
   if (!placeAtSpot(spot)) return false;
-  clearAround(P.x, P.z, 40);
+  clearAround(P.x, P.z, clearRoom(P.v));
   Object.assign(EX, {
     crash: null,
     stopped: null,
@@ -189,6 +191,7 @@ export function jumpToSpot(spot) {
   updatePlayerNav(P);
   P.navEv.length = 0;
   resetWatch();
+  waitIfRolling();
   return true;
 }
 
@@ -202,6 +205,11 @@ export function laneHeadingForKeySteering(ctl) {
 }
 
 export function driveStep(dt, ctl, looks) {
+  readyStep(ctl);
+  if (waitsForPlayer()) {
+    looks?.(dt);
+    return;
+  }
   const sweep = beginSweep(P, TR);
   P.demo = AP.on;
   if (AP.on) {
@@ -429,6 +437,7 @@ export function keepDriving() {
   clearAround(P.x, P.z, clearRoom(ms(street ? street.limit : 100)));
   findWayAgain();
   dropTask();
+  waitIfRolling();
   const [next] = EX.plan;
   if (next && !next.ab && P.apNode && P.apNode.id !== next.node) reroute(P.e, P.dir);
   sayDriveOn('›');
@@ -441,6 +450,7 @@ function sayDriveOn(icon) {
 
 export function recoverCar() {
   putBackOnRoad();
+  waitIfRolling();
   sayDriveOn(SIM.mode === 'exam' ? '' : '›');
 }
 
