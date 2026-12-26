@@ -369,15 +369,15 @@ function motorwayRail(road, rail) {
   const line = new Poly(road.pts).dense(BRIDGE.post);
   const y = heightLine(road);
   const side = line.offset((s) => -(road.hw + barrierAt(road, s).room));
-  const deck = (s) => road.sections?.some((sec) => sec.kind === 'deck' && s >= sec.s0 && s <= sec.s1);
+  const deck = (s) => road.sections?.some((sec) => sec.kind === 'deck' && !sec.junction && s >= sec.s0 && s <= sec.s1);
   for (let k = 1; k < side.p.length; k++) {
     const s0 = line.cum[k - 1];
     const s1 = line.cum[k];
-    const s = (s0 + s1) / 2;
-    if (s1 < road.trimA || s0 > road.len - road.trimB || deck(s) || !barrierAt(road, s).own) continue;
+    if (![s0, s1].some((s) => barrierAt(road, s).stands)) continue;
+    const lift = deck((s0 + s1) / 2) ? BRIDGE.cap - 0.1 : 0;
     const a = side.p[k - 1];
     const b = side.p[k];
-    rail(road.i + 'm', [a.x, 0, a.z], [b.x, 0, b.z], y(s0), y(s1));
+    rail(road.i + 'm', [a.x, 0, a.z], [b.x, 0, b.z], y(s0) + lift, y(s1) + lift);
   }
 }
 
@@ -529,13 +529,14 @@ export function* bridgeSteps(roads, index, size) {
           ['r', r0, r1, l0, l1],
         ]) {
           along(inset(p0, q0, 0.12), inset(p1, q1, 0.12), p0[1], p1[1], -0.05, BRIDGE.cap, 0.62, COLOUR.parapet);
-          rail(
-            road.i + key,
-            inset(p0, q0, BRIDGE.inset),
-            inset(p1, q1, BRIDGE.inset),
-            p0[1] + BRIDGE.cap - 0.1,
-            p1[1] + BRIDGE.cap - 0.1,
-          );
+          if (key === 'r' || !road.barrier)
+            rail(
+              road.i + key,
+              inset(p0, q0, BRIDGE.inset),
+              inset(p1, q1, BRIDGE.inset),
+              p0[1] + BRIDGE.cap - 0.1,
+              p1[1] + BRIDGE.cap - 0.1,
+            );
           along(p0, p1, p0[1], p1[1], BRIDGE.parapet, 0.06, 0.08, COLOUR.post);
           posts(road.i + key + 'g', p0, p1, p0[1] + BRIDGE.cap, p1[1] + BRIDGE.cap, BRIDGE.parapet - BRIDGE.cap, 0.05);
         }

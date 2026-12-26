@@ -1,10 +1,14 @@
 import { clamp } from './util.js';
 
 export const VERGE = 3;
-const CLOSE = [
-  [0.4, 1],
-  [0.4, 1],
-];
+const CLOSE = {
+  from: 0,
+  to: Infinity,
+  rows: [
+    [0.4, 1],
+    [0.4, 1],
+  ],
+};
 const EASE = 60;
 const STEP = 10;
 const REACH = 30;
@@ -61,28 +65,45 @@ export function oncoming(e, roads) {
   };
 }
 
+const meetsStreet = (node) => node.arms.some(({ e }) => !e.leftEdge && e.kind !== 'ramp');
+
+function onBranch(e, s, room) {
+  const { x, z, dx, dz } = e.poly.at(s);
+  const off = e.hw + room;
+  return [e.na, e.nb]
+    .flatMap((node) => node.arms.map((arm) => arm.e))
+    .some((o) => o !== e && o.leftEdge && o.poly.project(x + dz * off, z - dx * off).dist < o.hw);
+}
+
 export function placeBarriers(edges) {
   const roads = motorwaysOf(edges);
   for (const e of roads) {
     const beside = oncoming(e, roads);
     const parts = Math.max(1, Math.ceil(e.len / STEP));
-    const rows = Array.from({ length: parts + 1 }, (_, k) => {
-      const other = beside((e.len * k) / parts);
-      if (!other || other.gap < 0) return null;
+    const others = Array.from({ length: parts + 1 }, (_, k) => beside((e.len * k) / parts));
+    const drawsBeside = (o, k) => o.id < e.id && [k - 1, k + 1].every((i) => !others[i] || others[i].o === o);
+    let last = null;
+    const rows = others.map((other, k) => {
+      if (!other || other.gap < 0) return last && [last[0], 1];
       const shared = other.gap < 2 * VERGE;
-      return [shared ? Math.round(other.gap * 50) / 100 : VERGE, shared && e.id > other.o.id ? 0 : 1];
+      const room = shared ? Math.round(other.gap * 50) / 100 : VERGE;
+      last = [room, (shared && drawsBeside(other.o, k)) || onBranch(e, (e.len * k) / parts, room) ? 0 : 1];
+      return last;
     });
-    let [last] = rows.find(Boolean) || [VERGE];
-    e.barrier = rows.map((row) => {
-      if (row) [last] = row;
-      return row || [last, 1];
-    });
+    const first = rows.find(Boolean) || [VERGE];
+    e.barrier = {
+      from: meetsStreet(e.na) ? e.trimA : 0,
+      to: meetsStreet(e.nb) ? e.len - e.trimB : e.len,
+      rows: rows.map((row) => row || [first[0], 1]),
+    };
   }
 }
 
 export function barrierAt({ barrier = CLOSE, len }, s) {
-  const t = clamp(s / len, 0, 1) * (barrier.length - 1);
-  const k = Math.min(Math.floor(t), barrier.length - 2);
-  const [[from, one], [to, two]] = [barrier[k], barrier[k + 1]];
-  return { room: from + (to - from) * (t - k), own: !!(one || two) };
+  const { from, to, rows } = barrier;
+  const t = clamp(s / len, 0, 1) * (rows.length - 1);
+  const k = Math.min(Math.floor(t), rows.length - 2);
+  const [[room, one], [next, two]] = [rows[k], rows[k + 1]];
+  const ended = s < from || s > to;
+  return { room: room + (next - room) * (t - k), stands: !ended && !!(one || two), ended };
 }

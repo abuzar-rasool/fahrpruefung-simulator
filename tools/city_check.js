@@ -7,7 +7,7 @@ import { MAP, START, buildMap, buildPieceMap, setCityGraph, sigState, yieldsTo }
 import { CW } from '../js/core/carriageway.js';
 import { autobahnSeconds, planSeconds } from '../js/core/exam-route.js';
 import { levelAt } from '../js/core/levels.js';
-import { barrierAt, motorwaysOf, oncoming } from '../js/core/motorway.js';
+import { VERGE, barrierAt, motorwaysOf, oncoming } from '../js/core/motorway.js';
 import { DT } from '../js/core/state.js';
 import { startFrom } from '../js/core/starts.js';
 import { ON_ROAD, decodeBuildingTile } from '../js/core/tiles.js';
@@ -206,24 +206,28 @@ function crosses(a, b) {
 
 export function checkMotorways(M, out) {
   const roads = motorwaysOf(M.edgeList);
-  const found = { overlap: [], barrier: [] };
+  const found = { overlap: [], barrier: [], hole: [] };
   for (const e of roads) {
     const beside = oncoming(e, roads);
     for (let s = 0; s <= e.len; s += MOTORWAY.step) {
       const other = beside(s);
       if (!other || levelAt(e, s) !== levelAt(other.o, other.s)) continue;
       const { x, z } = e.poly.at(s);
-      const { room } = barrierAt(e, s);
-      const drawn = s >= e.trimA && s <= e.len - e.trimB;
+      const own = barrierAt(e, s);
+      const theirs = barrierAt(other.o, other.s);
       const at = `${Math.round(x)}, ${Math.round(z)}`;
       if (other.gap < 0) found.overlap.push(at);
-      else if (drawn && Math.min(room, other.gap - room) < MOTORWAY.rail) found.barrier.push(at);
+      else if (own.stands && Math.min(own.room, other.gap - own.room) < MOTORWAY.rail) found.barrier.push(at);
+      else if (other.gap < 2 * VERGE && !own.ended && !theirs.ended && !own.stands && !theirs.stands)
+        found.hole.push(at);
     }
   }
   const todo = 'Look at the tag placement of these ways and at spreadPairs in tools/city_pairs.js';
   if (found.overlap.length)
     out.bad(`The two sides of the Autobahn lie over each other at ${some(found.overlap, 3)}`, todo);
   if (found.barrier.length) out.bad(`The central barrier stands in a lane at ${some(found.barrier, 3)}`, todo);
+  if (found.hole.length)
+    out.bad(`The central barrier has a hole at ${some(found.hole, 3)}`, 'Look at placeBarriers in js/core/motorway.js');
 }
 
 export function checkConflicts(M, out) {
