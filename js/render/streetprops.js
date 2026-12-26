@@ -3,20 +3,21 @@ import { clamp, mulberry32 } from '../core/util.js';
 import { bayDepth } from '../core/bays.js';
 import { heightAt } from '../core/levels.js';
 import { RB, cityFacts, groupOf, leftArrow } from '../core/map.js';
+import { barrierAt, motorwaysOf } from '../core/motorway.js';
 import { TRAM, nearTrack, tramways } from '../core/tramways.js';
 import { CW } from '../core/carriageway.js';
 import { closureSigns } from '../core/closures.js';
 import { isLit } from '../core/town-limits.js';
 import { groundHeight, profileLine, roadProfiles } from './road-height.js';
 import { roadIndex } from './carriageways.js';
-import { POST, canShare, sharePosts } from './sign-posts.js';
+import { POST, canShare, joinPost, sharePosts } from './sign-posts.js';
 
 export const CLEAR = 0.6;
 const TRAM_CLEAR = TRAM.wid / 2 + 0.3;
 export const GROUP_LAMPS = ['A', 'C', 'D', 'E', 'F'];
 export const INFO =
   /^(sn:|hs:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
-export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
+export const MUST = /^(stop|yield|noentry|must\w*|l\d+|z30|z30end|vb|vbend)$/;
 export const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 
 const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
@@ -69,13 +70,30 @@ const streetName = (e, seed) => {
 };
 
 const TOWN_SIGN_ROOM = 20;
-const TOWN_SIGN = { size: 0.95, height: 1.9, extra: 0.4, places: 8 };
+const TOWN_SIGN = { size: 0.95, height: 1.9, extra: 0.4 };
 const townSignFits = (e) => !e.town && e.kind !== 'ramp' && e.len >= TOWN_SIGN_ROOM;
 
 const AT_LIGHT = 3.4;
 const LOOKS = [12, 20, 30, 40];
+const LIGHT_LOOKS = [2, 12, 20, 30, 40];
 const SIGN_VIEW = LOOKS.at(-1) + 0.2;
 const HEAD = { width: 0.36, half: 0.48 };
+const GROUP_GAP = 2.5;
+const REAL_GAP = 0.6;
+const SEARCH_STEP = 1.3;
+const SEARCH_REACH = 26;
+const PAIR_REACH = 6;
+const CONFLICT_COST = 16;
+const CROWD_COST = 4;
+const RANKS = [
+  /^(yield|stop)$/,
+  /^(prio|vorfahrt)$/,
+  /^(noentry|must|no(veh|kfz))/,
+  /^(l\d|z30|vb|fstr|ort|gv|andreas)/,
+  /^zebra/,
+  /^(no|park|sn:|halt)/,
+];
+const rankOf = (type, real) => (real ? -10 : 0) + (RANKS.findIndex((r) => r.test(type)) + 1 || 5.5);
 
 export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps = false } = {}) {
   const profiles = roadProfiles(M);
@@ -88,25 +106,38 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   const lost = new Map();
   const roads = roadIndex(M);
   const tracks = tramways(M, cityFacts());
-  const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR && !nearTrack(tracks, at.x, at.z, TRAM_CLEAR);
+  const motorways = motorwaysOf(M.edgeList).map((e) => ({ e, boxes: e.poly.boxes(), profile: profiles?.get(e) }));
+  const nearBarrier = (at) => {
+    for (const { e, boxes, profile } of motorways) {
+      if (at.x < e.bb[0] - 4 || at.x > e.bb[1] + 4 || at.z < e.bb[2] - 4 || at.z > e.bb[3] + 4) continue;
+      const pr = e.poly.project(at.x, at.z, boxes, e.hw + 4);
+      if (pr.s <= 0 || pr.s >= e.len || pr.d > -e.hw) continue;
+      const y = profile ? heightAt(profile, pr.s) : 0;
+      if (Math.abs((at.y || 0) - y) > 1.8) continue;
+      const b = barrierAt(e, pr.s);
+      if (b.stands && Math.abs(pr.d + e.hw + b.room) < 0.5) return true;
+    }
+    return false;
+  };
+  const clear = (at) =>
+    roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR && !nearTrack(tracks, at.x, at.z, TRAM_CLEAR) && !nearBarrier(at);
   const real = { drawn: 0, hidden: 0 };
   const plateGrid = new Map();
   let tag = {};
-  const placed = new Set();
   const PLATE_CELL = 40;
   const plateCell = (x, z) => Math.floor(x / PLATE_CELL) + ',' + Math.floor(z / PLATE_CELL);
-  const platesNear = (x, z) => {
+  const cellsNear = (x, z) => {
     const out = [];
     const i = Math.floor(x / PLATE_CELL);
     const j = Math.floor(z / PLATE_CELL);
     for (let di = -1; di <= 1; di++)
       for (let dj = -1; dj <= 1; dj++) {
         const cell = plateGrid.get(i + di + ',' + (j + dj));
-        if (cell) for (const q of cell) out.push(q);
+        if (cell) out.push(cell);
       }
     return out;
   };
-  function addSign(type, x, z, h, size, height, noPole, base) {
+  function addSign(type, x, z, h, size, height, noPole, base, eyes, left = false) {
     if (!has(type)) return 0;
     const baseY = base ?? groundHeight(M, profiles, x, z);
     const w = size * (signBig(type) ? 1.5 : 1);
@@ -121,41 +152,69 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       posts.push({ pole, signs: [] });
     }
     posts.at(-1)?.signs.push(sign);
-    const plate = { type, x, z, h, lo: height - hh, hi: height + hh, w };
+    const plate = { type, x, z, h, lo: height - hh, hi: height + hh, w, baseY, left, eyes, post: posts.at(-1) };
     plates.push(plate);
     keepInView(plate);
     return hh * 2;
   }
+  function sightBox(plate) {
+    plate.eyes = eyesOf(plate);
+    let [x0, x1, z0, z1] = [plate.x, plate.x, plate.z, plate.z];
+    for (const [ex, ez] of plate.eyes) {
+      x0 = Math.min(x0, ex);
+      x1 = Math.max(x1, ex);
+      z0 = Math.min(z0, ez);
+      z1 = Math.max(z1, ez);
+    }
+    plate.box = [x0 - 1, x1 + 1, z0 - 1, z1 + 1];
+    return plate;
+  }
   function keepInView(plate) {
+    sightBox(plate);
     const key = plateCell(plate.x, plate.z);
     const cell = plateGrid.get(key);
     if (cell) cell.push(plate);
     else plateGrid.set(key, [plate]);
   }
-  function signView(A, B) {
-    const apart = Math.hypot(A.x - B.x, A.z - B.z);
-    if (apart < POST.apart) return canShare(A, B);
-    if (apart > SIGN_VIEW + B.w / 2) return true;
+  function laneEyes(lane, s, dists = LOOKS) {
+    if (!lane) return null;
+    const out = [];
+    for (const d of dists) {
+      if (s - d < 0) continue;
+      const p = lane.at(s - d);
+      out.push([p.x, p.z]);
+    }
+    return out;
+  }
+  function eyesOf(A) {
+    if (A.eyes) return A.eyes;
     const dx = Math.cos(A.h);
     const dz = Math.sin(A.h);
     const sd = A.left ? 1 : -1;
+    return LOOKS.map((d) => [A.x - dx * d - dz * 2.6 * sd, A.z - dz * d + dx * 2.6 * sd]);
+  }
+  function signView(A, B) {
+    const box = A.box;
+    if (box && (B.x < box[0] || B.x > box[1] || B.z < box[2] || B.z > box[3])) return true;
+    if (Math.abs((A.baseY || 0) - (B.baseY || 0)) > 1.5) return true;
+    const apart = Math.hypot(A.x - B.x, A.z - B.z);
+    if (apart < POST.apart) return canShare(A, B);
+    if (apart > SIGN_VIEW + B.w / 2) return true;
     const ay = (A.lo + A.hi) / 2;
-    const bx = (-Math.sin(B.h) * B.w) / 2;
-    const bz = (Math.cos(B.h) * B.w) / 2;
-    for (const d of LOOKS) {
-      const ex = A.x - dx * d - dz * 2.6 * sd;
-      const ez = A.z - dz * d + dx * 2.6 * sd;
+    const bx = (-Math.sin(B.h) * (B.w + 0.1)) / 2;
+    const bz = (Math.cos(B.h) * (B.w + 0.1)) / 2;
+    const wx = 2 * bx;
+    const wz = 2 * bz;
+    for (const [ex, ez] of eyesOf(A)) {
       const vx = A.x - ex;
       const vz = A.z - ez;
-      const wx = 2 * bx;
-      const wz = 2 * bz;
       const den = vx * wz - vz * wx;
       if (Math.abs(den) < 1e-9) continue;
       const qx = B.x - bx - ex;
       const qz = B.z - bz - ez;
       const t = (qx * wz - qz * wx) / den;
       const u = (qx * vz - qz * vx) / den;
-      if (t > 0.02 && t < 0.97 && u >= 0 && u <= 1) {
+      if (t > 0.02 && t < 0.985 && u >= 0 && u <= 1) {
         const y = 1.25 + t * (ay - 1.25);
         if (y > B.lo - 0.05 && y < B.hi + 0.05) return false;
       }
@@ -182,35 +241,98 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       }
     return out;
   }
-  function edgeSign(
-    e,
-    idx,
-    dist,
-    fromEnd,
-    type,
-    { size = 0, height = 0, extra = 0, left = false, back = '', places = 5 } = {},
-  ) {
-    if (!(Array.isArray(type) ? type : [type]).every(has)) return;
+  const queue = [];
+  function buildParts(e, type, size, height) {
     const list = Array.isArray(type) ? type : [type];
     const sz = Array.isArray(type) ? size || 0.72 : size || 0.8;
     const y0 = Array.isArray(type) ? height || (e.sw ? 2.0 : 1.5) : height || 2.3;
     const parts = [];
-    {
-      let y = y0;
-      for (let k = list.length - 1; k >= 0; k--) {
-        const t = list[k];
-        const zz = signPlate(t);
-        const w = sz * (signBig(t) ? 1.5 : 1);
-        const hgt = zz ? w * plateRatio(t) : w;
-        parts.unshift({ t, y: Array.isArray(type) ? y + hgt / 2 : y0, w, hgt });
-        y += hgt + 0.03;
+    let y = y0;
+    for (let k = list.length - 1; k >= 0; k--) {
+      const t = list[k];
+      const w = sz * (signBig(t) ? 1.5 : 1);
+      const hgt = signPlate(t) ? w * plateRatio(t) : w;
+      parts.unshift({ type: t, sz, height: Array.isArray(type) ? y + hgt / 2 : y0, w, hh: hgt / 2 });
+      y += hgt + 0.03;
+    }
+    return parts;
+  }
+  function edgeSign(e, idx, dist, fromEnd, type, { size = 0, height = 0, extra = 0, left = false, back = '' } = {}) {
+    const list = Array.isArray(type) ? type : [type];
+    if (!list.every(has)) return;
+    const parts = buildParts(e, type, size, height);
+    const L = e.core.len;
+    const dd = clamp(dist, Math.min(0.5, L / 2), Math.max(L / 2, L - 1.5));
+    const sl = fromEnd ? L - dd : dd;
+    const s = e.trimA + (idx === 0 ? sl : L - sl);
+    const kerb = (idx === 0 ? 1 : -1) * (left ? -1 : 1);
+    const face = idx === 0 ? 0 : Math.PI;
+    const items = parts.map((q) => ({ ...q, h: face, idx, left }));
+    if (back && has(back)) items.push({ ...parts[0], type: back, h: face + Math.PI, idx: 1 - idx, left: !left });
+    queue.push({
+      e,
+      idx,
+      dist,
+      fromEnd,
+      s,
+      kerb,
+      extra,
+      left,
+      list,
+      items,
+      tag: { ...tag, edge: e.id },
+      real: !!tag.real,
+      rank: rankOf(list[0], tag.real),
+    });
+  }
+  function groupStretch() {
+    const waits = new Map();
+    for (const q of queue)
+      if (/^(yield|stop)$/.test(q.list[0])) {
+        const k = `${q.e.id}|${q.idx}`;
+        (waits.get(k) || waits.set(k, []).get(k)).push(q.s);
+      }
+    const active = queue.filter((q) => {
+      if (q.real || q.fromEnd || q.list[0] !== 'prio') return true;
+      return !(waits.get(`${q.e.id}|${q.idx}`) || []).some((s) => Math.abs(s - q.s) < 15);
+    });
+    const byKerb = new Map();
+    const groups = [];
+    for (const spec of [...active].sort((a, b) => a.rank - b.rank)) {
+      const key = `${spec.e.id}|${spec.kerb}|${spec.extra}`;
+      const bucket = byKerb.get(key) || [];
+      let merged = false;
+      for (const g of bucket) {
+        if (Math.abs(spec.s - g.anchor.s) > (spec.real ? REAL_GAP : GROUP_GAP)) continue;
+        const joined = joinPost(g.parts, spec.items);
+        if (!joined) continue;
+        g.specs.push(spec);
+        g.parts = joined.groups;
+        g.stacked = joined.signs;
+        merged = true;
+        break;
+      }
+      if (!merged) {
+        const g = { anchor: spec, specs: [spec], parts: [spec.items], stacked: spec.items };
+        groups.push(g);
+        bucket.push(g);
+        byKerb.set(key, bucket);
       }
     }
-    const posters = list.some((t) => /^zz1002:/.test(t)) ? lampPosters(e) : [];
-    const profile = profiles?.get(M.edges[e.id]);
+    return groups;
+  }
+  function placeGroup(group) {
+    const { anchor, specs } = group;
+    const { e, idx, dist, fromEnd, extra, left } = anchor;
+    const allTypes = specs.flatMap((q) => q.list);
+    const posters = allTypes.some((t) => /^zz1002:/.test(t)) ? lampPosters(e) : [];
+    const edge = M.edges[e.id];
+    const profile = profiles?.get(edge);
     const L = e.core.len;
+    const minD = Math.min(0.5, L / 2);
+    const maxD = Math.max(L / 2, L - 1.5);
     const spot = (d, more, flip = false) => {
-      const dd = clamp(d, Math.min(0.5, L / 2), Math.max(L / 2, L - 1.5));
+      const dd = clamp(d, minD, maxD);
       const sl = fromEnd ? L - dd : dd;
       const s = e.trimA + (idx === 0 ? sl : L - sl);
       const p = e.poly.at(s);
@@ -218,93 +340,169 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       const tx = p.dx * sg;
       const tz = p.dz * sg;
       const off = (e.hw + (e.sw ? 0.8 : 1.3) + extra + more) * (left !== flip ? -1 : 1);
-      const at = { x: p.x - tz * off, z: p.z + tx * off, h: Math.atan2(tz, tx) };
-      at.y = profile ? heightAt(profile, e.poly.project(at.x, at.z).s) : 0;
-      return at;
+      const x = p.x - tz * off;
+      const z = p.z + tx * off;
+      return { x, z, h: Math.atan2(tz, tx), flip, y: profile ? heightAt(profile, s) : 0, s0: idx === 0 ? sl : L - sl };
     };
-    const conflicts = (at) => {
-      const mine = parts.map((q) => ({
-        type: q.t,
-        x: at.x,
-        z: at.z,
-        h: at.h,
-        lo: q.y - q.hgt / 2,
-        hi: q.y + q.hgt / 2,
-        w: q.w,
-        left,
-      }));
-      if (back) mine.push({ ...mine[0], type: back, h: at.h + Math.PI, left: !left });
-      const count = (list, test) => list.reduce((sum, item) => sum + (test(item) ? 1 : 0), 0);
-      return (
-        count(posters, (B) => Math.hypot(B.x - at.x, B.z - at.z) < 1.5 || mine.some((A) => !signView(A, B))) +
-        count(platesNear(at.x, at.z), (B) => mine.some((A) => !signView(A, B) || !signView(B, A)))
+    const buildMine = (at) => {
+      const px = at.x + Math.cos(at.h) * POST.behind;
+      const pz = at.z + Math.sin(at.h) * POST.behind;
+      const f0 = idx === 0 ? 0 : Math.PI;
+      const eyeCache = [undefined, undefined];
+      const getEyes = (sIdx) => {
+        if (eyeCache[sIdx] === undefined) {
+          const lane = edge.lane?.[sIdx];
+          const along = sIdx === 0 ? at.s0 : L - at.s0;
+          eyeCache[sIdx] = lane && L > 0 ? laneEyes(lane, (along / L) * lane.len) : null;
+        }
+        return eyeCache[sIdx];
+      };
+      return group.stacked.map((item) => {
+        const s = item.sign || item;
+        const hh = at.h + (s.h - f0);
+        return sightBox({
+          type: s.type,
+          sz: s.sz,
+          x: px - Math.cos(hh) * POST.behind,
+          z: pz - Math.sin(hh) * POST.behind,
+          h: hh,
+          height: item.height,
+          lo: item.height - s.hh,
+          hi: item.height + s.hh,
+          w: s.w,
+          hh: s.hh,
+          baseY: at.y,
+          left: at.flip ? !s.left : s.left,
+          eyes: getEyes(s.idx),
+        });
+      });
+    };
+    const crowdOf = (q, cells) => {
+      let n = 0;
+      for (const cell of cells)
+        for (const B of cell) {
+          if (B.type === 'signal' || Math.abs((B.baseY || 0) - q.y) > 1.5) continue;
+          if (Math.abs(B.x - q.x) >= GROUP_GAP || Math.abs(B.z - q.z) >= GROUP_GAP) continue;
+          const g = Math.hypot(B.x - q.x, B.z - q.z);
+          if (g > POST.apart && g < GROUP_GAP) n++;
+        }
+      return CROWD_COST * n;
+    };
+    const conflicts = (at, mine, cells, limit = Infinity) => {
+      let hidden = 0;
+      for (const B of posters)
+        if ((Math.hypot(B.x - at.x, B.z - at.z) < 1.5 || mine.some((A) => !signView(A, B))) && ++hidden >= limit)
+          return hidden;
+      const fitCache = new Map();
+      const canMerge = (post) => {
+        if (!post) return false;
+        if (!fitCache.has(post)) fitCache.set(post, !!joinPost([post.signs], mine));
+        return fitCache.get(post);
+      };
+      for (const cell of cells)
+        for (const B of cell) {
+          if (
+            Math.abs((B.baseY || 0) - at.y) <= POST.level &&
+            Math.abs(B.x - at.x) < POST.apart &&
+            Math.abs(B.z - at.z) < POST.apart &&
+            Math.hypot(B.x - at.x, B.z - at.z) < POST.apart
+          ) {
+            if (!canMerge(B.post) && ++hidden >= limit) return hidden;
+            continue;
+          }
+          if (mine.some((A) => !signView(A, B) || !signView(B, A)) && ++hidden >= limit) return hidden;
+        }
+      return hidden;
+    };
+    const first = spot(dist, 0);
+    let best = Infinity;
+    let bestHidden = 0;
+    let bestShift = 0;
+    let at = null;
+    let bestMine = null;
+    if (clear(first)) {
+      const cells = cellsNear(first.x, first.z);
+      const crowd = crowdOf(first, cells);
+      bestMine = buildMine(first);
+      bestHidden = conflicts(first, bestMine, cells);
+      best = CONFLICT_COST * bestHidden + crowd;
+      at = first;
+    }
+    if (best > 0) {
+      const reach = !e.oneway && left ? PAIR_REACH : SEARCH_REACH;
+      const distWeight = anchor.real ? 4 : 1;
+      const spots = [];
+      const tried = new Set([clamp(dist, minD, maxD)]);
+      for (let k = 0; k * SEARCH_STEP <= reach && k * SEARCH_STEP * distWeight < best; k++)
+        for (const way of k ? [1, -1] : [1]) {
+          const raw = dist + way * k * SEARCH_STEP;
+          if (raw < 0 && k) continue;
+          const d = clamp(raw, minD, maxD);
+          if (k && tried.has(d)) continue;
+          tried.add(d);
+          const dCost = k * SEARCH_STEP * distWeight;
+          for (const more of [0, 0.5, 1, 1.5, 2, 2.5])
+            if ((k || more) && dCost + more * 6 < best) spots.push([dCost + more * 6, d, more, false]);
+          if (e.oneway && dCost + 30 < best) spots.push([dCost + 30, d, 0, true]);
+        }
+      spots.sort((a, b) => a[0] - b[0]);
+      for (const [cost, d, more, flip] of spots) {
+        if (cost >= best) break;
+        const q = spot(d, more, flip);
+        if (!clear(q)) continue;
+        const cells = cellsNear(q.x, q.z);
+        const crowd = crowdOf(q, cells);
+        if (cost + crowd >= best) continue;
+        const limit = best === Infinity ? Infinity : Math.ceil((best - cost - crowd) / CONFLICT_COST);
+        const mine = buildMine(q);
+        const hidden = conflicts(q, mine, cells, limit);
+        const total = cost + CONFLICT_COST * hidden + crowd;
+        if (total < best) {
+          best = total;
+          bestHidden = hidden;
+          bestShift = cost;
+          at = q;
+          bestMine = mine;
+        }
+      }
+    }
+    if (at) {
+      if (bestHidden) stats.blocked++;
+      else if (bestShift) stats.moved++;
+    } else if (allTypes.some((t) => MUST.test(t))) {
+      at = nearestClear(
+        spot(dist, 0),
+        e,
+        0,
+        12,
+        allTypes.some((t) => /^(stop|yield|must|noentry)/.test(t)),
       );
-    };
-    let pos = null;
-    let fewest = Infinity;
-    for (let k = 0; k < places && fewest > 0; k++) {
-      const at = spot(dist + k * 2.6, 0);
-      const hidden = clear(at) ? conflicts(at) : Infinity;
-      if (hidden >= fewest) continue;
-      fewest = hidden;
-      pos = at;
-      if (k && !hidden) stats.moved++;
-    }
-    if (pos && fewest) stats.blocked++;
-    const key = e.id + '|' + idx + '|' + list[0];
-    const keep = !INFO.test(list[0]) && !placed.has(key);
-    if (!pos) {
-      const tries = [];
-      for (let k = 1; k <= 12; k++) tries.push([dist + (k + 4) * 2.6, 0], [dist - k * 1.3, 0]);
-      if (e.sw > 1.6) for (const d of [0, 2.6, -1.3, 5.2]) tries.push([dist + d, Math.min(1, e.sw - 1.4)]);
-      if (e.oneway) for (let k = 0; k <= 8; k++) tries.push([dist + k * 2.6, 0, true]);
-      if (keep)
-        for (const more of [0.5, 1, 1.5, 2, 2.5])
-          for (let k = 0; k <= 8; k++) tries.push([dist + k * 2.6, more], [dist - k * 1.3, more]);
-      let best = null;
-      for (const [d, more, flip] of tries) {
-        const at = spot(d, more, flip);
-        if (clear(at)) {
-          pos = at;
-          break;
-        }
-        const g = roads.gap(at.x, at.z, at.y).gap;
-        if (!best || g > best.g) best = { at, g };
-      }
-      if (pos) stats.slid++;
-      else if (keep) {
-        pos = nearestClear(spot(dist, 0), e, (left ? -1 : 1) * (idx === 0 ? 1 : -1));
-        if (pos) stats.forced++;
-        else if (MUST.test(list[0]) && (pos = nearestClear(spot(dist, 0), e, 0, 12))) stats.forced++;
-        else if (/^(stop|yield)$/.test(list[0]) && (pos = nearestClear(spot(dist, 0), e, 0, 12, true))) stats.forced++;
-        else if (/^(stop|yield)$/.test(list[0])) {
-          pos = best.at;
-          stats.stuck++;
-        } else {
-          stats.dropped++;
-          lost.set(key, list[0]);
-          return;
-        }
-      } else {
-        stats.dropped++;
-        return;
+      if (at) {
+        at.s0 = clamp(e.poly.project(at.x, at.z).s - e.trimA, 0, L);
+        stats.forced++;
       }
     }
-    placed.add(key);
-    lost.delete(key);
-    const baseY = pos.y;
+    if (!at) {
+      stats.dropped += specs.length;
+      for (const q of specs) if (!INFO.test(q.list[0])) lost.set(`${e.id}|${q.idx}|${q.list[0]}`, q.list[0]);
+      return;
+    }
+    for (const q of specs) lost.delete(`${e.id}|${q.idx}|${q.list[0]}`);
     const was = tag;
-    tag = { ...tag, edge: e.id };
-    parts.forEach((q, k) => {
-      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0, baseY);
-      plates[plates.length - 1].left = left;
+    const mine = bestMine || buildMine(at);
+    tag = anchor.tag;
+    mine.forEach((s, k) => {
+      addSign(s.type, s.x, s.z, s.h, s.sz, s.height, k > 0, at.y, s.eyes, s.left);
     });
-    if (back && has(back)) {
-      const behind = { x: pos.x + Math.cos(pos.h) * 0.1, z: pos.z + Math.sin(pos.h) * 0.1 };
-      addSign(back, behind.x, behind.z, pos.h + Math.PI, sz, parts[0].y, true, baseY);
-      plates[plates.length - 1].left = !left;
+    const pole = posts.at(-1)?.pole;
+    if (pole) {
+      pole.h = Math.max(pole.h, ...mine.map((s) => s.height));
+      if (specs.length > 1) pole.shared = specs.slice(1).map((q) => ({ ...q.tag, type: q.list[0] }));
     }
     tag = was;
+  }
+  function flush() {
+    for (const g of groupStretch()) placeGroup(g);
   }
   function nearestClear(at, e, side, reach = 6, pastEnds = false) {
     const profile = profiles?.get(e);
@@ -362,6 +560,17 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   function placeSigns() {
     for (const q of closureSigns(M)) {
       tag = { node: q.node, edge: q.edge };
+      if (/^(must|works$)/.test(q.type) && M.nodes[q.node]?.armOf?.[q.edge]) {
+        const e = M.edges[q.edge];
+        const { inIdx } = M.nodes[q.node].armOf[q.edge];
+        const { d } = e.poly.project(q.x, q.z);
+        edgeSign(e, inIdx, q.type === 'works' ? 40 : 9, true, q.type, {
+          size: q.size,
+          height: q.height,
+          left: d * (inIdx ? -1 : 1) < 0,
+        });
+        continue;
+      }
       const at = besideRoad(q) || besideOwnRoad(q);
       addSign(q.type, at.x, at.z, q.h, q.size, q.height, q.noPole);
     }
@@ -735,6 +944,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
               const { x, y, z, h, bracket = 0 } = q;
               if (q.fwd >= 8) hgt += 1.35;
               L.heads.push({ e, x, y, z, h, hgt, m, arrow, bracket });
+              const lane = e.lane?.[a.inIdx];
               keepInView({
                 type: 'signal',
                 x: x - Math.sin(h) * bracket,
@@ -743,7 +953,9 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
                 lo: hgt - HEAD.half,
                 hi: hgt + HEAD.half,
                 w: HEAD.width,
+                baseY: y || 0,
                 left: bracket > 0,
+                eyes: lane ? laneEyes(lane, lane.len, LIGHT_LOOKS) : null,
               });
               poles.push({ x, z, y, h: hgt, r: 1.6, kind: 'signal', node: n.id, edge: e.id });
             };
@@ -783,6 +995,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     edgeProps(e, profile);
   }
   placeSigns();
+  flush();
   const gone = sharePosts(posts, clear);
   plates = plates
     .map((plate, i) => ({ plate, sign: signs[i] }))
