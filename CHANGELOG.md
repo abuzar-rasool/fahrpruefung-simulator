@@ -14,6 +14,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Clear direction behind two junctions.** The examiner no longer says "at the next junction" when you cannot turn that way there. They now say "the next available turn".
 - **Cars after a traffic jam.** When the jam is over, these cars overtake a cyclist again. They no longer crawl behind for minutes, with you behind them.
 - **Cars behind a short street.** In the practice town, other cars see you in time behind a very short street. They no longer brake hard there, and you no longer get a give-way mistake for it.
+- **Joining the Autobahn.** While you are still slow after joining, fast cars stay in the left lane. They no longer move in behind you and brake hard. The demo drive finds a gap when it had to stop at the end of the acceleration lane.
 
 ### Kurz auf Deutsch
 - **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
@@ -25,6 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Klare Ansage hinter zwei Kreuzungen.** Der Prüfer sagt nicht mehr „an der nächsten Kreuzung“, wenn du dort nicht in diese Richtung abbiegen kannst. Jetzt heißt es „bei der nächsten Möglichkeit“.
 - **Autos nach einem Stau.** Ist der Stau vorbei, überholen diese Autos wieder Radfahrer. Sie schleichen nicht mehr minutenlang hinterher, mit dir dahinter.
 - **Autos hinter einer kurzen Straße.** In der Übungsstadt sehen dich andere Autos hinter einer sehr kurzen Straße rechtzeitig. Sie bremsen dort nicht mehr stark, und du bekommst dafür keinen Vorfahrtsfehler mehr.
+- **Auffahren auf die Autobahn.** Bist du nach dem Einfädeln noch langsam, bleiben schnelle Autos links. Sie wechseln nicht mehr hinter dich und bremsen dann stark. Die Demofahrt findet eine Lücke, wenn sie am Ende des Beschleunigungsstreifens halten musste.
 
 ## 2.7.0 (2026-12-26)
 

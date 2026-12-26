@@ -4,7 +4,7 @@ import { markSolids } from '../../js/core/road-lines.js';
 import { CW } from '../../js/core/carriageway.js';
 import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { signalSide } from '../../js/core/roundabouts.js';
-import { hyp, ms } from '../../js/core/util.js';
+import { RNG, hyp, ms } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
@@ -721,26 +721,46 @@ test('a fast car on the Autobahn stays in the left lane while the learner joins'
 test('the demo drive that finds no gap stops before the acceleration lane ends, then joins without a mistake', () => {
   town(1);
   const waited = [];
-  for (const between of [30, 38, 45]) {
-    const s = CW.accel[0] + 5;
-    const row = Array.from({ length: 22 }, (_, k) => {
-      const at = s + (3.5 - k) * between;
-      return { ln: 0, s: at, d: CW.laneE[0], v: 28 };
-    });
-    onAutobahn({ s, v: 15, ph: 'acc', d: CW.dAux, td: CW.dAux }, ...row);
-    let stood = 0;
-    for (let t = 0; t < 90 && AP.ab.s < CW.accel[1] + 100; t += DT) {
-      driveStep(DT, {}, null);
-      if (P.v < 0.3) stood += DT;
-      assert.ok(typeof EX.ab.zone !== 'string' || AP.ab.s < CW.accel[1], `${between} m: past the end of the lane`);
+  for (const between of [30, 38, 45])
+    for (const traffic of [0, 1, 2, 3, 4, 5]) {
+      const name = `cars ${between} m apart, traffic ${traffic}`;
+      const s = CW.accel[0] + 5;
+      const row = Array.from({ length: 22 }, (_, k) => {
+        const at = s + (3.5 - k) * between;
+        return { ln: 0, s: at, d: CW.laneE[0], v: 28 };
+      });
+      onAutobahn({ s, v: 15, ph: 'acc', d: CW.dAux, td: CW.dAux }, ...row);
+      for (let k = 0; k < traffic; k++) RNG();
+      let stood = 0;
+      for (let t = 0; t < 90 && AP.ab.s < CW.accel[1] + 100; t += DT) {
+        driveStep(DT, {}, null);
+        if (P.v < 0.3) stood += DT;
+        assert.ok(typeof EX.ab.zone !== 'string' || AP.ab.s < CW.accel[1], `${name}: past the end of the lane`);
+      }
+      AP.on = false;
+      const faults = EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+      assert.deepEqual([EX.crash, faults], [null, []], name);
+      assert.ok(AP.ab.s > CW.accel[1], `${name}: never joins`);
+      waited.push(stood);
     }
-    AP.on = false;
-    const faults = EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
-    assert.deepEqual([EX.crash, faults], [null, []], `cars ${between} m apart`);
-    assert.ok(AP.ab.s > CW.accel[1], `${between} m: never joins`);
-    waited.push(stood);
-  }
   assert.ok(Math.max(...waited) > 3, `never had to wait: ${waited}`);
+});
+
+test('a fast car on the Autobahn does not move behind a learner who is still slow after joining', () => {
+  town(1);
+  const s = CW.accel[1] - 20;
+  for (const v of [8, 14, 20])
+    for (const behind of [80, 110, 140, 170, 200, 240]) {
+      const own = { ph: 'cruise', s, d: CW.laneE[0], td: CW.laneE[0], v };
+      const car = onAutobahn(own, { ln: 1, s: s - behind, d: CW.laneE[1], v: 40, lcT: 0 });
+      let hardest = 0;
+      for (let t = 0; t < 10; t += DT) {
+        driveStep(DT, {}, null);
+        hardest = Math.min(hardest, car.acc);
+      }
+      AP.on = false;
+      assert.ok(hardest > -3, `learner ${v} m/s, car ${behind} m behind: brakes with ${hardest.toFixed(1)}`);
+    }
 });
 
 test('the demo drive does not overtake a slower car on the right', () => {

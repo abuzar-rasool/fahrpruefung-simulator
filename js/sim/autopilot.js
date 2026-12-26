@@ -536,6 +536,7 @@ function joinAutobahn(g) {
     : { s: f.s, d: f.d, v: g.v, ph: 'cruise', td: CW.laneE[0], hold: 0 };
 }
 const LANE_ENDS = { stops: 15, slowly: 80 };
+const GAP_BEHIND = { rolling: 2.2, standing: 4.4, stands: 3 };
 function apAb(dt, P) {
   const a = AP.ab;
   let ind = 0;
@@ -554,11 +555,12 @@ function apAb(dt, P) {
     return { gap, lv };
   };
   const free = (lz) => {
+    const closing = a.v < GAP_BEHIND.stands ? GAP_BEHIND.standing : GAP_BEHIND.rolling;
     for (const c of TR.ab)
       if (c.dir > 0 && (Math.abs(c.d - lz) < 2.6 || CW.laneE[c.ln] === lz)) {
         const dx = c.s - a.s;
         const dv = Math.max(0, c.v - a.v);
-        if (dx > -(8 + c.v * 0.8 + (dv * dv) / 2.2) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3)
+        if (dx > -(8 + c.v * 0.8 + (dv * dv) / closing) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3)
           return false;
       }
     return true;

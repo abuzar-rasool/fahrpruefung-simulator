@@ -3290,11 +3290,14 @@ function abPlayer() {
   if (CW.chain && P.e && !P.jx && F.s > CW.decel[0] && !CW.chain.includes(P.e.id)) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
+const CALM_FOLLOWING = 2;
+const brakesCalmlyBehind = (c, { s, v, len }) => idm(c.v, c.v, s - c.s - (len + c.len) / 2, v, 2.5) > -CALM_FOLLOWING;
 function abLaneFree(c, L, P) {
   const lz = CW.laneE[L];
   const blocked = (o) => {
     if (Math.abs(o.d - lz) > 2.6) return false;
     const dx = o.s - c.s;
+    if (o.isPlayer && dx > 0 && !brakesCalmlyBehind(c, o)) return true;
     const back = o.isPlayer
       ? kmh(o.v) * 0.5 + 18 + Math.max(0, o.v - c.v) * 3.5
       : 14 + o.v + Math.max(0, o.v - c.v) * 3.5;
