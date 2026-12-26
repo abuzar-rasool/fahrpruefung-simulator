@@ -8,6 +8,7 @@ const USAGE = `node tools/test_times.js <number of a CI run> [more runs]
   writes the middle time of every test file in these runs into test/durations.json and test/e2e/durations.json,
   and of every browser test into test/e2e/title-durations.json. The machines differ, so take three runs or more`;
 const TEST = path.join(import.meta.dirname, '..', 'test');
+const NOT_SHOWN = 2;
 const ROW = /\| `((?:unit|integration|e2e)\/[\w.-]+)`(?: (.+?))? \| (\d+) \|/g;
 
 export function timesIn(log) {
@@ -40,12 +41,7 @@ function main(runs) {
   const write = (name, value) => fs.writeFileSync(path.join(TEST, name), JSON.stringify(value, null, 2) + '\n');
   const update = (name, known, prefix, wanted) => {
     const old = JSON.parse(fs.readFileSync(path.join(TEST, name), 'utf8'));
-    write(
-      name,
-      Object.fromEntries(
-        wanted.flatMap((f) => ((files.get(prefix + f) ?? old[f]) ? [[f, files.get(prefix + f) ?? old[f]]] : [])),
-      ),
-    );
+    write(name, Object.fromEntries(wanted.map((f) => [f, files.get(prefix + f) ?? old[f] ?? NOT_SHOWN])));
   };
   update('durations.json', files, '', logicFiles());
   update('e2e/durations.json', files, 'e2e/', e2eFiles());
