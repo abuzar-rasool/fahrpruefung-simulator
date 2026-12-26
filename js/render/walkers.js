@@ -249,11 +249,11 @@ export function stopWaiters(lists, fields, mood) {
 }
 
 export function busPassengers(bus, draw, lead = 0) {
-  if (bus?.st !== 'stop' || !bus.haz || bus.hazT > 12) return;
+  if (bus?.st !== 'stop' || !(bus.boardT > 0) || bus.boardT > 12) return;
   const dx = Math.cos(bus.h);
   const dz = Math.sin(bus.h);
   for (let i = 0; i < 3; i++) {
-    const t = Math.max(0, bus.hazT + lead - 1.4 - i * 1.45);
+    const t = Math.max(0, bus.boardT + lead - 1.4 - i * 1.45);
     const speed = 1.12 + i * 0.045;
     const distance = speed * (t < 0.5 ? t * t : t - 0.25);
     const remaining = 2.4 + i * 1.65 - distance;

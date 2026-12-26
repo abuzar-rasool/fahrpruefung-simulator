@@ -153,14 +153,14 @@ test('a crossing keeps the bus bay beside it away, and works from both direction
 test('passengers board in order while the bus is stopped and walkers avoid the bay', () => {
   const e = street();
   e.bus = { s: 60, side: 1 };
-  const bus = { x: 60, z: 4.55, h: 0, st: 'stop', haz: true };
-  const count = (hazT) => {
+  const bus = { x: 60, z: 4.55, h: 0, st: 'stop' };
+  const count = (boardT) => {
     const people = [];
-    busPassengers({ ...bus, hazT }, (p) => people.push(p));
+    busPassengers({ ...bus, boardT }, (p) => people.push(p));
     assert.ok(people.every((p) => p.z > 5.8 && p.z < 8.1 && p.v >= 0));
     return people.length;
   };
-  assert.deepEqual([0, 5, 8, 12].map(count), [3, 2, 1, 0]);
+  assert.deepEqual([0.1, 5, 8, 12].map(count), [3, 2, 1, 0]);
   bus.st = 'go';
   assert.equal(count(1), 0);
   for (const p of footpaths(e, [], 7)) assert.ok(p.offset < 0 || p.s + p.length <= 49 || p.s >= 71);

@@ -434,7 +434,7 @@ function tick(now) {
     crowdEnd();
   } else if (cars.visible) {
     if (traffic) {
-      if (key === 'bus' && TR.veh[0]) Object.assign(TR.veh[0], { st: 'stop', hazT: time % 16, v: 0 });
+      if (key === 'bus' && TR.veh[0]) Object.assign(TR.veh[0], { st: 'stop', boardT: time % 16, v: 0 });
       traffic.vehSync(time, camera.position);
     } else loaded = false;
   }

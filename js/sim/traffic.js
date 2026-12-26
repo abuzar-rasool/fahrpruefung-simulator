@@ -31,9 +31,11 @@ import { roadsOnPavement } from '../core/pavement.js';
 import { walkBlocksOf } from '../core/pavement-houses.js';
 import { liesOnOtherRoad, preferred } from '../core/shared-lanes.js';
 import {
+  PAST_BUS,
   canPullOut,
   carsPerKm,
   driveBus,
+  isBoarding,
   moreRiders,
   parkBus,
   placeBus,
@@ -1839,8 +1841,8 @@ export function stepVeh(v, dt) {
   if (!v.conn && (v.type === 'car' || e.narrow?.live) && (e.narrow || e.bus || e.rail != null)) {
     const es = edgeS(v);
     if (e.narrow) stopGap = Math.min(stopGap, narrowGap(v, e));
-    if (e.bus && TR.bus?.e === e && TR.bus.haz)
-      v0 = Math.min(v0, Math.sqrt(5.8 + 3.6 * Math.max(0, Math.abs(es - e.bus.s) - 11)));
+    if (e.bus && TR.bus?.e === e && isBoarding(TR.bus))
+      v0 = Math.min(v0, Math.sqrt((TR.bus.haz ? 5.8 : PAST_BUS ** 2) + 3.6 * Math.max(0, Math.abs(es - e.bus.s) - 11)));
     if (e.rail != null) {
       const rc = railClosed();
       const d = (v.idx === 0 ? e.rail - es : es - e.rail) - 6 - v.len / 2;
@@ -2523,6 +2525,7 @@ export function trafficStep(dt) {
   T.x = T.cx - 420 + (rc - 5) * 60;
 }
 
+const SIGNALS_ARRIVAL = 3;
 function busStep(dt) {
   const b = TR.bus;
   const e = b.e;
@@ -2531,16 +2534,16 @@ function busStep(dt) {
   const ln = e.lane[b.idx];
   busDoorStep(b, dt);
   if (b.st === 'stop') {
-    b.haz = tc < 26;
-    b.hazT = b.haz ? b.hazT + dt : 0;
-    b.ind = 0;
+    b.boardT = tc < 26 ? b.boardT + dt : 0;
+    b.haz = isBoarding(b) && b.hazardStop;
+    b.ind = b.ind > 0 && isBoarding(b) && b.boardT < SIGNALS_ARRIVAL ? 1 : 0;
     if (tc >= 26 && tc < 28 && canPullOut(b)) {
       b.st = 'out';
       b.t = 0;
     }
   } else if (b.st === 'out') {
     b.haz = false;
-    b.hazT = 0;
+    b.boardT = 0;
     b.ind = -1;
     b.t += dt;
     if (b.t > 2.5 && wayOutFree(b, P ? [...TR.veh, P] : TR.veh)) b.st = 'go';
@@ -2570,7 +2573,7 @@ function busStep(dt) {
       b.s = b.s0;
       b.lo = b.lo0;
       b.loH = 0;
-      b.ind = 0;
+      b.ind = 1;
       placeBus(b);
     }
   }

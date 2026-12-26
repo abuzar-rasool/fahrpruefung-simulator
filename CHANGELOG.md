@@ -5,10 +5,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **Two kinds of bus stop.** Only some buses use their hazard lights. Pass those at walking pace, also from the other side. Pass all others with care.
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
 ### Fixed
+- **Hazard lights at the last moment.** If a bus switches them on when it is too late for you to brake, you no longer get a mistake.
 - **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
 - **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
 - **Trees on bridges.** No tree grows through a bridge or ramp any more. You see the road, the signs and the traffic lights there.
@@ -16,6 +18,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
 ### Kurz auf Deutsch
+- **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
+- **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.

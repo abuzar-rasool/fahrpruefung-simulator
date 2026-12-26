@@ -365,8 +365,8 @@ for (const fps of [59.94, 60, 72, 75, 120, 144])
 
 for (const fps of [60, 144])
   test(`at ${fps} Hz the people who leave a bus walk evenly`, () => {
-    const bus = { st: 'stop', haz: true, hazT: 2, x: 0, z: 0, h: 0 };
-    const step = () => (bus.hazT += DT);
+    const bus = { st: 'stop', boardT: 2, x: 0, z: 0, h: 0 };
+    const step = () => (bus.boardT += DT);
     const pictures = picturesOf(fps, 1, step, () => {
       const people = [];
       busPassengers(bus, (v) => people.push(v), frameLead());

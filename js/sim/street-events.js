@@ -1,5 +1,6 @@
 import { Poly, clamp, hyp, ms, mulberry32, wrapPi } from '../core/util.js';
 import { MAP, START, driveDice } from '../core/map.js';
+import { isBoarding } from './local-traffic.js';
 
 export const VAN = {
   len: 5.9,
@@ -452,7 +453,7 @@ export function hurryPersonStep(p, dt, TR, wet) {
 
 export function busDoorStep(bus, dt) {
   const held = STREET.hurry && !STREET.hurry.p.dead && STREET.hurry.p.state !== 'missed';
-  bus.doorT = clamp((bus.doorT || 0) + (held && bus.haz ? dt : -dt), 0, 1);
+  bus.doorT = clamp((bus.doorT || 0) + (held && isBoarding(bus) ? dt : -dt), 0, 1);
 }
 
 function callBus(TR, P) {
@@ -466,7 +467,7 @@ function callBus(TR, P) {
 
 function holdBus(bus, visit, dt) {
   bus.shift = ((bus.shift || 0) - dt + BUS_CYCLE) % BUS_CYCLE;
-  bus.hazT = Math.min(bus.hazT, DOORS_OPEN);
+  bus.boardT = Math.min(bus.boardT, DOORS_OPEN);
   visit.held += dt;
 }
 
@@ -499,7 +500,7 @@ export function hurryStage(dt, TR, P, plan, { wanted, quiet, wet, seen }) {
   if (!(visit.planned ||= quiet)) return null;
   visit.person ??= waitingPerson(TR, bus, dir, seen);
   if (!visit.person) return null;
-  if (!bus.haz) {
+  if (!isBoarding(bus)) {
     callBus(TR, P);
     return null;
   }
@@ -510,7 +511,7 @@ export function hurryStage(dt, TR, P, plan, { wanted, quiet, wet, seen }) {
   }
   const { person } = visit;
   const needs = HURRY.run / HURRY.speed + HURRY.pause + 1;
-  if (!quiet || spare < needs || bus.hazT < 1 || busTimeLeft(TR, bus) < HURRY.minBusTime) return null;
+  if (!quiet || spare < needs || bus.boardT < 1 || busTimeLeft(TR, bus) < HURRY.minBusTime) return null;
   Object.assign(person, { state: 'run', v: HURRY.speed });
   STREET.hurry = { p: person, slowest: Infinity, v0: P.v, near: false };
   STREET.busVisit = null;

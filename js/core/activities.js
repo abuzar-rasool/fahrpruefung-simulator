@@ -1,6 +1,7 @@
 import { gridAddSegment, gridAt, makeGrid } from './grid.js';
 import { stopsNear } from './facts.js';
 import { clamp } from './util.js';
+import { featureRng } from './world-format.js';
 
 const CARRIES = {
   crossing: { reach: 3, half: 3, room: 8, slide: 8 },
@@ -77,6 +78,10 @@ export function placeMappedStops(edges, points) {
   }
   return { placed, dropped };
 }
+
+const HAZARD_STOPS = 1 / 3;
+export const ordersHazards = ({ bus, street, id }) =>
+  featureRng(0, 'stop:' + (bus.name || street || id))() < HAZARD_STOPS;
 
 const STOP_REACH = 45;
 const SAME_STREET_REACH = 90;

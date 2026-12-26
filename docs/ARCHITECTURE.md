@@ -287,6 +287,8 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 
 - **Numbers for city traffic** are in `js/sim/local-traffic.js`: `carsPerKm` (counted cars, else the class of street), `roadPull`, `throughput`, `RIDERS`
   (cyclists) and `serveStops`. A city has one bus at a time; it moves to the next stop ahead.
+- **Two kinds of bus stop.** `ordersHazards` (`js/core/activities.js`) decides by the name of the stop: at about one in three the bus uses its
+  hazard lights (§ 16 Abs. 2 StVO). The map data does not say which ones do so in reality. `bus.boardT` counts the seconds of boarding at both kinds.
 - **Room beyond a junction.** Every car waits before a junction until there is room for it (`exitFull` in `js/sim/traffic.js`).
 - **A car with priority drives on** while the learner can still stop before its way, at every junction and before parked cars. `metresToStop`
   (`js/sim/traffic.js`) works out where the learner will stand: with the braking of this moment, or below 9 km/h with calm braking. The car

@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ordersHazards } from '../../js/core/activities.js';
 import { MAP } from '../../js/core/map.js';
-import { ms, wrapPi } from '../../js/core/util.js';
-import { CITIES } from '../../js/data/cities.js';
+import { hyp, ms, wrapPi } from '../../js/core/util.js';
+import { decodeCell, runSlice } from '../../js/core/world-cells.js';
+import { CITIES, WORLDS } from '../../js/data/cities.js';
 import { contactTime } from '../../js/sim/contact.js';
 import { bendsForOne, canPullOut, parkBus, stillPullingOut } from '../../js/sim/local-traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, mkVeh, navInfo, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
-import { realTown } from '../helpers/real-town.js';
+import { projector } from '../../tools/build_city.js';
+import { emptyTraffic } from '../helpers/game.js';
+import { realTown, townDir } from '../helpers/real-town.js';
 
 const DT = 1 / 60;
 const PER_CITY = 4;
@@ -100,7 +106,81 @@ test('a bus lets an oncoming car through before it drives into a bend that is to
   assert.ok(met >= CITIES.length, 'meetings: ' + met);
 });
 
+const OFTEN = { least: 0.2, most: 0.5 };
+const stopsOn = (edges) => edges.filter((e) => e.bus);
+const kinds = (edges) => new Map(stopsOn(edges).map((e) => [e.id, ordersHazards(e)]));
+function bothKinds(edges, where) {
+  const all = [...kinds(edges).values()];
+  const share = all.filter(Boolean).length / all.length;
+  assert.ok(share > OFTEN.least && share < OFTEN.most, `${where}: ${share.toFixed(2)} of the stops have hazard lights`);
+}
+
+function placesOf(id, edges) {
+  const [lat, lon, x0, z0] = JSON.parse(fs.readFileSync(path.join(townDir(id), 'graph.json'), 'utf8')).geo;
+  const { back } = projector(lat, lon);
+  return stopsOn(edges).map((e) => {
+    const { x, z } = e.poly.at(e.bus.s);
+    return { ...back(x + x0, z + z0), side: e.bus.side, hazards: ordersHazards(e), name: e.bus.name };
+  });
+}
+
+test('the practice towns have stops of both kinds, and the same town always has the same kind', () => {
+  const kindOf = (seed) => {
+    emptyTraffic(seed);
+    return TR.bus.hazardStop;
+  };
+  const seen = Array.from({ length: 12 }, (_, i) => kindOf(i + 1));
+  assert.equal(new Set(seen).size, 2);
+  assert.deepEqual(
+    seen.map((_, i) => kindOf(i + 1)),
+    seen,
+  );
+});
+
+for (const { id } of WORLDS) {
+  const dir = path.join(townDir(id), '..', '..', '..', 'worlds', id);
+  const skip = !fs.existsSync(dir) && 'npm run maps does not fetch this map';
+  test(`${id}: a stop is of the same kind in every part of the map and on the map of its city`, { skip }, () => {
+    const kind = new Map();
+    const edges = new Map();
+    for (const key of JSON.parse(fs.readFileSync(path.join(dir, 'world.json'), 'utf8')).keys) {
+      const text = fs.readFileSync(path.join(dir, `cell_${key.replace(',', '_')}.txt`), 'utf8');
+      if (!text.includes('"bus":')) continue;
+      for (const e of stopsOn(runSlice(decodeCell(key, text, null, true), () => true).value.edges)) {
+        assert.equal(ordersHazards(e), kind.get(e.id) ?? ordersHazards(e), e.id);
+        kind.set(e.id, ordersHazards(e));
+        edges.set(e.id, e);
+      }
+    }
+    bothKinds([...edges.values()], id);
+    const here = placesOf(id, [...edges.values()]);
+    let shared = 0;
+    for (const city of CITIES) {
+      realTown(city.id);
+      for (const stop of placesOf(city.id, MAP.edgeList)) {
+        const { to } = projector(stop.lat, stop.lon);
+        const same = here.find((other) => {
+          const { x, z } = to(other.lat, other.lon);
+          return hyp(x, z) < 5 && other.side === stop.side;
+        });
+        if (!same) continue;
+        shared++;
+        assert.equal(same.hazards, stop.hazards, `${city.id}: ${stop.name}`);
+      }
+    }
+    assert.ok(shared > 150, 'stops on both maps: ' + shared);
+  });
+}
+
 for (const { id } of CITIES) {
+  test(`${id}: some stops order hazard lights, most do not, and each stop keeps its kind`, () => {
+    realTown(id);
+    bothKinds(MAP.edgeList, id);
+    const first = kinds(MAP.edgeList);
+    realTown(id, 2);
+    assert.deepEqual(kinds(MAP.edgeList), first);
+  });
+
   test(`${id}: a bus stays at its stop while a car stands beside it`, () => {
     for (const e of evenly(busStreets(id), PER_CITY))
       for (const along of [-7, 0, 7]) {
