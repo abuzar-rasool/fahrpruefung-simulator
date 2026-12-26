@@ -226,6 +226,8 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
   the route has two different ones. The third is parking or reversing at the end (Annex 7 no. 2.1.4.2 FeV).
 - **Bays.** `boxPlaces` (`js/core/bays.js`) reads the places from `bays.json`; without the file it finds some by the shape of the streets.
 - **Calm start.** `calmStart()` (`js/sim/examiner.js`) is true until 60 seconds after pulling out. Ask it before you stage a situation.
+- **Mirrors.** The player sees all mirrors all the time, so there is no key for them. `mirrorOk` (`js/sim/examiner.js`) asks for a look only with
+  the camera (`camInUse` in `js/core/state.js`). Without it there is no mirror fault and no mirror hint.
 - **Pulling out.** `js/sim/pull-out.js` asks for signal, mirror and shoulder check: at the start, after the emergency stop, after reversing into the
   side street, out of a parallel parking place and from the kerb. `EX.pullOut` says that a check is due and to which side. A stop counts as a stop at
   the kerb only without a reason to wait. Leaving a bay at an angle has its own check in `js/sim/box-task.js`.
@@ -367,7 +369,8 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 
 ### The first drive
 
-- `TASKS` begin as the examiner wants it: signal left, mirror, shoulder check, then go. The car stands at the kerb until all three are done.
+- `TASKS` begin as the examiner wants it: signal left, mirror (only with the camera), shoulder check, then go. The car stands at the kerb until
+  these are done.
 - `introStep` finds the car on the line and says in `INTRO.now.cue` what to do now. `goBack` puts a lost car back for another try. The examiner is
   silent (`EX.quiet`) and the traffic is away.
 - `pickCalmSpot` chooses a wide, straight street near the start with a left turn at the end. Without such a turn the first drive ends after five
@@ -517,7 +520,7 @@ looks from `CAR.eye`: with the seat further back, the door pillar would hide a c
 - **First mock test:** `hintsFirst` in the learning progress is true for a new player. It switches *With hints* on and makes the mock test with hints
   the next step after the first drive. The first mock test sets it to false.
 - **The camera is an extra.** The keys are the normal way, and nothing asks for the camera. A quiet line in the menu, the settings and the help open the
-  setup. `camInUse` (`js/ui/camrules.js`) is true only when the setup is done. Then the line is gone, the head looks and the look keys rest. In a mock
+  setup. `camInUse` (`js/core/state.js`) is true only when the setup is done. Then the line is gone, the head looks and the look keys rest. In a mock
   test the drive waits when the camera does not see the face.
 - **Automated tests,** `?nointro` and `?debug` skip the loading screen and keep the look keys (`?onboard` turns this off).
 - **Another town needs a new page,** because the 3D town is built once. `pinTown` keeps the present town, and `goToPlace` loads the page of the new one.

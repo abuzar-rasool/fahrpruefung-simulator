@@ -7,11 +7,12 @@ import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
 import { boxNow } from '../sim/box-task.js';
+import { brakeGoesBack } from '../sim/brake-reverse.js';
 import { waitsForPlayer } from '../sim/ready.js';
 import { pullOutSide } from '../sim/pull-out.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
-import { P, playerAction } from '../sim/player.js';
+import { P } from '../sim/player.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $, pick, tx } from './dom.js';
 import { keyLabel } from './settings.js';
@@ -35,6 +36,7 @@ import { testFromHere } from './test-here.js';
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
 const LOOK_BACK_HINT_S = 8;
+const LOOKS_HINT_S = 10;
 const LABELS = [
   ['indL', 'Blinker links', 'Left indicator'],
   ['indR', 'Blinker rechts', 'Right indicator'],
@@ -43,7 +45,6 @@ const LABELS = [
   ['lpAbs', 'ABS', 'ABS'],
   ['lpHand', 'Handbremse', 'Handbrake'],
   ['lpStall', 'Motor aus', 'Engine stalled'],
-  ['lkM', 'Spiegel prüfen', 'Check mirror'],
   ['lkL', 'Schulterblick links', 'Look left'],
   ['lkR', 'Schulterblick rechts', 'Look right'],
   ['tRepeat', 'Ansage wiederholen', 'Repeat instruction'],
@@ -67,6 +68,8 @@ const HUD = {
   lookGlowAt: -1,
   reversedAt: null,
   sawBack: false,
+  looksLeft: 0,
+  looksAt: 0,
 };
 
 function put(id, prop, value) {
@@ -122,18 +125,12 @@ function hudSetup() {
   relabel();
   capsBind();
   for (const [id, act] of [
-    ['lkM', 'mirror'],
     ['lkL', 'shL'],
     ['lkR', 'shR'],
   ])
     $(id).addEventListener('click', (ev) => {
       if (ev.detail === 0 && SIM.state === 'drive' && !AP.on) INPUT.tap = act;
     });
-  $('limit').addEventListener('click', () => {
-    if (SIM.state !== 'drive' || AP.on || P.manual || P.gear !== 'D') return;
-    playerAction('cruise');
-    sfx('click');
-  });
   $('hint').addEventListener('click', (ev) => {
     if (ev.target instanceof Element && ev.target.closest('button')) testFromHere();
   });
@@ -154,6 +151,17 @@ busOn('keptDriving', hudReset);
 busOn('settingChanged', (k) => {
   if (k === 'lang') relabel();
 });
+busOn('layoutFound', () => {
+  HUD.looksLeft = LOOKS_HINT_S;
+  HUD.looksAt = EX.t;
+});
+
+function looksDue() {
+  const passed = clamp(EX.t - HUD.looksAt, 0, 1);
+  HUD.looksAt = EX.t;
+  if (HUD.prompt?.id === 'looks') HUD.looksLeft = P.lookKey ? 0 : HUD.looksLeft - passed;
+  return HUD.looksLeft > 0 && INPUT.lookKeys && inputKind() === 'keys';
+}
 
 export function tipOpen(f) {
   busEmit('tipOpened', f.code);
@@ -360,6 +368,8 @@ function taskState() {
   s.gear = P.gear;
   s.ind = P.ind || 0;
   s.manual = !!P.manual;
+  s.backKey = !!P.backKey;
+  s.brakeBack = brakeGoesBack();
   s.reversing = T.revT != null;
   s.passed = !!T.passed;
   s.revIn = !!T.revIn;
@@ -431,6 +441,8 @@ function promptSnap() {
   s.gearStep = gearStep(task) || gear;
   s.lookBackDue = lookBackDue() && !onYourOwn(task);
   s.lookingBack = task.lookingBack = lookingBack();
+  s.looks = looksDue();
+  s.looked = !!P.lookKey;
   s.task = helping ? taskNow(task, need) : null;
   s.test = testStartHere();
   s.notice = null;
@@ -467,7 +479,6 @@ function promptUpdate(snap) {
 }
 
 function gearText() {
-  if (!P.manual && P.cruise && !P.hand) return tx('Tempomat', 'Cruise');
   if (!P.manual) return onTouch() || P.gear !== 'D' ? String(P.gear) : '';
   return String(P.gear);
 }

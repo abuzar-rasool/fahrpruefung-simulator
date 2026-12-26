@@ -15,6 +15,7 @@ import {
 } from '../../js/sim/examiner.js';
 import { SURPRISE } from '../../js/sim/surprises.js';
 import { TR, mkVeh, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
+import { cameraOn } from '../helpers/camera.js';
 import { exam, onTheRoad } from '../helpers/game.js';
 import { MAP, START, limitNow, yieldsTo } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
@@ -174,12 +175,15 @@ test('shoulder check (owner, seed 50675 t=62.8): pulling out, a look while stand
     null,
   ));
 
-function mirrorJudge({ mirror, from, now, indOn = null, side = -1 }) {
+function mirrorJudge({ mirror, from, now, indOn = null, side = -1, camera = true }) {
   exam();
   EX.t = now;
   EX.look.mirror = mirror;
   EX.indOnAt = side < 0 ? [indOn, null] : [null, indOn];
-  return mirrorOk(side, from);
+  cameraOn(camera);
+  const ok = mirrorOk(side, from);
+  cameraOn(false);
+  return ok;
 }
 test('mirror check: a mirror look 9 s before the car began to move over counts, though it is 12 s before the line', () =>
   assert.equal(mirrorJudge({ mirror: 11, from: 20, now: 23 }), true));
@@ -189,6 +193,8 @@ test('mirror check: a look 25 s before the lane change does not count', () =>
   assert.equal(mirrorJudge({ mirror: 0, indOn: 10, from: 22, now: 25 }), false));
 test('mirror check: no mirror look at all is a fault', () =>
   assert.equal(mirrorJudge({ mirror: -99, indOn: 10, from: 22, now: 25 }), false));
+test('mirror check: without the camera nobody can show a look, so none is asked for', () =>
+  assert.equal(mirrorJudge({ mirror: -99, indOn: 10, from: 22, now: 25, camera: false }), true));
 
 test('kerb: a light touch is a minor fault, driving over the high kerb fails the test, half a metre away is fine', async () => {
   const { MAP } = await import('../../js/core/map.js');

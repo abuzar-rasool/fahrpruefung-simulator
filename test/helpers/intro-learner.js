@@ -62,7 +62,7 @@ export function learnIntro({
   for (; t < seconds && !I.done && !until(I); t += DT) {
     if (I.task !== log.at(-1)?.[1]) log.push([+t.toFixed(1), I.task, Math.round(I.at)]);
     const missed = ignores.includes(I.cue) || ignores.includes(I.task + ':' + I.cue);
-    seen.push({ key: missed ? null : introAction(I)?.keys[0], side: sideOfTheLine(I) });
+    seen.push({ key: missed ? null : (introAction(I)?.keys[0] ?? I.cue), side: sideOfTheLine(I) });
     const { key, side } = seen[Math.max(0, seen.length - 1 - Math.round(delay / DT))];
     const brake = key === 'brake';
     if (key === 'gas') gas = true;

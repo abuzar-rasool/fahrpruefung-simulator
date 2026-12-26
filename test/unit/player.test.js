@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR, P, WHEEL_MAX, playerAction, playerReset, playerStep } from '../../js/sim/player.js';
+import { CAR, P, WHEEL_MAX, playerReset, playerStep } from '../../js/sim/player.js';
 
 const DT = 1 / 60;
 const OPT = { trans: 'auto' };
@@ -575,19 +575,6 @@ test('pressing gas in automatic releases the handbrake outside basic tasks, whil
   drive(0.5, { gas: true }, { ...OPT, inTask: true });
   assert.equal(P.hand, true);
   assert.equal(P.v, 0);
-});
-
-test('optional cruise control holds the speed limit hands-free, yields to gas, and cancels on brake', () => {
-  car({ v: 30 / 3.6 });
-  playerAction('cruise');
-  assert.equal(P.cruise, true);
-  drive(4, {}, { ...OPT, speedLimit: 30 });
-  assert.ok(kmh() > 29 && kmh() < 31, `cruise drifted to ${kmh().toFixed(1)}`);
-  const beforeGas = kmh();
-  drive(1.5, { gas: true }, { ...OPT, speedLimit: 30 });
-  assert.ok(kmh() > beforeGas + 0.5, 'gas did not accelerate past cruise');
-  drive(0.2, { brake: true }, { ...OPT, speedLimit: 30 });
-  assert.equal(P.cruise, false);
 });
 
 test('in a town corner at 10 km/h a held steer key reaches 90% of its turn rate within 0.9 s, so the car answers the key', () => {

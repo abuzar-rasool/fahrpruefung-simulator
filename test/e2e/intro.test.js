@@ -88,7 +88,8 @@ test(
       assert.notEqual(next, seen.at(-1).task, 'the prompts do not lead on: ' + (await onScreen(page)));
     }
     assert.equal(tasks.at(-1), 'turn');
-    assert.deepEqual([...new Set(tasks)].length, 13, tasks.join());
+    assert.equal(new Set(tasks).size, 12, tasks.join());
+    assert.ok(!tasks.includes('mirror'), 'without the camera there is no look into the mirror to practise');
     assert.match(seen[0].card, /Vor dem Losfahren: links blinken\s+Schritt 1 von 6/);
     assert.match(seen.at(-1).card, /Schritt 6 von 6/);
     assert.ok(seen.every(({ keys, faults }) => keys <= 1 && !faults));

@@ -2,7 +2,7 @@ import { clamp } from '../core/util.js';
 import { busOn } from '../core/events.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
-import { INPUT } from '../input/controls.js';
+import { INPUT, LOOK_ACTIONS } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { actionSound } from '../audio/sound.js';
 import { $ } from '../ui/dom.js';
@@ -10,7 +10,7 @@ import { repeatInstruction } from '../ui/hud.js';
 import { togglePause } from '../ui/menu.js';
 
 const STEER_PX = 90;
-const HOLDS = { tGas: 'gas', tBrake: 'brake', tClutch: 'clutch', lkM: 'mirror', lkL: 'shL', lkR: 'shR' };
+const HOLDS = { tGas: 'gas', tBrake: 'brake', tClutch: 'clutch', lkL: 'shL', lkR: 'shR' };
 const TAPS = {
   indL: 'indL',
   indR: 'indR',
@@ -58,7 +58,7 @@ function hold(el, act) {
     if (!touchOn() || (SIM.state !== 'drive' && SIM.state !== 'onboard')) return;
     el.setPointerCapture(ev.pointerId);
     el.classList.add('down');
-    if (['mirror', 'shL', 'shR'].includes(act)) INPUT.tap = act;
+    if (LOOK_ACTIONS.includes(act)) INPUT.tap = act;
     INPUT.held.add(token);
   };
   const release = () => {

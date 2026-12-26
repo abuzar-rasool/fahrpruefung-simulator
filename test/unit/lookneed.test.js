@@ -5,7 +5,10 @@ import { EX, connFor, exLook, mirrorOk, shJudge } from '../../js/sim/examiner.js
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
 import { lookNeed, turnSide } from '../../js/ui/lookneed.js';
+import { cameraOn } from '../helpers/camera.js';
 import { exam } from '../helpers/game.js';
+
+test.before(() => cameraOn());
 
 function approach(metres, turn = 'left', type = 'light') {
   exam();
@@ -67,6 +70,15 @@ test('the mirror is asked for first and the shoulder only close to the turn', ()
   assert.deepEqual(lookNeed(), { side: 1, mirror: true, shoulder: false, around: false });
   approach(20, 'right');
   assert.equal(lookNeed().shoulder, true);
+});
+
+test('without the camera only the shoulder check is asked for', (t) => {
+  cameraOn(false);
+  t.after(() => cameraOn());
+  approach(50, 'right');
+  assert.deepEqual(lookNeed(), { side: 1, mirror: false, shoulder: false, around: false });
+  approach(20, 'right');
+  assert.deepEqual(lookNeed(), { side: 1, mirror: false, shoulder: true, around: false });
 });
 
 test('a driver who follows the shoulder hint once gets no fault for looking too early, at any speed', () => {

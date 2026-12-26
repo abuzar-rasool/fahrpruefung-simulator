@@ -50,6 +50,9 @@ export const SIM = {
     hands: false,
     cam: false,
     keys: null,
+    layout: null,
+    brakeReverse: true,
   },
   cond: { time: 'tag', weather: 'klar', dens: '1' },
 };
+export const camInUse = (opt = SIM.opt) => opt.cam === true && opt.htSetup === 'done';

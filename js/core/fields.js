@@ -44,12 +44,13 @@ export const VEHICLE_FIELDS = blank(
 
 export const PLAYER_FIELDS = blank(
   [
-    'len wid isPlayer navEv x z h v sv wheel throttle gasOffT brakeIn brakeRelT autoHold holdGear cruise cruiseV gear',
+    'len wid isPlayer navEv x z h v sv wheel throttle gasOffT brakeIn brakeRelT autoHold holdGear gear',
     'hand ind yawRate steeringCurvature kerbLoad steerCoolT laneLocked waitT heldAt level jx leftJx lastEdge e loc',
     'apNode apConn conn jn horn indArm indTurn rpm gearNo shiftT shiftDuration driveForce acc thrEff steerT steerDir steerAhead',
     'lookYaw lookPitch lookT lookKey lookKeyT lookBack clutch clEng mg stalled stallN restartT abs brakeDec pitch',
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook demo gearDenied movedAt lv apDist inTL dir lat ln es',
     'fwd s wantOut asked lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
     'lookEvLast lookHeld lookShown lookLasts lookSlow lookShort lookAgain steadyT steadyLeft haz wreck pairT pairIdle',
+    'brakeReverses backKey backHold brakeHeld stoodT',
   ].join(' '),
 );

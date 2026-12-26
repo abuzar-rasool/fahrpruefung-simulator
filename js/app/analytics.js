@@ -180,7 +180,7 @@ function summaryProps(reason) {
     stops: sum.stops,
     stalls: Math.max(0, (P.stallN || 0) - sum.stall0),
     crashes: sum.crashes,
-    mirror_checks_per_turn: sum.turns ? round2(sum.mirror / sum.turns) : null,
+    mirror_checks_per_turn: HT.on && sum.turns ? round2(sum.mirror / sum.turns) : null,
     shoulder_checks_per_turn: sum.turns ? round2(sum.shoulder / sum.turns) : null,
     turns: sum.turns,
     seconds_stationary: Math.round(sum.statT),

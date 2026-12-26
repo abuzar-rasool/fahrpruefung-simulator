@@ -9,6 +9,7 @@ import { P } from '../../js/sim/player.js';
 import { pullOutSide } from '../../js/sim/pull-out.js';
 import { TR, spawnSiren } from '../../js/sim/traffic.js';
 import { lookNeed } from '../../js/ui/lookneed.js';
+import { cameraOn } from '../helpers/camera.js';
 import { across, afterEmergencyStop, kerbStop, leftKerbOfOneWay, outOfLayBy } from '../helpers/examiner-scenes.js';
 import { drive, startAt } from '../helpers/scene-driver.js';
 import { car, lampShows, standingCar } from '../helpers/scene-traffic.js';
@@ -19,6 +20,8 @@ import { demoFrom } from '../helpers/topic-drive.js';
 const BLIND = { signal: false, mirror: false, shoulder: false };
 const ALL_THREE = ['pullInd', 'pullMir', 'pullSh'];
 const TO_KERB = kerbStop.moves[0];
+
+test.before(() => cameraOn());
 
 const play = (scene, change) => {
   useSceneTown();
@@ -272,6 +275,13 @@ test('the hints ask for the mirror and the shoulder check before the car sets of
   assert.deepEqual(hintsIn(afterEmergencyStop), ['-1 mirror shoulder', '-1 shoulder']);
 });
 
+test('without the camera neither the examiner nor a hint asks for the mirror', (t) => {
+  cameraOn(false);
+  t.after(() => cameraOn());
+  assert.deepEqual(play(kerbStop, BLIND).faults.toSorted(), ['pullInd', 'pullSh']);
+  assert.deepEqual(hintsIn(kerbStop), ['-1 shoulder']);
+});
+
 function brakingOn(street, start) {
   useSceneTown();
   const spot = { edgeId: streetId(street), dir: 0, s: 20, v: 0 };
@@ -307,7 +317,9 @@ function botAfterBrake(wrong) {
   return blamed();
 }
 
-test('the test bot signals and looks after the emergency stop, unless it is told not to', () => {
+test('the test bot signals and looks after the emergency stop, unless it is told not to', (t) => {
+  cameraOn(false);
+  t.after(() => cameraOn());
   assert.deepEqual(botAfterBrake({}), []);
   assert.deepEqual(botAfterBrake({ pullInd: true }), ['pullInd']);
   assert.deepEqual(botAfterBrake({ pullSh: true }), ['pullSh']);

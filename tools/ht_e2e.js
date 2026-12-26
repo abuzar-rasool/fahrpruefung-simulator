@@ -130,9 +130,9 @@ const check = (n, ok, info) => {
     }));
     check('during the drive the head movements give looks', d.looks.length > 0 && d.face, d);
     check('no self-view camera picture during the drive', !d.cam);
-    await p.keyboard.press('KeyM');
+    await p.keyboard.press('KeyA');
     await p.waitForTimeout(300);
-    check('the M key gives no mirror check', await p.evaluate(() => !(P.lookLog || []).some((e) => e.src === 'key')));
+    check('the look keys rest', await p.evaluate(() => !(P.lookLog || []).some((e) => e.src === 'key')));
     await shot('drive');
     await openPage();
     await p.waitForTimeout(1000);

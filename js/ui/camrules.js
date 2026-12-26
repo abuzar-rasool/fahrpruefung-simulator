@@ -7,8 +7,6 @@ export const CAM_FREE =
   (navigator.webdriver || /[?&](nointro|debug)/.test(location.search)) &&
   !/[?&]onboard/.test(location.search);
 
-export const camInUse = (opt) => opt.cam === true && opt.htSetup === 'done';
-
 export function faceSeen(ht, now) {
   if (ht.on && ht.face) return 'ok';
   if (ht.on) {

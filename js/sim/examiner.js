@@ -26,7 +26,7 @@ import {
   ridesAgainstOneWay,
 } from './cyclist-room.js';
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
-import { SIM } from '../core/state.js';
+import { SIM, camInUse } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { MAP, START, againstOneWay, fastMerge, leftish, limitNow, sigState } from '../core/map.js';
 import { CW, entryS, rightEdge, laneClosed } from '../core/carriageway.js';
@@ -451,6 +451,7 @@ function manoeuvreTrack(P) {
 }
 export const latStart = (side) => Math.min(EX.t, (EX.latCalm || [EX.t, EX.t])[side < 0 ? 0 : 1]);
 export function mirrorOk(side, from) {
+  if (!camInUse()) return true;
   const indT = EX.indOnAt[side < 0 ? 0 : 1];
   const valid = (m) =>
     m <= from + LOOK_WIN.mirAfter &&
@@ -1697,8 +1698,8 @@ function onExit(ev) {
     else if (c.turn !== 'straight')
       exPraise(
         'turnok',
-        'Abbiegen mit Spiegel, Blinker und Schulterblick richtig ausgeführt',
-        'Turn done correctly with mirrors, indicator and shoulder check',
+        `Abbiegen mit ${camInUse() ? 'Spiegel, ' : ''}Blinker und Schulterblick richtig ausgeführt`,
+        `Turn done correctly with ${camInUse() ? 'mirrors, ' : ''}indicator and shoulder check`,
         75,
       );
   }
@@ -2781,16 +2782,14 @@ function bikeHint(P) {
     );
   const w = cyclistAhead(P, 30);
   if (!w || P.v < w.v + 1) return;
-  if (outOfTown(P.e))
-    ruleHint(
-      'Radfahrer: Spiegel, Schulterblick links, außerorts mindestens 2 m Abstand – sonst dahinter bleiben',
-      'Cyclist: mirror, left shoulder check, at least 2 m clearance outside town – or stay behind',
-    );
-  else
-    ruleHint(
-      'Radfahrer: Spiegel, Schulterblick links, innerorts mindestens 1,5 m Abstand – sonst dahinter bleiben',
-      'Cyclist: mirror, left shoulder check, at least 1.5 m clearance in town – or stay behind',
-    );
+  const [mirror, mirrorEn] = camInUse() ? ['Spiegel, ', 'mirror, '] : ['', ''];
+  const [room, roomEn] = outOfTown(P.e)
+    ? ['außerorts mindestens 2 m', 'at least 2 m clearance outside town']
+    : ['innerorts mindestens 1,5 m', 'at least 1.5 m clearance in town'];
+  ruleHint(
+    `Radfahrer: ${mirror}Schulterblick links, ${room} Abstand – sonst dahinter bleiben`,
+    `Cyclist: ${mirrorEn}left shoulder check, ${roomEn} – or stay behind`,
+  );
 }
 const PRIO_YIELD = { v: 0.8, wait: 3, near: 0, far: 18, arm: 2, hint: 1.5, cars: 30, ahead: 25, restart: 5 };
 export function prioWaitReason(n) {
@@ -4286,8 +4285,8 @@ function streetJudge() {
   const ev = trackVan(EX.P, EX.t);
   if (ev?.near < -5)
     ruleHint(
-      'Lieferwagen in zweiter Reihe: Gegenverkehr zuerst, dann Spiegel, blinken, Schulterblick links, 1 m Abstand',
-      'Delivery van in the second row: oncoming traffic first, then mirrors, indicate, left shoulder check, 1 m of room',
+      `Lieferwagen in zweiter Reihe: Gegenverkehr zuerst, dann ${camInUse() ? 'Spiegel, ' : ''}blinken, Schulterblick links, 1 m Abstand`,
+      `Delivery van in the second row: oncoming traffic first, then ${camInUse() ? 'mirrors, ' : ''}indicate, left shoulder check, 1 m of room`,
     );
   if (ev?.passed) {
     EX.hazardCoolT = EX.t + HAZARD_REST;

@@ -145,14 +145,18 @@ for (const [input, how] of Object.entries(INPUTS))
     assert.match(roll(c, [BOTH[1]], { input: how }).hints[0], /^Links schauen/);
   });
 
-test('a look into the mirror is no look into the side street', () => {
+test('a look into the inside mirror is no look into the side street', () => {
   const c = sampleOf('right', 'right');
+  const seen = new Set();
   const mirror = {
-    show(side, last) {
-      if (side && side !== last) INPUT.tap = 'mirror';
+    camera: { on: true, face: true, yaw: 0, pitch: 0 },
+    show(side) {
+      Object.assign(this.camera, side ? { yaw: -0.72, pitch: 0.2 } : { yaw: 0, pitch: 0 });
+      seen.add(P.lookAt);
     },
   };
   assert.equal(roll(c, BOTH, { input: mirror }).hints.length, 1);
+  assert.deepEqual([...seen], [null, 'mirror']);
 });
 
 test('after a long wait the look before the wait no longer counts, after a short one it does', () => {

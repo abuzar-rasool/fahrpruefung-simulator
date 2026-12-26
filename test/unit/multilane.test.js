@@ -6,6 +6,7 @@ import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { faultLabel, faultTitle } from '../../js/ui/faulttitles.js';
+import { cameraOn } from '../helpers/camera.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 let cityBuilt = false;
@@ -15,6 +16,7 @@ function wholeCity() {
   cityBuilt = true;
 }
 
+test.before(() => cameraOn());
 test.after(() => {
   MAP.town = null;
   MAP.city = false;

@@ -95,7 +95,7 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   const g = await game();
   await g.page.click('#consentNo');
   await g.page.evaluate(() => {
-    INPUT.map.brake = ['KeyC'];
+    INPUT.map.brake = ['KeyG'];
     INPUT.map.horn = ['KeyP'];
     INPUT.map.wiper = ['KeyT'];
     startDrive('free');
@@ -103,9 +103,11 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
     P.v = P.sv = 8;
   });
   await g.page.waitForFunction(() => EX.t > 0.2, null, { timeout: 90000 });
-  await g.page.keyboard.down('KeyC');
-  assert.deepEqual(await g.page.evaluate(() => [P.cruise, INPUT.held.has('KeyC')]), [false, true]);
-  await g.page.keyboard.up('KeyC');
+  const paths = () => g.page.evaluate(() => [SIM.opt.laneGuide, INPUT.held.has('KeyG')]);
+  const [before] = await paths();
+  await g.page.keyboard.down('KeyG');
+  assert.deepEqual(await paths(), [before, true]);
+  await g.page.keyboard.up('KeyG');
   await g.page.keyboard.down('KeyP');
   await g.page.waitForFunction(() => P.horn, null, { timeout: 90000 });
   await g.page.keyboard.up('KeyP');
@@ -113,7 +115,35 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   assert.equal(await g.page.locator('#toasts kbd').count(), 0, 'the card names no key that does something else');
   await g.page.keyboard.press('KeyT');
   assert.equal(await g.page.evaluate(() => SIM.state), 'drive');
+  assert.deepEqual(g.errors, []);
+});
+
+test('the first driving key chooses the keys, and the settings can change and reset them', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7', () => localStorage.setItem('fahrsim', JSON.stringify({ lang: 'en' })));
+  const now = () => g.page.evaluate(() => [INPUT.layout, JSON.parse(localStorage.getItem('fahrsim')).layout]);
+  const chosen = () =>
+    g.page.evaluate(() =>
+      [...document.querySelectorAll('#layouts [aria-pressed="true"]')].map((el) => el.dataset.layout),
+    );
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => startDrive('free', true));
+  await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  await g.page.keyboard.down('ArrowUp');
+  assert.deepEqual(await now(), ['arrows', 'arrows']);
+  assert.equal(await g.page.evaluate(() => INPUT.held.has('ArrowUp')), true, 'the same press already drives');
+  await g.page.keyboard.up('ArrowUp');
   await g.page.keyboard.press('Escape');
-  assert.doesNotMatch(await g.page.locator('#pause .keyLegend').innerText(), /Tempo halten/);
+  await g.page.click('#bPauseSet');
+  await g.page.click('#settings [data-tab="keys"]');
+  assert.deepEqual(await chosen(), ['arrows']);
+  await g.page.click('#layouts [data-layout="wasd"]');
+  assert.deepEqual([await chosen(), await now()], [['wasd'], ['wasd', 'wasd']]);
+  await g.page.click('#keys [data-remap="horn"]');
+  await g.page.keyboard.press('KeyO');
+  assert.deepEqual([await chosen(), (await now())[0]], [[], 'own']);
+  assert.equal(await g.page.locator('#keysOwn').isVisible(), true);
+  await g.page.click('#bKeysReset');
+  assert.deepEqual(await now(), [null, null]);
+  assert.equal(await g.page.locator('#keysOwn').isVisible(), false);
   assert.deepEqual(g.errors, []);
 });

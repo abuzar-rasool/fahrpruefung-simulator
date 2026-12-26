@@ -357,10 +357,11 @@ function signalsAndRumble(a, run) {
   const honk = run && P.horn;
   a.signals.set('horn', honk ? HORN_LEVEL : 0);
   a.setHorn(honk && !a.signals.has('horn') ? 0.05 : 0);
-  const on = run && P.ind !== 0 && (TR.time * 1.5) % 1 < 0.5;
+  const blinks = P.ind !== 0 || P.haz;
+  const on = run && blinks && (TR.time * 1.5) % 1 < 0.5;
   if (on !== a.tickOn) {
     a.tickOn = on;
-    if (P.ind !== 0 && run) sfx(on ? 'tick' : 'tock');
+    if (blinks && run) sfx(on ? 'tick' : 'tock');
   }
 }
 

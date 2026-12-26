@@ -182,6 +182,7 @@ test('before a turn the line goes mirror, indicator, shoulder check and skips a 
   assert.equal(id({ ...all, mirrorDue: false, ind: 1 }), 'look');
   assert.equal(id({ ...all, mirrorDue: false, ind: 1, lookTurn: null }), null);
   const mirror = promptFor(all);
+  assert.deepEqual(mirror.keys, [], 'the driver turns the head');
   assert.equal(promptDone(mirror, { ...all, mirrorDue: false, mirrorFresh: true }), true);
   assert.equal(promptDone(mirror, { ...all, mirrorDue: false, mirrorFresh: false }), false);
 });
@@ -229,4 +230,10 @@ test('where the mock test begins the line offers it, after the first steps of a 
   assert.equal(id({ ...arrived, stalled: true }), 'stall');
   assert.equal(id({ ...arrived, test: null, hand: false }), null, 'gone when the car drives on');
   assert.equal(id({ ...arrived, paused: true }), null);
+});
+
+test('the keys for looking around show only when nothing else is due', () => {
+  assert.equal(id({ ...rolling, looks: true }), 'looks');
+  assert.equal(id({ ...rolling, looks: true, mirrorDue: true }), 'mirror');
+  assert.equal(promptDone(promptFor({ ...rolling, looks: true }), { ...rolling, looked: true }), true);
 });

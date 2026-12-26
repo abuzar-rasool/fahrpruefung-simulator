@@ -1,11 +1,12 @@
 import { clamp } from '../core/util.js';
+import { busEmit } from '../core/events.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
-import { INPUT, keyUnused } from '../input/controls.js';
-import { P, playerAction } from '../sim/player.js';
+import { INPUT, LOOK_ACTIONS, keyUnused, layoutOf } from '../input/controls.js';
+import { playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
-import { actionSound, sfx } from '../audio/sound.js';
-import { remapKey } from '../ui/settings.js';
+import { actionSound } from '../audio/sound.js';
+import { chooseLayout, remapKey } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
 import { testFromHere } from '../ui/test-here.js';
@@ -54,20 +55,19 @@ export function bindInput() {
       if (!ev.repeat && !subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
       return;
     }
-    const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));
+    const look = LOOK_ACTIONS.find((a) => INPUT.map[a].includes(c));
     if (look && INPUT.lookKeys && (SIM.state === 'drive' || SIM.state === 'onboard') && !ev.repeat) INPUT.tap = look;
     if (SIM.state === 'onboard' && look) {
       INPUT.held.add(c);
       return;
     }
     if (SIM.state !== 'drive') return;
+    if (!INPUT.layout && !AP.on && layoutOf(c)) {
+      chooseLayout(layoutOf(c));
+      busEmit('layoutFound');
+    }
     if (c === 'KeyG' && (SIM.help || SIM.mode === 'exam') && !ev.altKey && !ev.metaKey && !ev.ctrlKey && keyUnused(c)) {
       if (!ev.repeat) togglePaths();
-      return;
-    }
-    if (c === 'KeyC' && keyUnused(c) && !P.manual && !AP.on && !ev.repeat && !ev.altKey && !ev.metaKey && !ev.ctrlKey) {
-      playerAction('cruise');
-      sfx('click');
       return;
     }
     if (INPUT.map.repeat && INPUT.map.repeat.includes(c)) {
@@ -86,7 +86,7 @@ export function bindInput() {
     if (INPUT.held.has(c)) return;
     INPUT.held.add(c);
     if (AP.on) return;
-    for (const a of ['indL', 'indR', 'hand', 'gear', 'gearUp', 'gearDn', 'lights', 'wiper'])
+    for (const a of ['indL', 'indR', 'hand', 'gear', 'gearUp', 'gearDn', 'lights', 'wiper', 'hazard'])
       if (INPUT.map[a].includes(c)) {
         playerAction(a);
         actionSound(a);

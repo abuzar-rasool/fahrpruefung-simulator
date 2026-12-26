@@ -1,5 +1,5 @@
 import { MAP } from '../core/map.js';
-import { SIM } from '../core/state.js';
+import { SIM, camInUse } from '../core/state.js';
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { EX, connFor } from './examiner.js';
 import { P, isPressed } from './player.js';
@@ -57,9 +57,11 @@ function followLine(I) {
   return (2 * Math.sin(wrapPi(Math.atan2(aim.z - P.z, aim.x - P.x) - P.h))) / ahead;
 }
 
+const lookedInMirror = (I) => !camInUse() || EX.look.mirror > I.since;
+
 const TASKS = [
   { id: 'indL', step: 1, standing: true, done: () => P.ind < 0 },
-  { id: 'mirror', step: 1, standing: true, signals: true, done: (I) => EX.look.mirror > I.since },
+  { id: 'mirror', step: 1, standing: true, signals: true, camera: true, done: lookedInMirror },
   { id: 'shL', step: 1, standing: true, signals: true, done: (I) => EX.look.shL > I.since },
   { id: 'gas', step: 2, rolling: true, done: () => P.sv >= PACE.goal },
   { id: 'offL', step: 2, rolling: true, done: () => !P.ind },
@@ -74,6 +76,7 @@ const TASKS = [
 ];
 const SETS_OFF = ['gas', 'offL'];
 const taskAt = (id) => TASKS.findIndex((task) => task.id === id);
+const nextTask = (I) => TASKS.findIndex((task, k) => k > I.k && (!task.camera || camInUse()));
 const lastTask = (I) => !TASKS[I.k + 1] || TASKS[I.k + 1].step > I.steps;
 
 function lineOf({ edgeId, dir, way }) {
@@ -249,7 +252,7 @@ function advance(I, dt) {
   if (TASKS[I.k].signals && P.ind >= 0) begin(I, taskAt('indL'));
   if (!TASKS[I.k].done(I)) return;
   if (lastTask(I)) I.done = true;
-  else begin(I, I.k + 1);
+  else begin(I, nextTask(I));
   if (I.task === 'turn' && !I.done && I.room < ROOM.turning) goTo(I, I.mouth - ROOM.junction - P.len / 2, 'junction');
 }
 

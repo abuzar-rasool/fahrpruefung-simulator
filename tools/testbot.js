@@ -494,7 +494,6 @@ window.BOT = {
         key('KeyD', err > 0.03);
         key('KeyA', err < -0.03);
         if (every) {
-          exLook('mirror');
           const side =
             tz < F.d - 0.4
               ? -1
@@ -800,7 +799,6 @@ window.BOT = {
               if (TR.veh.some((W) => this.turnsInAgainst(W, P.e, bi))) busy = true;
               if (busy && toE > 0.5 && !B.wrong.narrow) vt = Math.min(vt, toE > 3 ? need(0, toE - 3) * 0.8 : 0);
               if (every && toE < 35 && !B.wrong.narrowInd) {
-                exLook('mirror');
                 if (toE < 14) exLook('shL');
                 if (P.ind !== -1) playerAction('indL');
               }
@@ -822,20 +820,14 @@ window.BOT = {
         if (T && T.corner && !this.ck && P.e === T.I.B && !P.jx && P.dir === T.I.iB) {
           const ds = T.I.stopS - T.I.B.lane[T.I.iB].project(P.x, P.z).s;
           vt = Math.min(vt, ds > 0.3 ? Math.min(ms(12), Math.sqrt(2 * 0.9 * ds)) : 0);
-          if (every) {
-            exLook('mirror');
-            if (P.ind !== 1) playerAction('indR');
-          }
+          if (every && P.ind !== 1) playerAction('indR');
           if (ds < 0.8 && P.v < 0.05) this.ck = { ph: 'gearR', t: 0 };
         }
         const halt = T && T.type === 'halt' && !P.jx;
         this.haltV = halt ? Math.max(0, Math.min(this.haltV ?? P.v, P.v) - 1.5 * DT) : null;
         if (halt) {
           vt = Math.min(vt, this.haltV);
-          if (every) {
-            exLook('mirror');
-            if (P.ind !== 1) playerAction('indR');
-          }
+          if (every && P.ind !== 1) playerAction('indR');
         }
         if (B.wrong.speed && P.e && P.e.zone) vt = ms(48);
         if (B.wrong.vb && P.e && P.e.vb && !P.jx) vt = ms(24);
@@ -871,14 +863,12 @@ window.BOT = {
             })();
           if (pullsOut) {
             const side = EX.pullOut?.side ?? -1;
-            if (!B.wrong.pullMir) exLook('mirror');
             if (!B.wrong.pullInd && P.ind !== side) playerAction(side < 0 ? 'indL' : 'indR');
             if (looking > 1.2 && !B.wrong.pullSh) exLook(side < 0 ? 'shL' : 'shR');
           } else if (turnAhead) {
             const w = signalSide(turnAhead);
             const sk = (B.wrong.shSide ? -w : w) < 0 ? 'shL' : 'shR';
             const W2 = B.wrong;
-            if (!W2.mir) exLook('mirror');
             if (W2.shPreInd && P.ind !== w && !B.shPre) {
               exLook(w < 0 ? 'shL' : 'shR');
               B.shPre = true;
@@ -910,12 +900,8 @@ window.BOT = {
             playerAction('indR');
           if (n && n.type === 'roundabout' && d < 60 && P.ind !== 0 && !P.jx && !B.wrong.rbind)
             playerAction(P.ind < 0 ? 'indL' : 'indR');
-          if (T && T.type === 'park') {
-            exLook('mirror');
-            if (P.ind !== 1) playerAction('indR');
-          }
+          if (T && T.type === 'park' && P.ind !== 1) playerAction('indR');
           if (lcQ && EX.started && !B.wrong.lc) {
-            exLook('mirror');
             if (P.ind !== lcQ.side) playerAction(lcQ.side < 0 ? 'indL' : 'indR');
             if (lcQ.d < P.v * 1.6 + 4) exLook(lcQ.side < 0 ? 'shL' : 'shR');
           }
@@ -984,17 +970,11 @@ window.BOT = {
       );
       const dist = uStop - G.u;
       vt = dist > 0.3 ? Math.min(ms(11), Math.sqrt(2 * 0.9 * dist)) : 0;
-      if (this.i % 20 === 0) {
-        exLook('mirror');
-        if (P.ind !== 1 && !W.parkInd) playerAction('indR');
-      }
+      if (this.i % 20 === 0 && P.ind !== 1 && !W.parkInd) playerAction('indR');
       if (dist < 0.4 && P.v < 0.05) set('gearR');
     } else if (K.ph === 'gearR') {
       if (K.t > 0.3 && P.gear !== 'R' && this.i % 10 === 0) playerAction('gear');
-      if (!W.parkLook && K.t > 0.6) {
-        exLook('shR');
-        exLook('mirror');
-      }
+      if (!W.parkLook && K.t > 0.6) exLook('shR');
       if (!W.parkLook && K.t > 1.0) exLook('shL');
       wheelT = WHEEL_MAX;
       if (P.gear === 'R' && K.t > 1.3 && Math.abs(P.wheel - WHEEL_MAX) < 0.4) set('r1');
@@ -1082,10 +1062,7 @@ window.BOT = {
       wheelT = Math.atan((2 * CAR.L * Math.sin(Math.atan2(-right, far) - askew)) / far) * CAR.ratio;
       const free = !this.lead([[P.x + c * 6, P.z + s * 6, 6]], 0).w;
       vt = dist > 0.1 && free ? Math.min(ms(20), Math.sqrt(1.8 * dist)) : 0;
-      if (this.i % 20 === 0) {
-        exLook('mirror');
-        if (P.ind !== 1 && !W.parkInd) playerAction('indR');
-      }
+      if (this.i % 20 === 0 && P.ind !== 1 && !W.parkInd) playerAction('indR');
       if (dist <= 0.1 && P.v < 0.05) set('look');
     } else if (K.ph === 'look' || K.ph === 'lookOut') {
       if (P.gear !== gear && K.t > 0.3 && this.i % 10 === 0) playerAction('gear');
@@ -1133,10 +1110,7 @@ window.BOT = {
     };
     if (K.ph === 'gearR') {
       if (K.t > 0.3 && P.gear !== 'R' && this.i % 10 === 0) playerAction('gear');
-      if (!W.revLook && K.t > 0.6) {
-        exLook('mirror');
-        exLook('shR');
-      }
+      if (!W.revLook && K.t > 0.6) exLook('shR');
       if (!W.revLook && K.t > 1.0) exLook('shL');
       if (P.gear === 'R' && K.t > 1.3 && siteClear(I)) set('rev');
     } else if (K.ph === 'rev') {

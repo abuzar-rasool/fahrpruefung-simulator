@@ -79,8 +79,6 @@ export function playerReset(x, z, h, v) {
     brakeRelT: 99,
     autoHold: false,
     holdGear: 'D',
-    cruise: false,
-    cruiseV: 0,
     gear: 'D',
     hand: !v,
     ind: 0,
@@ -147,24 +145,25 @@ export function playerReset(x, z, h, v) {
     wiper: !!P.wiper,
     grind: 0,
     demo: false,
+    haz: false,
+    backKey: false,
+    backHold: 0,
+    brakeHeld: false,
+    stoodT: 0,
   });
   P.navEv.length = 0;
   parkAround(P);
 }
 
 export function playerAction(act) {
+  if (act === 'gear' || act === 'gearUp' || act === 'gearDn') P.backKey = false;
   if (act === 'indL') P.ind = P.ind === -1 ? 0 : -1;
   else if (act === 'indR') P.ind = P.ind === 1 ? 0 : 1;
+  else if (act === 'hazard') P.haz = !P.haz;
   else if (act === 'hand') P.hand = !P.hand;
   else if (act === 'lights') P.lights = !P.lights;
   else if (act === 'wiper') P.wiper = !P.wiper;
-  else if (act === 'cruise') {
-    if (P.manual || P.gear !== 'D' || P.hand) P.cruise = false;
-    else {
-      P.cruise = !P.cruise;
-      if (P.cruise) P.cruiseV = Math.max(P.v, 10 / 3.6);
-    }
-  } else if (act === 'gear') {
+  else if (act === 'gear') {
     if (P.manual) {
       if (P.clutch > 0.7) P.mg = P.mg === 0 ? 1 : 0;
       else P.gearDenied = 1.2;
@@ -279,15 +278,6 @@ const rollingDrag = (sp) => 0.00029 * sp * sp + 0.11;
 const coastingDrag = (sp, gear) => (0.18 + 0.5 / gear + 0.006 * sp) * clamp((sp - 2) / 1.5, 0, 1);
 const enginePull = (sp) => Math.min(3.4, 60 / Math.max(sp, 1));
 
-function holdThrottle(sp) {
-  const drag = rollingDrag(sp);
-  const pull = enginePull(sp);
-  const base = drag / pull;
-  if (base >= 0.18) return clamp(base, 0, 0.69);
-  const coast = coastingDrag(sp, P.gearNo || 1);
-  return clamp((drag + coast) / (pull + coast / 0.18), 0, 0.18);
-}
-
 function keyboardThrottle(limit, sp) {
   if (!(limit > 0 && Number.isFinite(limit))) return 0.69;
   const normal = clamp(0.32 + limit * 0.008, 0.38, 0.72);
@@ -350,8 +340,6 @@ export function playerStep(dt, opt, ctl) {
   )
     P.hand = false;
   const holdAllowed = !P.manual && !P.hand && !opt.inTask && P.gear === 'D';
-  if (P.manual || P.hand || opt.inTask || P.gear !== 'D' || brkKey || brkA != null || opt.emergencyStop)
-    P.cruise = false;
   if (!holdAllowed || P.gear !== P.holdGear || gasKey || gasA != null) P.autoHold = false;
   else if (brkKey && brkA == null && Math.abs(P.sv) < 0.08) {
     P.autoHold = true;
@@ -372,15 +360,6 @@ export function playerStep(dt, opt, ctl) {
       target += ((opt.turnDrag > 0 ? 0 : 0.055) - target) * smooth01((opt.turnLoad - 1.1) / 2.2);
     const rate = gentle ? (P.throttle < 0.22 ? 0.78 : 0.72) : (P.throttle < 0.3 ? 1.5 : 0.55) + (kick ? 2.5 : 0);
     P.throttle += clamp(target - P.throttle, -2.2 * dt, rate * dt);
-  } else if (P.cruise && !brkKey && brkA == null) {
-    const spNow = Math.abs(P.sv);
-    const targetV = opt.speedLimit > 0 && Number.isFinite(opt.speedLimit) ? opt.speedLimit / 3.6 : P.cruiseV || spNow;
-    const gap = targetV - spNow;
-    let target =
-      gap <= 0 ? holdThrottle(spNow) * (1 - smooth01(-gap / 0.35)) : Math.min(0.69, holdThrottle(spNow) + gap * 0.22);
-    if (opt.turnLoad > 0 && !opt.kerb)
-      target += ((opt.turnDrag > 0 ? 0 : 0.055) - target) * smooth01((opt.turnLoad - 1.1) / 2.2);
-    P.throttle += clamp(target - P.throttle, -2.2 * dt, 0.72 * dt);
   } else if (opt.speedHelp && !brkKey && !P.manual && P.gear === 'D' && Math.abs(P.sv) > SPEED_HELP.minSpeed) {
     P.gasOffT = (P.gasOffT || 0) + dt;
     const holdWeight = 1 - smooth01((P.gasOffT - SPEED_HELP.holdTime) / SPEED_HELP.fadeTime);
