@@ -9,6 +9,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
 
 ### Fixed
+- **The drive waits for your answer.** While the question about statistics or "Please turn your device sideways" is on the screen, time, traffic and examiner stand still. Before, you could get a mistake before you could drive.
 - **Streets that split in two.** Oncoming cars now have more room where a street splits into two one-way streets. Before, they could touch there.
 - **Very short streets.** There is more room to stop between two junctions that lie close together.
 - **Demo drive before a short street.** It waits before the junction when the car in front cannot drive on. Before, it could stop in the middle of the junction.
@@ -16,6 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Signs at night are easy to read.** Under a lamp or in your headlights, a sign was so bright that its picture faded. Now it is about as bright as by day.
 
 ### Kurz auf Deutsch
+- **Die Fahrt wartet auf deine Antwort.** Solange die Frage zur Statistik oder „Bitte das Gerät quer halten“ zu sehen ist, stehen Zeit, Verkehr und Prüfer still. Vorher konntest du einen Fehler bekommen, bevor du fahren konntest.
 - **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Straßen, die sich teilen.** Entgegenkommende Autos haben jetzt mehr Platz, wo sich eine Straße in zwei Einbahnstraßen teilt. Vorher konnten sie sich dort berühren.

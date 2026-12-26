@@ -9,6 +9,7 @@ import { remapKey } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
 import { testFromHere } from '../ui/test-here.js';
+import { driveCovered } from './interrupts.js';
 import { bindTouch } from './touch.js';
 
 export function bindInput() {
@@ -46,6 +47,7 @@ export function bindInput() {
       crashMain();
       return;
     }
+    if (SIM.state === 'drive' && driveCovered()) return;
     if (c === 'Escape' || (c === 'KeyP' && keyUnused(c) && SIM.state !== 'menu')) {
       const subOpen = ['settings', 'help', 'start', 'freeSpot'].some((id) => {
         const el = document.getElementById(id);
