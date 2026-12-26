@@ -4,6 +4,19 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Buses and cars no longer vanish in front of you.** A bus drives on at the end of its street and turns like other cars. Before, it was suddenly gone. Buses, trams and cars down your street come and go only from 300 m away. A parked car that pulls out keeps its shape and colour. On a slow computer you see parked cars from 260 m, not from 150 m.
+- **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
+- **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
+
+### Kurz auf Deutsch
+- **Busse und Autos verschwinden nicht mehr vor dir.** Ein Bus fährt am Ende seiner Straße weiter und biegt ab wie andere Autos. Vorher war er plötzlich weg. Busse, Bahnen und Autos in deiner Straße kommen und gehen erst ab 300 m Entfernung. Ein geparktes Auto, das losfährt, behält Form und Farbe. Auf einem langsamen Computer siehst du parkende Autos ab 260 m, nicht erst ab 150 m.
+- **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
+
+## 2.8.0 (2026-12-26)
+
+[FaazAbidi](https://github.com/FaazAbidi) made the two sides of the Autobahn, the wider view, the brighter pavement and fairer rules for signals and brakes. Thank you!
+
 ### Better
 - **Side streets are easier to see.** The pavement is brighter than the road now, also in rain, and the kerb stands out. You see earlier where a street begins.
 - **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
@@ -13,8 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Statistics.** If you agreed, a drive also sends how long your computer needs for a picture and how often the picture quality changed. This shows us what is slow.
 
 ### Fixed
-- **Buses and cars no longer vanish in front of you.** A bus drives on at the end of its street and turns like other cars. Before, it was suddenly gone. Buses, trams and cars down your street come and go only from 300 m away. A parked car that pulls out keeps its shape and colour. On a slow computer you see parked cars from 260 m, not from 150 m.
-- **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
+- **The Autobahn has two separate sides in Paderborn and Bamberg.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are. Offenbach and Frankfurt follow with their next map.
 - **Brake at the junction before.** You no longer get a right-of-way mistake at one junction because a car braked for you at the junction before.
 - **Stopping in time.** You no longer get a serious mistake when you stop just before the way of somebody who goes first, for example after a curve or in the middle of a left turn. Driving in front of them still counts.
 - **Houses come after a bad connection.** When a download failed once, some streets stayed without houses, lamps and trees. Now the game asks again.
@@ -25,17 +37,22 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars behind a short street.** In the practice town, other cars see you in time behind a very short street. They no longer brake hard there, and you no longer get a give-way mistake for it.
 - **Joining the Autobahn.** While you are still slow after joining, fast cars stay in the left lane. They no longer move in behind you and brake hard. The demo drive finds a gap when it had to stop at the end of the acceleration lane.
 - **Signal for a lane or fork behind a junction.** Oncoming cars no longer brake hard because they think that you turn at this junction. You get no mistake for this signal when the examiner asked for it.
+- **People at tram stops.** Waiting passengers no longer appear out of nowhere at the edge of your view.
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
+### Known faults
+- **Autobahn in Offenbach and Frankfurt.** In some places a crash barrier still stands in the left lane.
+- **Streets that split, and very short streets.** Two cars can touch there. The repair is in work.
+- **Autobahn exit in the demo drive.** The car jumps about 10 metres ahead there. When you drive yourself, this does not happen.
+
 ### Kurz auf Deutsch
-- **Busse und Autos verschwinden nicht mehr vor dir.** Ein Bus fährt am Ende seiner Straße weiter und biegt ab wie andere Autos. Vorher war er plötzlich weg. Busse, Bahnen und Autos in deiner Straße kommen und gehen erst ab 300 m Entfernung. Ein geparktes Auto, das losfährt, behält Form und Farbe. Auf einem langsamen Computer siehst du parkende Autos ab 260 m, nicht erst ab 150 m.
 - **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.
 - **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
 - **Karte beim freien Fahren ohne blaue Linie.** Sie sah wie eine Route aus, war aber nur die Straße, auf der du gerade fährst.
 - **Statistik.** Hast du zugestimmt, sendet eine Fahrt auch, wie lange dein Computer für ein Bild braucht und wie oft die Bildqualität wechselte. So sehen wir, was langsam ist.
-- **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
+- **Die Autobahn hat in Paderborn und Bamberg zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind. Offenbach und Frankfurt folgen mit ihrer nächsten Karte.
 - **Bremsen an der Kreuzung davor.** Du bekommst an einer Kreuzung keinen Vorfahrtsfehler mehr, weil ein Auto an der Kreuzung davor für dich bremsen musste.
 - **Rechtzeitig anhalten.** Es ist kein schwerer Fehler mehr, wenn du kurz vor dem Weg von jemandem anhältst, der Vorfahrt hat, zum Beispiel nach einer Kurve oder beim Linksabbiegen. Vor ihm zu fahren, zählt weiterhin.
 - **Häuser kommen auch bei schlechter Verbindung.** Schlug ein Download einmal fehl, blieben manche Straßen ohne Häuser, Laternen und Bäume. Jetzt fragt das Spiel noch einmal.
@@ -46,6 +63,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Autos hinter einer kurzen Straße.** In der Übungsstadt sehen dich andere Autos hinter einer sehr kurzen Straße rechtzeitig. Sie bremsen dort nicht mehr stark, und du bekommst dafür keinen Vorfahrtsfehler mehr.
 - **Auffahren auf die Autobahn.** Bist du nach dem Einfädeln noch langsam, bleiben schnelle Autos links. Sie wechseln nicht mehr hinter dich und bremsen dann stark. Die Demofahrt findet eine Lücke, wenn sie am Ende des Beschleunigungsstreifens halten musste.
 - **Blinken für Fahrstreifen oder Gabelung hinter einer Kreuzung.** Der Gegenverkehr bremst nicht mehr stark, weil er denkt, dass du an dieser Kreuzung abbiegst. Hat der Prüfer es angesagt, ist dieses Blinken kein Fehler.
+- **Leute an der Straßenbahnhaltestelle.** Wartende Fahrgäste tauchen nicht mehr plötzlich am Rand deines Blickfelds auf.
+- **Startseite auf dem Handy.** Ein schneller Tipp auf eine Antwort zählt immer. Vorher bewegte sich die Seite noch, und der Tipp ging daneben oder traf die andere Antwort.
+- **Bekannte Fehler.** Auf der Autobahn in Offenbach und Frankfurt steht an manchen Stellen noch eine Leitplanke im linken Fahrstreifen. Wo sich eine Straße teilt und in sehr kurzen Straßen können sich zwei Autos berühren. In der Demofahrt springt das Auto an der Autobahnausfahrt etwa 10 Meter nach vorn. Fährst du selbst, passiert das nicht.
 
 ## 2.7.0 (2026-12-26)
 
