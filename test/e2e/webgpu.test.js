@@ -157,3 +157,81 @@ test('when WebGPU cannot start the game goes on with WebGL and without an error'
   ]);
   assert.deepEqual(g.errors, []);
 });
+
+const standOnAStraightStreet = async () => {
+  startDrive('free');
+  const straight = (e) => Math.abs(e.poly.turn(0, e.len)) < 0.05;
+  const plain = (e) => e.kind === 'town' && e.center && e.sw > 1 && !e.mid && !e.levels && !e.bike && !e.bay && !e.cs;
+  const near = (e) => e.poly.project(P.x, P.z).dist;
+  const street = MAP.edgeList
+    .filter((e) => plain(e) && e.core.len > 60 && straight(e))
+    .sort((a, b) => near(a) - near(b))[0];
+  startSimDrive('free', true, { edgeId: street.id, dir: 0, s: 15, hold: true });
+  for (let tries = 0; tries < 200 && !streamIdle(); tries++) {
+    render();
+    await new Promise((next) => setTimeout(next, 50));
+  }
+  return street.id;
+};
+
+const lightOfTheRoad = async ([id, time, weather]) => {
+  Object.assign(SIM.opt, { time, weather });
+  Object.assign(SIM.cond, { time, weather });
+  envApply();
+  for (let k = 0; k < 5; k++) {
+    render();
+    await new Promise((next) => setTimeout(next, 50));
+  }
+  scene.traverse((o) => {
+    if (o.geometry && !o.name.startsWith('sheet_')) o.visible = false;
+  });
+  render();
+  const shown = renderer.domElement;
+  const copy = document.createElement('canvas');
+  Object.assign(copy, { width: shown.width, height: shown.height });
+  const picture = copy.getContext('2d', { willReadFrequently: true });
+  picture.drawImage(shown, 0, 0);
+  const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const lightAt = (x, y, z) => {
+    const at = camera.position.clone().set(x, y, z).project(camera);
+    const pixel = picture.getImageData(((at.x + 1) / 2) * copy.width, ((1 - at.y) / 2) * copy.height, 1, 1).data;
+    return 0.2126 * linear(pixel[0]) + 0.7152 * linear(pixel[1]) + 0.0722 * linear(pixel[2]);
+  };
+  const { poly, hw } = MAP.edges[id];
+  const from = poly.project(P.x, P.z).s;
+  const share = (part, off, y) => {
+    const lights = Array.from({ length: 41 }, (_, k) => {
+      const q = poly.at(from + 8 + k / 4);
+      return lightAt(q.x - q.dz * off, y, q.z + q.dx * off);
+    }).sort((a, b) => a - b);
+    return lights[Math.floor(part * 40)];
+  };
+  return {
+    road: share(0.5, hw / 2, 0),
+    pavement: share(0.5, hw + 0.7, 0.13),
+    kerb: share(0.5, hw + 0.09, 0.135),
+    line: share(0.95, 0, 0.02),
+  };
+};
+
+for (const [name, option] of [
+  ['WebGL', '&webgpu=0'],
+  ['WebGPU', ''],
+])
+  test(
+    `${name}: road, pavement, kerb and white line differ in brightness, dry and wet`,
+    { timeout: 300000 },
+    async (t) => {
+      if (!option && !(await game.hasWebGPU())) return t.skip('No WebGPU adapter on this device');
+      const g = await game('?town=offenbach&city=1&route=exam&time=tag&weather=klar&nointro&seed=7&mute' + option);
+      const street = await g.page.evaluate(standOnAStraightStreet);
+      for (const weather of ['klar', 'regen']) {
+        const light = await g.page.evaluate(lightOfTheRoad, [street, 'tag', weather]);
+        const seen = `${weather}: ${JSON.stringify(light)}`;
+        assert.ok(light.pavement > 1.4 * light.road, `the pavement looks like the road, ${seen}`);
+        assert.ok(light.kerb > 1.1 * light.pavement, `the kerb is lost beside the pavement, ${seen}`);
+        assert.ok(light.line > 1.2 * light.pavement, `the pavement is as bright as a white line, ${seen}`);
+      }
+      assert.deepEqual(g.errors, []);
+    },
+  );

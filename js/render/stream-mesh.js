@@ -20,12 +20,12 @@ const WALK_W = { zone: 2.0, town: 2.0, main: 2.2 };
 const SURFACE = { zone: 'zone', town: 'asph', main: 'asph', land: 'asph', ramp: 'ab', motorway: 'ab' };
 export const ROAD_COLOURS = {
   asph: 0x45484e,
-  zone: 0x52555b,
+  zone: 0x45484e,
   ab: 0x3e4147,
   cobbles: 0x6c6a66,
   paving: 0x77746e,
   walk: 0xa6a29a,
-  kerb: 0x9b9790,
+  kerb: 0xbfbbb3,
   kerbV: 0x7b7871,
   white: 0xe9e8e3,
 };
