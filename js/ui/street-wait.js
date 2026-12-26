@@ -11,11 +11,6 @@ const FADE_MS = 650;
 const root = document.documentElement;
 let next = null;
 
-function paint() {
-  const { done, total } = STREET.state;
-  if (next) $('bootFill').style.transform = `scaleX(${(done / total).toFixed(3)})`;
-}
-
 function cover() {
   const boot = $('boot');
   root.classList.add('booting', 'boot-pic');
@@ -36,12 +31,11 @@ function uncover() {
   uiSfx('reveal');
 }
 
-export function whenStreetComplete(run) {
-  if (STREET.state.whole) return run();
+export function whenDrivable(run) {
+  if (STREET.state.drivable) return run();
   const covered = !!next;
   next = run;
   if (!covered) cover();
-  paint();
 }
 
 export function bindStreetWait() {
@@ -54,10 +48,8 @@ export function bindStreetWait() {
   busOn('streetShown', show);
   busOn('driveStart', show);
   busOn('streetPart', () => {
-    paint();
-    if (!STREET.state.whole) return;
-    root.dataset.street = 'complete';
-    if (!next) return;
+    if (STREET.state.whole) root.dataset.street = 'complete';
+    if (!next || !STREET.state.drivable) return;
     const run = next;
     next = null;
     run();

@@ -126,7 +126,6 @@
     over = true;
     root.classList.add('boot-ready');
     say('Geladen', 'Loaded');
-    paint(1);
   });
   window.addEventListener('glowlane:fail', fail);
   window.addEventListener('error', (ev) => ev.target instanceof HTMLScriptElement && fail(), true);
