@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { counterLane } from '../../js/core/counter-lane.js';
 import { CITIES } from '../../js/data/cities.js';
 import { MAP, sigState } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
@@ -9,7 +10,7 @@ import { boxWay, startBox } from '../../js/sim/box-task.js';
 import { startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
+import { RIDER, TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
 import { useTown } from '../helpers/district.js';
 import { gameBot } from '../helpers/testbot.js';
 
@@ -173,6 +174,44 @@ test('the test bot stays behind a cyclist before it turns right', () => {
     }
   }
   assert.ok(driven >= 9, `only ${driven} places`);
+});
+
+const COMING = { ahead: 36, pace: 4.5, street: 50, places: 2 };
+
+function turnsTowardsCyclists() {
+  const list = MAP.nodeList
+    .filter((n) => n.type !== 'roundabout' && n.type !== 'pass')
+    .flatMap((n) => n.conns || [])
+    .filter((c) => !c.bike && !c.closed && !c.far && !c.appr && c.turn !== 'straight' && counterLane(c.out))
+    .filter((c) => plainLane(c.in, c.inIdx) && c.out.lane[c.outIdx].len > COMING.street)
+    .filter((c) => [15, 30, 45].every((at) => Math.abs(c.out.core.turn(0, at)) < 0.1));
+  return list.filter((_, i) => i % Math.ceil(list.length / COMING.places) === 0);
+}
+
+function meetsCyclistAfterTurn(c) {
+  const bot = botBefore(c);
+  const rider = Object.assign(mkVeh('bike'), { v: COMING.pace, vb: COMING.pace, carLane: true, lo: RIDER.lane });
+  let comes = false;
+  bot.run(() => {
+    if (!comes && P.jx) placeOnLane(rider, c.out, 1 - c.outIdx, counterLane(c.out).len - COMING.ahead);
+    comes ||= !!P.jx;
+    Object.assign(TR, { veh: comes ? [rider] : [], peds: [], parked: [] });
+    const ahead = (rider.x - P.x) * Math.cos(P.h) + (rider.z - P.z) * Math.sin(P.h);
+    return !!EX.crash || (P.e === c.out && !P.jx && ahead < -P.len);
+  }, LONGEST);
+  return EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+}
+
+test('the test bot slows down for a cyclist who may come towards it behind a turn into a one-way street', () => {
+  let met = 0;
+  for (const { id } of CITIES) {
+    useTown(id, 1);
+    for (const c of turnsTowardsCyclists()) {
+      met++;
+      assert.deepEqual(meetsCyclistAfterTurn(c), [], `${id} ${c.id}`);
+    }
+  }
+  assert.ok(met >= 10, `only ${met} meetings`);
 });
 
 const TO_THE_BAY = { runUp: 45, look: 5, seconds: 150 };
