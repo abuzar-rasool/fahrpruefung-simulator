@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bothEnds, joinRecords, runFile, setting, whyRun } from '../../tools/logic_tests.js';
+import { changedPart, functionsIn, neverRan, partsOf } from '../../tools/code_parts.js';
+import { bothEnds, runFile } from '../../tools/logic_tests.js';
+import { innermost, pageInputs, segmentsOf, sourceMapper } from '../../tools/page_parts.js';
+import { joinRecords, namedIdle, neededTests, passStore, setting, whyRun } from '../../tools/passes.js';
 import { mayStart } from '../../tools/shared_cores.js';
 
 function sandbox(files) {
@@ -113,4 +116,145 @@ test('quick run: short tests and long drives start side by side, so the first an
     [next(), next(), next(), next()].map((job) => job.test),
     ['50 s', '1 s', '20 s', '3 s'],
   );
+});
+
+const CODE = `import { base } from './base.js';
+const SPEED = 50;
+export function limit(town) {
+  return town ? SPEED : base();
+}
+export const rare = (a) => a.map((x) => x + 1);
+function unused() {}
+export const car = { stop() { return 0; }, go: async () => 1 };
+`;
+
+function afterUse(ran) {
+  const { functions } = functionsIn(CODE);
+  const idle = functions.filter((fn) => !ran.includes(fn.id)).map((fn) => [fn.start, fn.end]);
+  const names = new Set([...neverRan(functions, idle)].map((fn) => fn.id));
+  return (from, to) => {
+    assert.ok(CODE.includes(from), from);
+    return changedPart(partsOf(CODE), partsOf(CODE.replace(from, to)), names);
+  };
+}
+
+test('chosen tests: a change inside a function runs only the tests that called this function', () => {
+  const change = afterUse(['limit']);
+  assert.equal(change('return town ? SPEED', 'return !town ? SPEED'), 'limit');
+  assert.equal(change('x + 1', 'x + 2'), null);
+  assert.equal(change('return 0', 'return 9'), null);
+  assert.equal(change('function unused() {}', 'function unused() {}\nfunction added() {}'), null);
+  assert.equal(change('export const rare', 'const more = () => 3;\nexport const rare'), null);
+});
+
+test('chosen tests: a change outside of functions, or one that every user of the file feels, runs them all', () => {
+  const change = afterUse(['limit']);
+  for (const [from, to] of [
+    ['SPEED = 50', 'SPEED = 30'],
+    ["'./base.js'", "'./other.js'"],
+    ['go: async', 'leave: async'],
+    ['stop()', 'halt()'],
+    ['export function limit', 'function limit'],
+    ['function unused() {}', ''],
+    ['function unused() {}', 'function fetch() {}'],
+    ['const SPEED = 50;\n', ''],
+  ])
+    assert.ok(change(from, to), `${from} to ${to}`);
+  const moved = CODE.replace('const SPEED = 50;\n', '').replace(
+    'function unused',
+    'const SPEED = 50;\nfunction unused',
+  );
+  const { functions } = functionsIn(CODE);
+  assert.ok(changedPart(partsOf(CODE), partsOf(moved), new Set(functions.map((fn) => fn.id))), 'another order');
+});
+
+test('chosen tests: V8 says which functions of a real test never ran, in every process of the test', async () => {
+  const { passed, records, output } = await runFile('unit/bounds.test.js');
+  assert.ok(passed, output);
+  const pass = namedIdle(joinRecords(records, setting()));
+  assert.deepEqual(pass.uncertain, []);
+  const [file, names] = Object.entries(pass.idle).find(([, never]) => never.size);
+  assert.ok(file.startsWith('js/'));
+  const { functions } = functionsIn(fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'));
+  assert.ok(names.size < functions.length + 1);
+  const record = (idle) => ({ inputs: { 'code js/a.js': 'x' }, env: {}, uncertain: [], children: 0, idle });
+  const both = [
+    { ...record({ 'js/a.js': [['1-5', '7-9']] }), children: 1 },
+    record({ 'js/a.js': [['7-9'], ['7-9', '1-5']] }),
+  ];
+  assert.deepEqual([...joinRecords(both, '').idle['js/a.js']], ['7-9']);
+  assert.deepEqual(
+    [...joinRecords([both[0], record({})], '').idle['js/a.js']],
+    [],
+    'no answer means that it may have run',
+  );
+});
+
+test('chosen tests: a function of the built page counts as unused only when none of its pieces ever ran', () => {
+  const text = 'function a() { return 1; }\nfunction b() { return 2; }\nfunction c() { return 3; }\n';
+  const code = 'function x(){return 1}function y(){return 2+3}';
+  const map = { sources: ['js/sim/made-up.js'], sourcesContent: [text], mappings: 'AAAA,aACE,sBACA,EACA' };
+  const at = segmentsOf(map.mappings).map(({ column, from }) => [column, ...from]);
+  assert.deepEqual(at, [
+    [0, 0, 0],
+    [13, 1, 2],
+    [35, 2, 2],
+    [37, 3, 2],
+  ]);
+  const pieces = 'AAAA,uBCAA';
+  assert.equal(segmentsOf(pieces)[1].source, 1);
+  const real = { ...map, mappings: 'AAAA,sBACA,aAAA,EACA' };
+  const used = (idle) => [...sourceMapper({ code, map: real, folder: process.cwd() })([idle]).get('js/sim/made-up.js')];
+  const second = [22, code.length];
+  assert.deepEqual(used([[0, 22], second]), ['a', 'b', 'c']);
+  assert.deepEqual(used([second]), ['b', 'c']);
+  assert.deepEqual(used([[0, 22]]), ['a'], 'c was put into b, so it ran with b');
+  const holder = innermost([
+    { start: 0, end: 10 },
+    { start: 2, end: 5 },
+  ]);
+  assert.deepEqual([holder(1).end, holder(3).end, holder(5).end, holder(12)], [10, 5, 10, null]);
+});
+
+test('chosen tests: a browser test runs always when its pages cannot be followed or a file has no single source', () => {
+  const pass = { inputs: {}, idle: {}, uncertain: [], env: { HOME: 'x' } };
+  const page = { uncertain: [], scripts: [] };
+  const why = (inputs, pages = [page]) => pageInputs({ ...pass, inputs }, pages, new Map()).uncertain;
+  assert.deepEqual(why({ 'content index.html': 'x', 'content node_modules/a/b.js': 'y' }), []);
+  assert.equal(why({}, []).length, 1);
+  assert.equal(why({}, [page, { uncertain: ['a page crashed'], scripts: [] }]).length, 1);
+  assert.equal(why({ 'content dist/sw.js': 'x' }).length, 1);
+  assert.equal(why({ 'content dist/assets/new.js': 'x' }).length, 1);
+  assert.deepEqual(why({ 'content dist/boot.js': 'x' }), []);
+  assert.ok(
+    'content public/boot.js' in
+      pageInputs({ ...pass, inputs: { 'content dist/boot.js': 'x' } }, [page], new Map()).inputs,
+  );
+});
+
+test('chosen tests: what one run stored is found again, together with older runs, and an unknown test runs', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'glowlane-store-'));
+  const pass = (value) => ({
+    setting: setting(),
+    inputs: { 'content package.json': value },
+    idle: {},
+    env: {},
+    uncertain: [],
+  });
+  const today = passStore(path.join(folder, 'today'), 4);
+  const older = passStore(path.join(folder, 'older'), 4);
+  const real = JSON.parse(JSON.stringify(pass('')));
+  real.inputs = { 'kind js': 'folder' };
+  older.add('unit/a.test.js', real);
+  today.add('unit/a.test.js', pass('another'));
+  const needed = (...stores) =>
+    neededTests(
+      ['unit/a.test.js', 'unit/b.test.js'],
+      stores.map((s) => s.folder),
+    ).map((n) => n.test);
+  assert.deepEqual(needed(today), ['unit/a.test.js', 'unit/b.test.js']);
+  assert.deepEqual(needed(today, older), ['unit/b.test.js']);
+  today.take(older);
+  assert.deepEqual(needed(today), ['unit/b.test.js']);
+  fs.rmSync(folder, { recursive: true });
 });

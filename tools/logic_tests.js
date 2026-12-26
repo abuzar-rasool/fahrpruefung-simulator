@@ -2,119 +2,69 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { logicFiles, logicTimes } from './ci_plan.js';
+import { CHECKS, logicFiles, logicTimes } from './ci_plan.js';
 import { sharedCores } from './shared_cores.js';
-import { digest, envInput, readInput } from './test_inputs.js';
+import { inputReader, joinRecords, namedIdle, passStore, setting, whyRun } from './passes.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TRACKER = path.join(import.meta.dirname, 'test_inputs.js');
 const KEPT_PASSES = 12;
 const SLOW_SECONDS = 30;
+const SHOWN_SECONDS = 5;
 const HANGS_MS = 30 * 60000;
 const USAGE = `node tools/logic_tests.js <command> [test files]
   all     run every logic test and remember what each passed one has read
   quick   run only the tests that read something that changed since they last passed
-  list    show what quick would run and why`;
+  list    show what quick would run and why
+  online  run the named tests in CI and keep what they read in the folder GLOWLANE_RECORDS`;
 
 export function sharedFolder() {
   const git = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim();
   return path.join(path.resolve(ROOT, git), 'glowlane-tests');
 }
 
-export function setting() {
-  const { type, imports, exports } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const runtime = [
-    process.version,
-    process.platform,
-    process.arch,
-    process.env.TZ,
-    process.env.LANG,
-    process.env.LC_ALL,
-  ];
-  return digest(JSON.stringify([runtime, type, imports, exports, fs.readFileSync(TRACKER, 'utf8')]));
-}
-
-function inputReader() {
-  const known = new Map();
-  return (input) => {
-    if (!known.has(input)) {
-      const at = input.indexOf(' ');
-      known.set(input, readInput(input.slice(0, at), input.slice(at + 1)));
-    }
-    return known.get(input);
-  };
-}
-
-export function changedInput(pass, now, read = inputReader()) {
-  if (pass.setting !== now) return 'another Node version or setting';
-  if (pass.uncertain.length) return pass.uncertain[0];
-  for (const [name, value] of Object.entries(pass.env)) if (envInput(name) !== value) return `setting ${name}`;
-  for (const [input, value] of Object.entries(pass.inputs))
-    if (read(input) !== value) return input.replace(/^\S+ /, '') + ' changed';
-  return null;
-}
-
-export function whyRun(passes, now, read) {
-  const reasons = passes.map((pass) => changedInput(pass, now, read));
-  if (reasons.includes(null)) return null;
-  return reasons[0] ?? 'never passed here';
-}
-
-export function joinRecords(records, now) {
-  const joined = { setting: now, inputs: {}, env: {}, uncertain: [], cpu: 0, memory: 0 };
-  let children = 0;
-  for (const r of records) {
-    for (const [input, value] of Object.entries(r.inputs)) {
-      if ((joined.inputs[input] ??= value) !== value) joined.uncertain.push(`${input} changed during the test`);
-    }
-    Object.assign(joined.env, r.env);
-    joined.uncertain = joined.uncertain.concat(r.uncertain);
-    children += r.children;
-    joined.cpu += r.cpu;
-    joined.memory = Math.max(joined.memory, r.memory);
-  }
-  if (records.length !== children + 1) joined.uncertain.push('starts a program that is not followed');
-  return joined;
-}
-
-function passStore(folder) {
-  fs.mkdirSync(folder, { recursive: true });
-  const fileOf = (test) => path.join(folder, test.replace(/\W+/g, '-') + '.json');
-  const read = (test) => {
-    try {
-      return JSON.parse(fs.readFileSync(fileOf(test), 'utf8'));
-    } catch {
-      return [];
-    }
-  };
-  const add = (test, pass) => {
-    const same = JSON.stringify(pass.inputs);
-    const passes = [pass, ...read(test).filter((p) => JSON.stringify(p.inputs) !== same)].slice(0, KEPT_PASSES);
-    const draft = `${fileOf(test)}.${process.pid}`;
-    fs.writeFileSync(draft, JSON.stringify(passes));
-    fs.renameSync(draft, fileOf(test));
-  };
-  return { read, add };
-}
-
-export function runFile(test) {
+export function runFile(test, args = CHECKS[test] ?? [path.resolve(ROOT, 'test', test)], followed = true) {
   const records = fs.mkdtempSync(path.join(os.tmpdir(), 'glowlane-inputs-'));
   const began = Date.now();
   const options = [process.env.NODE_OPTIONS, `--import=${JSON.stringify(TRACKER)}`].filter(Boolean).join(' ');
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.resolve(ROOT, 'test', test)], {
+    const child = spawn(process.execPath, args, {
       cwd: ROOT,
-      env: { ...process.env, NODE_OPTIONS: options, GLOWLANE_TEST_INPUTS: records },
+      env: followed ? { ...process.env, NODE_OPTIONS: options, GLOWLANE_TEST_INPUTS: records } : process.env,
       timeout: HANGS_MS,
     });
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => (output += part));
     child.on('close', (code) => {
-      const read = fs.readdirSync(records).map((f) => JSON.parse(fs.readFileSync(path.join(records, f), 'utf8')));
+      const read = (start) =>
+        fs
+          .readdirSync(records)
+          .filter((name) => name.startsWith('page-') === start)
+          .map((name) => JSON.parse(fs.readFileSync(path.join(records, name), 'utf8')));
+      const result = { test, passed: code === 0, output, records: read(false), pages: read(true) };
       fs.rmSync(records, { recursive: true });
-      resolve({ test, passed: code === 0, output, wall: (Date.now() - began) / 1000, records: read });
+      resolve({ ...result, wall: (Date.now() - began) / 1000 });
     });
   });
+}
+
+export function keepRecord({ test, passed, records, pages }, part = 0, parts = 1) {
+  const folder = process.env.GLOWLANE_RECORDS;
+  if (!folder || !passed) return;
+  fs.mkdirSync(folder, { recursive: true });
+  const name = `${test.replace(/\W+/g, '-')}-${part}.json`;
+  fs.writeFileSync(
+    path.join(folder, name),
+    JSON.stringify({ test, part, parts, setting: setting(test), records, pages }),
+  );
+}
+
+export function showTimes(rows) {
+  const slow = rows.filter(([, time]) => time >= SHOWN_SECONDS).sort((a, b) => b[1] - a[1]);
+  const table = ['### Test files from 5 seconds', '', '| File | Seconds |', '|---|---|'];
+  const text = [...table, ...slow.map(([name, time]) => `| ${name} | ${Math.round(time)} |`), ''].join('\n');
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
 }
 
 export function bothEnds(jobs) {
@@ -123,29 +73,35 @@ export function bothEnds(jobs) {
   return () => ((long = !long) ? waiting.shift() : waiting.pop());
 }
 
+export function longestFirst(jobs) {
+  const waiting = jobs.toSorted((a, b) => b.cost - a.cost);
+  return () => waiting.shift();
+}
+
 const seconds = (n) => `${n.toFixed(n < 10 ? 1 : 0)} s`;
 
 async function main() {
   const [command, ...names] = process.argv.slice(2);
-  if (!['all', 'quick', 'list'].includes(command)) {
+  if (!['all', 'quick', 'list', 'online'].includes(command)) {
     console.error(USAGE);
     process.exit(2);
   }
   const began = Date.now();
-  const all = logicFiles();
+  const online = command === 'online';
+  const all = [...logicFiles(), ...(online ? Object.keys(CHECKS) : [])];
   const wanted = names.map((n) => n.replace(/^(\.\/)?test\//, ''));
   const unknown = wanted.filter((n) => !all.includes(n));
   if (unknown.length) throw new Error('no such logic test: ' + unknown.join(', '));
   const folder = sharedFolder();
-  const store = passStore(path.join(folder, 'passes'));
+  const store = passStore(path.join(folder, 'known'), KEPT_PASSES);
   const now = setting();
   const read = inputReader();
   const times = logicTimes();
-  const fresh = command === 'all' || !!process.env.CI;
+  const fresh = command !== 'quick' && command !== 'list';
   const jobs = [];
   for (const test of wanted.length ? wanted : all) {
     const passes = store.read(test);
-    const why = fresh ? 'asked for' : whyRun(passes, now, read);
+    const why = fresh ? 'asked for' : whyRun(passes, now, { read, codeOf: store.codeOf });
     if (why) jobs.push({ test, why, cost: passes[0]?.cpu ?? times[test] ?? 1 });
   }
   const total = (wanted.length ? wanted : all).length;
@@ -156,7 +112,8 @@ async function main() {
   const cores = sharedCores(path.join(folder, 'running'));
   if (cores.others()) console.log(`Sharing the cores with ${cores.others()} other test run(s) on this computer`);
   const slow = [];
-  const next = bothEnds(jobs);
+  const walls = [];
+  const next = online ? longestFirst(jobs) : bothEnds(jobs);
   let done = 0;
   let failed = 0;
   let cpu = 0;
@@ -171,19 +128,21 @@ async function main() {
         const r = await runFile(test);
         done++;
         const pass = joinRecords(r.records, now);
+        walls.push([`\`${test}\``, r.wall]);
         cpu += pass.cpu;
         if (pass.cpu > SLOW_SECONDS) slow.push({ test, cpu: pass.cpu });
         console.log(`${r.passed ? 'pass' : 'FAIL'}  ${test}  ${seconds(r.wall)}, processor ${seconds(pass.cpu)}`);
-        if (r.passed) store.add(test, pass);
-        else {
-          failed++;
-          console.log(r.output);
-        }
+        if (online) keepRecord(r);
+        if (r.passed && !online) store.add(test, namedIdle(pass));
+        if (r.passed) return;
+        failed++;
+        console.log(r.output);
       }),
     ),
   );
   clearTimeout(minute);
   cores.leave();
+  if (online) showTimes(walls);
   for (const s of slow.sort((a, b) => b.cpu - a.cpu))
     console.log(`Slow: ${s.test} needs ${seconds(s.cpu)}, the limit is ${SLOW_SECONDS} s. Split it or start nearer.`);
   const load = os.loadavg()[0].toFixed(0);

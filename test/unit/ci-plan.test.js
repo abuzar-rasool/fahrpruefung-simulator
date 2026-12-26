@@ -12,12 +12,13 @@ import {
   deepPlan,
   isRelease,
   logicFiles,
+  logicTests,
   logicMatrix,
   logicPlan,
   logicTimes,
   machines,
   nightPlan,
-  planChanges,
+  pickTests,
   withoutTime,
 } from '../../tools/ci_plan.js';
 import { e2eFiles } from '../../tools/e2e_shards.js';
@@ -31,72 +32,11 @@ const wip = (run) => machines({ GITHUB_REF: 'refs/heads/wip/a', GITHUB_RUN_NUMBE
 
 const ALL = e2eFiles();
 const names = (job) => job.parts.map((part) => part.name);
-const browserFiles = (changed) => planChanges(changed).e2e;
-
-test('CI: game code, the page, assets, packages, helpers and CI itself run every browser test', () => {
-  for (const f of [
-    'js/sim/examiner.js',
-    'js/render/view.js',
-    'index.html',
-    'drive.html',
-    'privacy.html',
-    'public/audio/x.m4a',
-    'assets/sky.jpg',
-    'package.json',
-    'package-lock.json',
-    'vite.config.js',
-    'tools/make_dist.sh',
-    'tools/e2e_shards.js',
-    'tools/browser_tests.js',
-    'tools/ci_plan.js',
-    'test/helpers/browser.js',
-    '.github/workflows/ci.yml',
-    'docs/PUBLISH.md',
-    'docs/CREDITS.md',
-    'something/new.txt',
-  ])
-    assert.deepEqual(browserFiles([f]), ALL, f);
-});
-
-test('CI: docs, logic tests, lint settings and developer tools run no browser test', () => {
-  for (const f of [
-    'README.md',
-    'CHANGELOG.md',
-    'docs/ARCHITECTURE.md',
-    'test/unit/examiner.test.js',
-    'test/integration/demo.test.js',
-    'test/e2e/durations.json',
-    'eslint.config.js',
-    '.prettierrc.json',
-    'tools/make_voices.py',
-    'tools/botdrive.js',
-    'tools/testbot.js',
-    'tools/fingerprint.js',
-    'test/fingerprints/city-drives.json',
-    'tools/fidelity.js',
-    'test/fidelity/offenbach-city-baseline.json',
-  ])
-    assert.deepEqual(browserFiles([f]), [], f);
-});
-
-test('CI: a changed browser test file runs only that file; a deleted one runs nothing', () => {
-  assert.deepEqual(browserFiles(['test/e2e/touch.test.js', 'README.md']), ['touch.test.js']);
-  assert.deepEqual(browserFiles(['test/e2e/touch.test.js', 'test/e2e/game-world.test.js']), [
-    'game-world.test.js',
-    'touch.test.js',
-  ]);
-  assert.deepEqual(browserFiles(['test/e2e/removed.test.js']), []);
-});
-
-test('CI: one game file among docs still runs every browser test', () => {
-  assert.deepEqual(browserFiles(['README.md', 'test/e2e/touch.test.js', 'js/app/main.js']), ALL);
-});
-
 test('CI: browser jobs are capped, never empty, and run every test of each picked file', () => {
   assert.deepEqual(browserPlan([]), []);
   const name = () => 'one';
   assert.deepEqual(browserMatrix(browserPlan(['landing.test.js']), name), [
-    { shard: '1/1', parts: '[{"file":"landing.test.js","skip":[]}]', machine: 'one' },
+    { shard: '1/1', parts: '[{"file":"landing.test.js","skip":[],"part":0,"parts":1}]', machine: 'one' },
   ]);
   for (const { browser, lanes } of Object.values(SIZES)) {
     const jobs = browserPlan(ALL, { max: browser, lanes });
@@ -120,19 +60,33 @@ test('CI: a test file without a stored time gets a guess and never stops the run
   assert.deepEqual(withoutTime(['new.test.js', 'old.test.js'], { 'old.test.js': 3 }), ['new.test.js']);
 });
 
-test('CI: every logic test file runs in exactly one job', () => {
-  for (const { logic } of Object.values(SIZES))
-    assert.deepEqual(
-      logicPlan({ max: logic })
-        .flatMap((job) => job.files)
-        .sort(),
-      logicFiles().sort(),
-    );
+test('CI: every logic test, the stored drives and the map check run in exactly one job', () => {
   for (const { logic } of Object.values(SIZES)) {
     const jobs = logicMatrix(logicPlan({ max: logic }), () => 'one');
-    assert.equal(jobs.filter((job) => job.city).length, 1, 'the city drives run in one job');
+    assert.deepEqual(jobs.flatMap((job) => job.files.split(' ')).sort(), logicTests().sort());
   }
   for (const f of Object.keys(logicTimes())) assert.ok(logicFiles().includes(f), `${f} no longer exists`);
+  assert.ok(logicTests().includes('checks/city-drives') && logicTests().includes('checks/map-fidelity'));
+});
+
+test('CI: the picked tests go to the logic jobs and the browser jobs, and nothing to do means no job', () => {
+  const needed = ['unit/a.test.js', 'e2e/b.test.js', 'checks/city-drives'].map((name) => ({ test: name }));
+  assert.deepEqual(pickTests(needed), { logic: ['unit/a.test.js', 'checks/city-drives'], browser: ['b.test.js'] });
+  assert.deepEqual(logicPlan({ files: [] }), []);
+  assert.deepEqual(browserPlan([]), []);
+});
+
+test('CI: all parts of a split browser test file are counted, so a missing part is no pass', () => {
+  const jobs = browserMatrix(browserPlan(ALL, { max: 4 }), () => 'one').flatMap((job) => JSON.parse(job.parts));
+  for (const { file, parts } of jobs)
+    assert.deepEqual(
+      jobs
+        .filter((job) => job.file === file)
+        .map((job) => job.part)
+        .sort(),
+      Array.from({ length: parts }, (_, i) => i),
+    );
+  assert.ok(jobs.some((job) => job.parts > 1));
 });
 
 test('CI: no job is planned too long, so a slow new test has to be split', () => {
@@ -145,10 +99,7 @@ test('CI: no job is planned too long, so a slow new test has to be split', () =>
       ...logicPlan({ max: SIZES[size].logic }),
       ...browserPlan(ALL, { max: SIZES[size].browser, lanes: SIZES[size].lanes }),
     ])
-      assert.ok(
-        job.seconds <= longest,
-        `${size}, ${Math.round(job.seconds)} s: ${JSON.stringify(job.files ?? names(job))}`,
-      );
+      assert.ok(job.seconds <= longest, `${size}, ${Math.round(job.seconds)} s: ${names(job).join(' ')}`);
 });
 
 test('CI: unfinished branches share a few machines, so a release always finds free ones', () => {

@@ -47,6 +47,11 @@ jobs:
             exit 1
           fi
           gh run watch "$run" --exit-status --interval 15
+          every=$(gh run view "$run" --json jobs --jq '[.jobs[] | select(.name == "Every test ran") | .conclusion][0] // "before"')
+          if [ "$every" != success ] && [ "$every" != before ]; then
+            echo "::error::This CI run used earlier results. Start CI by hand for the tag (Actions, CI, Run workflow), then run this job again."
+            exit 1
+          fi
 
   deploy:
     name: Build and deploy the game

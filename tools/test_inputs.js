@@ -1,6 +1,7 @@
 import childProcess from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { Session } from 'node:inspector';
 import module, { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
@@ -18,6 +19,9 @@ export const shortPath = (file) => {
   return inside.startsWith('..') || path.isAbsolute(inside) ? file : inside || '.';
 };
 
+export const rangesOf = (list) => [...list].map((text) => text.split('-').map(Number));
+export const isCode = (file) => /^js\/(?!data\/).*\.js$/.test(file);
+
 const orMissing = (read) => {
   try {
     return read();
@@ -27,6 +31,7 @@ const orMissing = (read) => {
 };
 const kindOf = (s) => (s.isDirectory() ? 'folder' : `${s.isFile() ? 'file' : 'other'} ${s.size}`);
 const READERS = {
+  code: (file) => READERS.content(file),
   content: (file) => orMissing(() => digest(readFileSync(file))),
   names: (file) =>
     orMissing(() =>
@@ -88,7 +93,9 @@ export function track(folder) {
   const writes = (flags) =>
     typeof flags === 'string' ? /[wa+]/.test(flags) : typeof flags === 'number' && flags !== 0;
   const opened = (target, flags) => (writes(flags) ? made(target) : seen('content')(target));
-  const doubt = (what) => () => uncertain.add(what);
+  const doubt = (what) => () => {
+    if (!/node_modules.playwright/.test(new Error().stack)) uncertain.add(what);
+  };
 
   const wrap = (object, name, before, after) => {
     const real = object[name];
@@ -158,7 +165,7 @@ export function track(folder) {
   for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync'])
     wrap(childProcess, name, (command, args, options) => {
       if (followed(command, Array.isArray(args) ? options : args)) children++;
-      else uncertain.add(`starts ${path.basename(String(command))}`);
+      else doubt(`starts ${path.basename(String(command))}`)();
     });
   for (const name of ['exec', 'execSync', 'fork']) wrap(childProcess, name, doubt('starts another program'));
   for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) quietly(name);
@@ -183,7 +190,7 @@ export function track(folder) {
       const result = next(url, context);
       if (url.startsWith('file:')) {
         const file = fileURLToPath(url);
-        note('content', file, result.source == null ? null : digest(result.source));
+        note(isCode(shortPath(file)) ? 'code' : 'content', file, result.source == null ? null : digest(result.source));
         const owner = packageOf(file);
         if (owner) seen('content')(owner);
       } else if (!url.startsWith('node:') && !module.isBuiltin(url)) uncertain.add('loads ' + url.slice(0, 40));
@@ -191,11 +198,29 @@ export function track(folder) {
     },
   });
 
+  const session = new Session();
+  session.connect();
+  session.post('Profiler.enable');
+  session.post('Profiler.startPreciseCoverage', { callCount: false, detailed: false });
+  const neverCalled = () => {
+    const idle = {};
+    session.post('Profiler.takePreciseCoverage', (error, { result }) => {
+      for (const { url, functions } of result) {
+        const file = url.startsWith('file:') ? shortPath(fileURLToPath(url)) : '';
+        if (!isCode(file)) continue;
+        const ranges = functions.map((fn) => fn.ranges[0]).filter((range) => !range.count);
+        (idle[file] ??= []).push(ranges.map((range) => `${range.startOffset}-${range.endOffset}`));
+      }
+    });
+    return idle;
+  };
+
   process.on('exit', () => {
     const cpu = process.cpuUsage();
     const record = {
       inputs: Object.fromEntries(inputs),
       env: Object.fromEntries(env),
+      idle: neverCalled(),
       uncertain: [...uncertain],
       children,
       cpu: (cpu.user + cpu.system) / 1e6,
