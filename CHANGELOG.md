@@ -7,6 +7,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Two kinds of bus stop.** Only some buses use their hazard lights. Pass those at walking pace, also from the other side. Pass all others with care.
 - **Lights of a bus.** Its indicators and hazard lights shine brighter, so you see them from far away, from the front and in the mirrors.
+- **Side streets are easier to see.** The pavement is brighter than the road now, also in rain, and the kerb stands out. You see earlier where a street begins.
 - **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
 - **A word on a long road.** When no direction comes for 75 seconds in the mock test, the examiner says: "We carry on from here." After two and a half more minutes without a direction you hear it again.
 - **No map in practice.** The screen in the car now shows the time and the radio, as in the mock test. Listen and find the street yourself.
@@ -32,6 +33,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
 - **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
 - **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
+- **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.
 - **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
