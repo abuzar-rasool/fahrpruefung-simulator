@@ -95,8 +95,8 @@ test('CI: one game file among docs still runs every browser test', () => {
 test('CI: browser jobs are capped, never empty, and run every test of each picked file', () => {
   assert.deepEqual(browserPlan([]), []);
   const name = () => 'one';
-  assert.deepEqual(browserMatrix(browserPlan(['webgpu.test.js']), name), [
-    { shard: '1/1', parts: '[{"file":"webgpu.test.js","skip":[]}]', machine: 'one' },
+  assert.deepEqual(browserMatrix(browserPlan(['landing.test.js']), name), [
+    { shard: '1/1', parts: '[{"file":"landing.test.js","skip":[]}]', machine: 'one' },
   ]);
   for (const { browser, lanes } of Object.values(SIZES)) {
     const jobs = browserPlan(ALL, { max: browser, lanes });
