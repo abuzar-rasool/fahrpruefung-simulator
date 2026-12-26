@@ -149,7 +149,7 @@ export function playerReset(x, z, h, v) {
     demo: false,
     haz: false,
     backKey: false,
-    backHold: 0,
+    newPress: false,
     brakeHeld: false,
     stoodT: 0,
   });

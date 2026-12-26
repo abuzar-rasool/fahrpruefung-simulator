@@ -24,37 +24,51 @@ function drive(seconds, ctl = {}, brakeReverses = true) {
     driveStep(DT, { brakeReverses, ...ctl }, null);
   }
 }
-function standing() {
+function onAnOpenRoad() {
   Object.assign(SIM, { mode: 'free', help: true, lesson: null });
   setRng(mulberry32(1));
   startSimDrive('free', true, roamFromStart(MAP, START));
   P.hand = false;
-  drive(3, GAS);
-  drive(4, BRAKE);
-  assert.deepEqual([P.v, P.gear], [0, 'D'], 'the brake that stops the car never goes on into reverse');
 }
-const brakeAgain = (seconds, ctl = {}, on = true) => {
-  drive(0.3, {}, on);
-  drive(seconds, { ...BRAKE, ...ctl }, on);
-};
+function standing() {
+  onAnOpenRoad();
+  drive(3, GAS);
+  while (P.v > 0) drive(DT, BRAKE);
+  drive(0.5);
+  assert.deepEqual([P.v, P.gear], [0, 'D']);
+}
 
-test('a new long press on the brake drives back, letting go stops the car', () => {
-  standing();
-  brakeAgain(0.4);
-  assert.equal(P.gear, 'D', 'a short press is only a brake');
-  assert.equal(gearNeed(true).id, 'brakeBack');
-  drive(2, BRAKE);
+test('the held brake stops the car and drives back after a short stand', () => {
+  onAnOpenRoad();
+  drive(3, GAS);
+  assert.ok(P.v > 3);
+  while (P.v > 0) drive(DT, BRAKE);
+  drive(0.2, BRAKE);
+  assert.deepEqual([P.v, P.gear], [0, 'D'], 'it stands first');
+  drive(1.5, BRAKE);
   assert.equal(P.gear, 'R');
   assert.ok(P.sv < -0.5, `rolls back with ${P.sv} m/s`);
+});
+
+test('from standing the brake drives back at once and letting go stops the car', () => {
+  standing();
+  drive(0.5);
+  drive(0.1, BRAKE);
+  assert.equal(P.gear, 'R');
+  drive(1.5, BRAKE);
+  assert.ok(P.sv < -0.5);
   drive(3);
   assert.deepEqual([P.v, P.gear], [0, 'R']);
   assert.equal(gearNeed(true).id, 'gasForward');
+  drive(1, BRAKE);
+  assert.ok(P.sv < -0.3, 'and back once more');
 });
 
 test('the accelerator stops the car that goes back and then drives forward', () => {
   standing();
-  brakeAgain(3);
+  drive(3, BRAKE);
   const back = P.sv;
+  assert.ok(back < -1);
   drive(0.3, GAS);
   assert.ok(P.sv > back, 'slows down first');
   drive(4, GAS);
@@ -62,37 +76,94 @@ test('the accelerator stops the car that goes back and then drives forward', () 
   assert.ok(P.sv > 1, `drives forward with ${P.sv} m/s`);
 });
 
-test('two short presses do not add up to a long one', () => {
-  standing();
-  for (let i = 0; i < 4; i++) brakeAgain(0.5);
-  assert.equal(P.gear, 'D');
+const hold = (seconds, ctl = {}) => {
+  for (let i = 0; i < seconds / DT; i++) brakeReverse(DT, { ...BRAKE, brakeReverses: true, ...ctl });
+};
+const letGo = () => hold(DT, { brake: false });
+const beside = (metres, side = 0) => ({
+  x: P.x + Math.cos(P.h) * metres - Math.sin(P.h) * side,
+  z: P.z + Math.sin(P.h) * metres + Math.cos(P.h) * side,
 });
 
-test('the car stays where it is when going back would surprise the driver', () => {
-  const stays = {
-    'the emergency brake is trained': [() => (EX.task = { type: 'gb' })],
-    'the setting is off': [() => {}, false],
-    'the handbrake is on': [() => (P.hand = true)],
-    'a pedal is the brake': [() => {}, true, { pad: { brake: 1 } }],
-    'a car stands in front in the queue': [() => Object.assign(EX, { lead: {}, leadGap: 3 })],
-    'the car waits at a junction': [() => (P.jx = { node: { type: 'signal' } })],
-  };
-  standing();
-  drive(0.6);
-  for (let i = 0; i < 120; i++) brakeReverse(DT, { ...BRAKE, brakeReverses: true });
-  assert.equal(P.gear, 'R', 'nothing speaks against it');
-  for (const [name, [set, on = true, ctl = {}]] of Object.entries(stays)) {
+const REASONS = {
+  'the handbrake is on': [() => (P.hand = true), () => (P.hand = false)],
+  'the emergency brake is trained': [() => (EX.task = { type: 'gb' }), () => (EX.task = null)],
+  'the examiner wants the car at the side': [() => (EX.task = { type: 'halt' }), () => (EX.task = null)],
+  'an ambulance comes': [() => (TR.siren = {}), () => (TR.siren = null)],
+  'the drive is over': [() => (EX.phase = 'done'), () => (EX.phase = 'drive')],
+  'a car stands in front in the queue': [
+    () => Object.assign(EX, { lead: {}, leadGap: 6 }),
+    () => Object.assign(EX, { lead: null, leadGap: 99 }),
+  ],
+  'the car waits in a junction': [() => (P.jx = { node: { type: 'light' } }), () => (P.jx = null)],
+  'somebody is on the road ahead': [() => (TR.peds = [beside(8)]), () => (TR.peds = [])],
+  'a car is close behind': [() => (TR.veh = [{ ...beside(-8), h: P.h, v: 0, len: 4, wid: 1.8 }]), () => (TR.veh = [])],
+  'a car comes the other way beside a parked car': [
+    () => {
+      TR.parked = [{ ...beside(10), h: P.h, len: 4, wid: 1.8 }];
+      TR.veh = [{ ...beside(25, -3.5), h: P.h + Math.PI, v: 8, len: 4, wid: 1.8 }];
+    },
+    () => Object.assign(TR, { parked: [], veh: [] }),
+  ],
+  'a tram stands beside the car': [
+    () => (TR.trams = [{ ...beside(10, 5), h: P.h, v: 0, len: 30 }]),
+    () => (TR.trams = []),
+  ],
+};
+for (const [name, [set, clear]] of Object.entries(REASONS))
+  test(`the held brake keeps the car standing when ${name}, and a new press is needed afterwards`, () => {
     standing();
-    drive(0.6, {}, on);
+    clear();
     set();
-    for (let i = 0; i < 120; i++) brakeReverse(DT, { ...BRAKE, brakeReverses: on, ...ctl });
-    assert.equal(P.gear, 'D', name);
+    hold(2);
+    assert.equal(P.gear, 'D', 'the car stands');
+    clear();
+    hold(2);
+    assert.equal(P.gear, 'D', 'nothing starts by itself');
+    letGo();
+    hold(0.5);
+    assert.equal(P.gear, 'R', 'the new press drives back');
+  });
+
+test('an emergency stop never goes on into reverse until the brake was let go', () => {
+  onAnOpenRoad();
+  drive(3, GAS);
+  drive(0.5, { ...BRAKE, kick: true });
+  drive(4, BRAKE);
+  assert.deepEqual([P.v, P.gear], [0, 'D']);
+  drive(0.1);
+  drive(0.5, BRAKE);
+  assert.equal(P.gear, 'R');
+});
+
+test('a car that comes close from behind stops the way back', () => {
+  standing();
+  drive(1, BRAKE);
+  assert.ok(P.sv < -0.3);
+  TR.veh = [{ ...beside(-6), h: P.h, v: 0, len: 4, wid: 1.8 }];
+  const pedals = brakeReverse(DT, { ...BRAKE, brakeReverses: true });
+  assert.deepEqual([pedals.gas, pedals.brake], [false, true]);
+});
+
+test('without the setting and with a pedal the brake is only a brake', () => {
+  for (const ctl of [{ brakeReverses: false }, { pad: { brake: 1 } }]) {
+    standing();
+    hold(2, ctl);
+    assert.equal(P.gear, 'D');
   }
+});
+
+test('while turning round at a side street the brake may drive back', () => {
+  standing();
+  Object.assign(P, { jx: { node: { type: 'prio' } } });
+  EX.task = { type: 'turn', corner: true, passed: true, revT: null };
+  hold(0.5);
+  assert.equal(P.gear, 'R');
 });
 
 test('the reverse key and its gear keep the pedals as they are in a real car', () => {
   standing();
-  brakeAgain(0.1);
+  drive(0.5);
   playerAction('gear');
   playerAction('gear');
   assert.equal(P.gear, 'R');
@@ -130,7 +201,7 @@ const waitsAt = (front) => {
   return places.filter((_, i) => i % Math.ceil(places.length / 5) === 0);
 };
 function brakeOnceMore() {
-  drive(0.8, BRAKE);
+  drive(3, BRAKE);
   drive(0.6);
   drive(3, BRAKE);
 }
@@ -145,7 +216,7 @@ const standsBehind = ({ x, z }) => {
   return along < 0 && along > -15 && Math.abs(side) < 1.2;
 };
 
-test('a driver who waits with somebody behind never drives back when the brake is pressed once more', () => {
+test('a driver who waits with somebody behind never drives back, with a held brake or a new press', () => {
   for (const [name, front] of Object.entries(WAITS)) {
     const places = waitsAt(front);
     let waited = 0;
@@ -172,7 +243,12 @@ test('a driver who waits with somebody behind never drives back when the brake i
 });
 
 test('a driver who waits at a crossing does not drive back, also with nobody behind', () => {
-  for (const name of ['at a zebra crossing', 'at a red light']) {
+  for (const name of [
+    'at a zebra crossing',
+    'at a red light',
+    'far before a red light',
+    'at a give-way line or a stop sign',
+  ]) {
     const places = waitsAt(WAITS[name]);
     for (const place of places) {
       waitAt(place);

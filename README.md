@@ -48,7 +48,7 @@ Drive with the arrow keys or with WASD. The other hand looks around. Your first 
 | Steer | ← / → | `A` / `D` |
 | Look left / right and over your shoulder | `A` / `D` | ← / → |
 | Look in the mirror | `W` | ↑ |
-| Reverse | Stop, press ↓ again and hold it | Stop, press `S` again and hold it |
+| Reverse | Stop with ↓ and keep holding it | Stop with `S` and keep holding it |
 | Signal left / right | `Q` / `E` | `Q` / `E` |
 
 <details>

@@ -1,5 +1,5 @@
 import { busOn } from '../core/events.js';
-import { brakeGoesBack, hasToWait } from '../sim/brake-reverse.js';
+import { hasToWait } from '../sim/brake-reverse.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { TASK_STEPS, selectReverse } from './taskhint.js';
@@ -35,12 +35,11 @@ const taskShowsGear = () => {
 export function gearNeed(helping) {
   watchBrake();
   const standing = P.v <= STANDING;
-  if (P.backHold > 0) return TASK_STEPS.brakeBack;
   if (P.backKey) return standing && !P.brakeHeld ? TASK_STEPS.gasForward : null;
   if (P.gear !== 'N') WISH.backwards = P.gear === 'D' && standing && EX.task?.revT == null;
   if (P.manual || P.gear !== 'N')
-    return helping && wantsBack()
-      ? selectReverse({ gear: P.gear, manual: P.manual, brakeBack: brakeGoesBack() })
+    return helping && !P.brakeReverses && wantsBack()
+      ? selectReverse({ gear: P.gear, manual: P.manual, brakeBack: false })
       : null;
   if (!standing || EX.phase !== 'drive' || taskShowsGear()) return null;
   return WISH.backwards ? TASK_STEPS.reverseAgain : TASK_STEPS.forwardNeutral;

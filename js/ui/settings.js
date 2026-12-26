@@ -102,11 +102,7 @@ function keyLegendHtml() {
   if (!manual)
     rows.push(
       SIM.opt.brakeReverse
-        ? [
-            firstKeys(['brake']),
-            'Rückwärts: im Stand neu drücken und halten',
-            'Reverse: when stopped, press again and hold',
-          ]
+        ? [firstKeys(['brake']), 'Rückwärts: nach dem Anhalten halten', 'Reverse: keep holding after you stop']
         : [firstKeys(['gear']), 'Rückwärtsgang', 'Reverse'],
     );
   if (INPUT.lookKeys)

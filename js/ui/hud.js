@@ -7,7 +7,6 @@ import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
 import { boxNow } from '../sim/box-task.js';
-import { brakeGoesBack } from '../sim/brake-reverse.js';
 import { waitsForPlayer } from '../sim/ready.js';
 import { pullOutSide } from '../sim/pull-out.js';
 import { AP } from '../sim/autopilot.js';
@@ -376,7 +375,7 @@ function taskState() {
   s.ind = P.ind || 0;
   s.manual = !!P.manual;
   s.backKey = !!P.backKey;
-  s.brakeBack = brakeGoesBack();
+  s.brakeBack = !!P.brakeReverses;
   s.reversing = T.revT != null;
   s.passed = !!T.passed;
   s.revIn = !!T.revIn;
