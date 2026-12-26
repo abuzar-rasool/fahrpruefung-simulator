@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { canPullOut, parkBus, placeBus } from '../../js/sim/local-traffic.js';
+import { whoAndWhere } from '../../js/sim/right-of-way.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import {
   TR,
@@ -92,6 +93,7 @@ test('a parked car that pulls out stays the same car', () => {
   const { _k, _c } = parked;
   const v = spawnPullOut(P);
   assert.equal(v, parked);
+  assert.ok(Math.hypot(v.x - at.x + at.dz * 3.1, v.z - at.z - at.dx * 3.1) < 0.1, 'it starts where it stood');
   assert.deepEqual([v._k, v._c, v.parked, v.color], [_k, _c, false, look.color]);
   assert.ok(!TR.parked.includes(v) && TR.veh.includes(v));
 });
@@ -115,4 +117,18 @@ test('a car takes the street that goes on, also when the learner comes there', (
     }
   TR.learnersWay = [];
   assert.ok(places > 0);
+});
+
+test('the examiner can name every kind of vehicle that has to brake for the learner', () => {
+  sameCity(1);
+  const node = MAP.nodeList.find((n) => n.conns.length > 3);
+  const [its, own] = node.conns;
+  for (const [type, de, en] of [
+    ['car', 'Ein Auto', 'a car'],
+    ['bus', 'Ein Bus', 'a bus'],
+    ['bike', 'Ein Radfahrer', 'a cyclist'],
+  ]) {
+    const words = whoAndWhere(mkVeh(type), its, own);
+    assert.ok(words[0].startsWith(de) && words[1].startsWith(en), words.join(' / '));
+  }
 });

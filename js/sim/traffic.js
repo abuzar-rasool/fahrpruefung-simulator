@@ -32,6 +32,7 @@ import { walkBlocksOf } from '../core/pavement-houses.js';
 import { liesOnOtherRoad, preferred } from '../core/shared-lanes.js';
 import {
   canPullOut,
+  bendsForOne,
   carsPerKm,
   driveBus,
   moreRiders,
@@ -82,6 +83,7 @@ export const TR = {
 };
 const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
 
+export const isMotor = (v) => v.type === 'car' || v.type === 'bus';
 export function mkVeh(type) {
   const bike = type === 'bike';
   return withFields(VEHICLE_FIELDS, {
@@ -808,7 +810,7 @@ function freeHeadLock(v, dt) {
   Object.assign(v, { passing: W, passUntil: TR.time + HEAD_LOCK.passes, lockT: 0 });
 }
 function letBusOut(v, b) {
-  if (v.conn || v.e !== b.e || v.idx !== b.idx || v.type !== 'car' || !stillPullingOut(b)) return;
+  if (v.conn || v.e !== b.e || v.idx !== b.idx || !isMotor(v) || !stillPullingOut(b)) return;
   const gap = b.s - v.s - (b.len + v.len) / 2;
   if (gap > 0 && gap < LEAD.gap) Object.assign(LEAD, { gap, lv: b.v, w: b });
 }
@@ -887,7 +889,7 @@ function narrowGap(v, e) {
     if (wd >= 0 && wd < reach && (W.v > 0.5 || wd < 8)) wait = true;
   };
   for (const W of TR.veh) {
-    if (W === v || !(W.type === 'car' || nw.live)) continue;
+    if (W === v || !(isMotor(W) || nw.live)) continue;
     if (!W.conn && W.e === e) chk(W, W.idx, edgeS(W));
     else if (v.isGhost && W.conn?.out === e) chk(W, W.conn.outIdx, turnsInAt(W));
   }
@@ -903,8 +905,7 @@ function narrowBusyFrom(e, idx) {
   const entry = idx === 0 ? e.trimA : e.len - e.trimB;
   if ((idx === 0 ? a - entry : entry - b) > 40) return false;
   const inside = (q) => q > a && q < b;
-  for (const W of TR.veh)
-    if (W.e === e && !W.conn && W.type === 'car' && W.idx !== idx && inside(edgeS(W))) return true;
+  for (const W of TR.veh) if (W.e === e && !W.conn && isMotor(W) && W.idx !== idx && inside(edgeS(W))) return true;
   const P = TR.player;
   return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
 }
@@ -1225,7 +1226,7 @@ export function waitingPoint(c) {
 }
 const ROLLS_IN_AFTER = 5;
 function rollsIn(v, n, c) {
-  if (!waitingPoint(c) || (!v.isGhost && (v.type !== 'car' || v.waitT < ROLLS_IN_AFTER))) return false;
+  if (!waitingPoint(c) || (!v.isGhost && (!isMotor(v) || v.waitT < ROLLS_IN_AFTER))) return false;
   const standsThere = (W) => {
     const o = (W.isPlayer ? W.jn === n : W !== v && W.inside) && learnerConnAt(W, n);
     return !!o && !!n.cr[c.id + '|' + o.id] && !yieldsTo(c, o);
@@ -1493,7 +1494,7 @@ const SETS_OFF = 5;
 const hasSetOff = (v) => !v.waiting && v.stillAt >= v.waitedAt && TR.time - v.waitedAt < SETS_OFF;
 const rollsUp = (v) => v.v > CLEARS.rolls && !hasSetOff(v);
 function secondsToClear(v, c, front, o) {
-  if (!MAP.info.city || v.type !== 'car' || v.isGhost) return 0;
+  if (!MAP.info.city || !isMotor(v) || v.isGhost) return 0;
   const end = c.node.cr[o.id + '|' + c.id]?.[1] ?? c.poly.len;
   if (rollsUp(v)) return front / v.v + (end + v.len) / Math.min(v.v, c.vmax);
   return secondsPullingAway(v, front + end + v.len, c.vmax);
@@ -1763,7 +1764,7 @@ function staysRight(v) {
 function mayRollUp({ e, idx, next, lead, leadGap, cycleLo }, n, left) {
   if (left > ROLL_UP.from || next?.turn !== 'straight' || n.type !== 'light' || e.narrow || e.bus) return false;
   if (cycleLo != null) return !cycleLaneGoesOn(e, idx);
-  return (lead?.isPlayer || lead?.type === 'car') && lead.v < ROLL_UP.stands && leadGap < ROLL_UP.queue;
+  return (lead?.isPlayer || (lead && isMotor(lead))) && lead.v < ROLL_UP.stands && leadGap < ROLL_UP.queue;
 }
 function rollsPast(v, left) {
   if (v.conn || v.situation) return false;
@@ -1862,7 +1863,7 @@ export function stepVeh(v, dt) {
     if (!v.pull) v.ind = 0;
     if (v.next) {
       const c = v.next;
-      if (MAP.info.city && n.type === 'pass' && v.type === 'car') {
+      if (MAP.info.city && n.type === 'pass' && isMotor(v)) {
         const speed = bendSpeed(c);
         if (Number.isFinite(speed)) {
           v0 = Math.min(v0, Math.sqrt(speed * speed + 3 * Math.max(0, front - 2)));
@@ -1878,7 +1879,7 @@ export function stepVeh(v, dt) {
         if (dEnd < 45) v.ind = signalSide(c);
         else if ((c.appr || c.lead) && v.poly === (c.appr || c.lead) && dEnd < 65 && dEnd > 20) v.ind = -1;
       }
-      if (!v.commit && v.type === 'car' && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx))
+      if (!v.commit && isMotor(v) && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx))
         stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
       if (
         !v.commit &&
@@ -1960,7 +1961,7 @@ export function stepVeh(v, dt) {
     if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
     if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
   }
-  if (!v.conn && (v.type === 'car' || e.narrow?.live) && (e.narrow || e.bus || e.rail != null)) {
+  if (!v.conn && (isMotor(v) || e.narrow?.live) && (e.narrow || e.bus || e.rail != null)) {
     const es = edgeS(v);
     if (e.narrow) stopGap = Math.min(stopGap, narrowGap(v, e));
     if (e.bus && TR.bus?.e === e && TR.bus.haz)
@@ -2692,7 +2693,8 @@ function busStep(dt) {
     const bend = speedBeforeBend(b, P ? [...TR.veh, P] : TR.veh);
     const pace = Math.min(8.5, bend, paceBeforeBends(ln, b.s, BEND.car), Math.max(0, (gap - 3) * 0.7));
     driveBus(b, dt, Math.max(b.v - FULL_BRAKE * dt, pace));
-    if (b.lo === b.lane || b.s > ln.len - 5) busDrivesOn(b);
+    const free = b.lo === b.lane && bendsForOne(b).every((bend) => b.s > bend.to + b.len);
+    if (free || b.s > ln.len - 5) busDrivesOn(b);
   } else if (tc < 1.5) {
     const p = e.poly.at(e.bus.s);
     if (!P || mayVanish(P, p.x, p.z)) {
@@ -2865,13 +2867,12 @@ export function spawnPullOut(P) {
   if (pr.s < 5 || pr.s > ln.len - 30) return null;
   if (carBetween(e, P.dir, laneS(e, P.dir, P.es), pr.s + 15)) return null;
   TR.parked.splice(TR.parked.indexOf(c), 1);
-  const { color } = c;
+  const { color, x, z } = c;
   const v = Object.assign(c, mkVeh('car'), { color, parked: false, onPavement: false, aggr: false, T: 1.0, ind: -1 });
   v.pull = { t: 0, wait: 2.4, go: false, usual: v.v0f };
   v.v0f = 0.75;
-  const from = { x: c.x, z: c.z };
   placeOnLane(v, e, P.dir, pr.s);
-  staysAt(v, from);
+  staysAt(v, { x, z });
   v.v = 0;
   TR.veh.push(v);
   return v;
@@ -3105,7 +3106,7 @@ function pedStep(dt) {
           const lat = Math.abs((W.x - p.cx) * p.dirX + (W.z - p.cz) * p.dirZ) < e.hw + 1;
           return lat && ((W.v > 1 && tw < 0 && d < Math.max(12, W.v * 3.2)) || Math.abs(tw) < (W.len || 4.5) / 2 + 1.5);
         };
-        for (const W of TR.veh) if ((W.type === 'car' || MAP.info.city) && near(W)) safe = false;
+        for (const W of TR.veh) if ((isMotor(W) || MAP.info.city) && near(W)) safe = false;
         if (P && near(P)) safe = false;
         if (safe) p.state = 'cross';
       } else if (p.state === 'cross') {

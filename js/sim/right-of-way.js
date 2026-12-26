@@ -37,6 +37,7 @@ export const hadToBrake = (W) => TR.time - (W.forced?.t ?? NEVER) < REMEMBERED;
 
 const WHO = {
   car: ['Ein Auto', 'a car'],
+  bus: ['Ein Bus', 'a bus'],
   bike: ['Ein Radfahrer', 'a cyclist'],
 };
 const FROM = {

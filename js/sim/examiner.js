@@ -76,6 +76,7 @@ import {
   exitFull,
   goesFirst,
   hideout,
+  isMotor,
   laneS,
   letsOthersThrough,
   meetAtZebra,
@@ -2410,7 +2411,7 @@ function specialChecks(dt) {
       EX.seen.narrow = true;
       EX.narrowId++;
       for (const W of TR.veh)
-        if (W.e === e && !W.conn && W.type === 'car' && W.idx !== bi && W.v > 1 && !letsOthersThrough(W)) {
+        if (W.e === e && !W.conn && isMotor(W) && W.idx !== bi && W.v > 1 && !letsOthersThrough(W)) {
           const wes = edgeS(W);
           const sign = bi ? -1 : 1;
           const front = P.es * sign + P.len / 2;
