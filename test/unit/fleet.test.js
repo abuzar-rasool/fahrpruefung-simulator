@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { bindFleetBody, decodeFleet, fleetLevel, fleetParts, tailCentre } from '../../js/render/fleet.js';
 import { VR, vehSync } from '../../js/render/world.js';
+import { TRAFFIC_META } from '../../js/data/traffic_meta.js';
 import { TR } from '../../js/sim/traffic.js';
 import { selectSpecimens } from '../../js/render/trees.js';
 import { tilePriority } from '../../js/render/stream.js';
@@ -129,6 +130,38 @@ test('vehicle transforms are shared while brake and indicator channels recover a
     assert.equal(part.boundingSphere, rig.paint.boundingSphere);
     assert.ok(part.boundingSphere.containsPoint(new THREE.Vector3(120, 0, 0)));
   }
+});
+test('the lights of a bus shine far, both sides at a stop with hazard lights and only the left when it leaves', (t) => {
+  const prior = { ...VR };
+  const parked = TR.parked;
+  t.after(() => {
+    TR.parked = parked;
+    for (const k of Object.keys(VR)) if (!(k in prior)) delete VR[k];
+    Object.assign(VR, prior);
+  });
+  const lamp = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 32);
+  lamp.userData = { n: 0, cap: 32 };
+  lamp.setColorAt(0, new THREE.Color());
+  const geometry = new THREE.BufferGeometry();
+  for (const name of ['position', 'color'])
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(72), 3));
+  const flash = { geometry };
+  const d = new THREE.Object3D();
+  Object.assign(VR, { tr: true, d, col: new THREE.Color(), list: [], parts: {}, lamp, meta: TRAFFIC_META, flash });
+  const shining = (lights) => {
+    TR.parked = [{ type: 'bus', x: 60, z: 0, h: 0, v: 0, len: 11.5, wid: 2.5, parked: true, ...lights }];
+    vehSync(1, { x: 0, z: 0 });
+    const at = geometry.attributes.position;
+    return Array.from({ length: flash.visible ? geometry.drawRange.count : 0 }, (_, i) => [at.getX(i), at.getZ(i)]);
+  };
+  const ends = (points) => [points.some(([x]) => x < 55), points.some(([x]) => x > 65)];
+  assert.deepEqual(shining({ ind: 0, haz: false }), []);
+  const hazards = shining({ ind: 0, haz: true });
+  assert.deepEqual(ends(hazards), [true, true]);
+  assert.equal(hazards.filter(([, z]) => z < 0).length, hazards.length / 2);
+  const leaving = shining({ ind: -1, haz: false });
+  assert.deepEqual(ends(leaving), [true, true]);
+  assert.ok(leaving.every(([, z]) => z < 0));
 });
 test('distance hysteresis and tree selection stay stable across tile reloads', () => {
   assert.equal(fleetLevel(0, 29 ** 2), 0);

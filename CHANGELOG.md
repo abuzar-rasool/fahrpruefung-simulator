@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **Two kinds of bus stop.** Only some buses use their hazard lights. Pass those at walking pace, also from the other side. Pass all others with care.
+- **Lights of a bus.** Its indicators and hazard lights shine brighter, so you see them from far away, from the front and in the mirrors.
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
@@ -19,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Kurz auf Deutsch
 - **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
+- **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
 - **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.

@@ -2357,6 +2357,7 @@ export function vehStyle(v) {
   v._sign = sign;
 }
 const bodyPart = ({ m, paint }) => (paint ? 'paint' : m.material === VR.glassMat ? 'glass' : 'trim');
+const LIT_INDICATOR = 0xe08a00;
 export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   tramSync(MAP, lead);
   const time = clock + lead;
@@ -2449,7 +2450,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     if (role === 'cbl') return v.brake ? 0xff3322 : 0x2c0907;
     if (role === 'indF' || role === 'indR' || role === 'indS') {
       const lit = (v.ind === sd || v.haz) && vehBlink(v);
-      return lit ? 0xe08a00 : role === 'indS' ? 0x30220c : 0x523400;
+      return lit ? LIT_INDICATOR : role === 'indS' ? 0x30220c : 0x523400;
     }
     if (role === 'mark') return 0xc88400;
     if (role === 'disp') return 0xffb52a;
@@ -2489,6 +2490,10 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       VR.lamp.setColorAt(nl++, col.setHex(hex));
       if (nf < 24) {
         const e = d.matrix.elements;
+        if (hex === LIT_INDICATOR && v.type === 'bus') {
+          FP.setXYZ(nf, e[12], e[13], e[14]);
+          FC.setXYZ(nf++, 0.65, 0.26, 0);
+        }
         const g = hex === 0x6aa2ff ? (l[4] > 0.1 ? 1 : 0.55) : 0;
         if (g) {
           FP.setXYZ(nf, e[12], e[13] + 0.03, e[14]);

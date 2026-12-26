@@ -126,6 +126,7 @@ function placesOf(id, edges) {
 
 test('the practice towns have stops of both kinds, and the same town always has the same kind', () => {
   const kindOf = (seed) => {
+    Object.assign(MAP, { town: undefined, city: false, cityOnly: false });
     emptyTraffic(seed);
     return TR.bus.hazardStop;
   };
