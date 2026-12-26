@@ -54,7 +54,7 @@ import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } fr
 import { bindInput } from './keys.js';
 import { analyticsInit } from './analytics.js';
 import { followFacts, startFacts } from './city-facts.js';
-import { bindInterrupts } from './interrupts.js';
+import { bindInterrupts, driveCovered } from './interrupts.js';
 import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
 import { whenDrivable } from '../ui/street-wait.js';
 import { askForCityPictures } from '../render/city-pictures.js';
@@ -310,7 +310,7 @@ export function frame(now) {
   if (running()) {
     runSteps(played * SIM.speed, 4 * SIM.speed, () => {
       if (!running()) return false;
-      if (!canDrive()) {
+      if (!canDrive() || driveCovered()) {
         SIM.acc = 0;
         return false;
       }

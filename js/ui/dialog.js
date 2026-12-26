@@ -51,6 +51,8 @@ function setInert(top) {
   }
 }
 
+export const dialogOpen = () => !!layer.top;
+
 export function syncDialogs(focusEl = null) {
   const id = LAYERS.find(isOpen) || null;
   if (id === layer.top) {

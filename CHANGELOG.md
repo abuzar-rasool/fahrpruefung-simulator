@@ -12,21 +12,25 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Hazard lights at the last moment.** If a bus switches them on when it is too late for you to brake, you no longer get a mistake.
+- **The drive waits for your answer.** While the question about statistics or "Please turn your device sideways" is on the screen, time, traffic and examiner stand still. Before, you could get a mistake before you could drive.
 - **Streets that split in two.** Oncoming cars now have more room where a street splits into two one-way streets. Before, they could touch there.
 - **Very short streets.** There is more room to stop between two junctions that lie close together.
 - **Demo drive before a short street.** It waits before the junction when the car in front cannot drive on. Before, it could stop in the middle of the junction.
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
+- **Signs at night are easy to read.** Under a lamp or in your headlights, a sign was so bright that its picture faded. Now it is about as bright as by day.
 
 ### Kurz auf Deutsch
 - **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
 - **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
 - **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
+- **Die Fahrt wartet auf deine Antwort.** Solange die Frage zur Statistik oder „Bitte das Gerät quer halten“ zu sehen ist, stehen Zeit, Verkehr und Prüfer still. Vorher konntest du einen Fehler bekommen, bevor du fahren konntest.
 - **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Straßen, die sich teilen.** Entgegenkommende Autos haben jetzt mehr Platz, wo sich eine Straße in zwei Einbahnstraßen teilt. Vorher konnten sie sich dort berühren.
 - **Sehr kurze Straßen.** Zwischen zwei Kreuzungen, die nah beieinanderliegen, ist mehr Platz zum Halten.
 - **Demofahrt vor einer kurzen Straße.** Sie wartet vor der Kreuzung, wenn das Auto davor nicht weiterfahren kann. Vorher konnte sie mitten auf der Kreuzung stehen bleiben.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
+- **Schilder sind nachts gut lesbar.** Unter einer Laterne oder im Scheinwerferlicht war ein Schild so hell, dass sein Bild verblasste. Jetzt ist es etwa so hell wie am Tag.
 
 ## 2.8.0 (2026-12-26)
 

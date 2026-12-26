@@ -101,6 +101,11 @@ function beam(point, source, aim) {
   };
 }
 
+function softened(light) {
+  const peak = max(light.r, max(light.g, light.b)).div(LAMP_LIMIT).toVar();
+  return light.div(peak.mul(peak).add(1).sqrt());
+}
+
 function withoutGlow(lit) {
   const brightness = max(dot(lit, vec3(0.2126, 0.7152, 0.0722)), 0.001).toVar();
   const over = max(brightness.sub(LIT_LIMIT.from), 0).toVar();
@@ -181,8 +186,7 @@ export function streetGlow(environment, colour, gloss = null, puddles = null, wa
           });
         });
       });
-      const peak = max(light.r, max(light.g, light.b)).div(LAMP_LIMIT).toVar();
-      light.divAssign(peak.mul(peak).add(1).sqrt());
+      light.assign(softened(light));
       Loop(nodes.beamCount, ({ i }) => {
         const source = nodes.beamAt.element(i).toVar();
         If(source.w.lessThanEqual(0), () => {
@@ -284,7 +288,7 @@ function basicColour(environment, retro) {
     const nodes = lamps(u);
     const light = vec3(1).toVar();
     If(nodes.on.greaterThan(0.5), () => {
-      light.assign(nodes.base.add(pooled(nodes).mul(0.6)));
+      light.assign(pooled(nodes).mul(0.6));
       Loop(nodes.beamCount, ({ i }) => {
         const source = nodes.beamAt.element(i).toVar();
         If(source.w.greaterThan(0), () => {
@@ -300,6 +304,7 @@ function basicColour(environment, retro) {
           light.addAssign(vec3(1, 0.95, 0.86).mul(q.div(q.mul(0.5).add(1))));
         });
       });
+      light.assign(nodes.base.add(softened(light)));
     });
     return vec4(materialColor.rgb.mul(light), materialColor.a);
   });
