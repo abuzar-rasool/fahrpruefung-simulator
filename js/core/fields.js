@@ -50,6 +50,6 @@ export const PLAYER_FIELDS = blank(
     'lookYaw lookPitch lookT lookKey lookKeyT lookBack clutch clEng mg stalled stallN restartT abs brakeDec pitch',
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook demo gearDenied movedAt lv apDist inTL dir lat ln es',
     'fwd s wantOut lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
-    'lookEvLast lookHeld lookShown lookShort steadyT steadyLeft haz wreck pairT pairIdle',
+    'lookEvLast lookHeld lookShown lookLasts lookSlow lookShort lookAgain steadyT steadyLeft haz wreck pairT pairIdle',
   ].join(' '),
 );

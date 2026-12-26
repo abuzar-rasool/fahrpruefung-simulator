@@ -315,13 +315,37 @@ export const HT_TGT = {
   shL: [1.85, 0],
   shR: [-1.85, 0],
 };
-export const SHORT_LOOK = { yaw: (105 * Math.PI) / 180, seconds: 0.56, slowest: 7 / 3.6, onwards: 4, longest: 8 };
-export const drivingForwards = () => P.gear !== 'R' && P.sv > SHORT_LOOK.slowest;
+export const SHORT_LOOK = {
+  yaw: (105 * Math.PI) / 180,
+  seconds: 0.56,
+  slowest: 7 / 3.6,
+  drivesOff: 9 / 3.6,
+  onwards: 4,
+  longest: 8,
+};
+const drivingForwards = () => P.gear !== 'R' && P.sv > SHORT_LOOK.slowest;
+const rollsSlowly = () => P.gear !== 'R' && P.sv < SHORT_LOOK.slowest;
+export const newLook = () => ({ lookShort: drivingForwards(), lookShown: 0, lookLasts: 0, lookSlow: false });
+export function viewMayStay(look, dt) {
+  if (rollsSlowly()) {
+    look.lookSlow = true;
+    look.lookShown = 0;
+  } else if (drivingForwards()) {
+    look.lookLasts += dt;
+    if (!look.lookSlow || P.sv > SHORT_LOOK.drivesOff) look.lookShown += dt;
+  }
+  if (look.lookShown > SHORT_LOOK.seconds) look.lookSlow = false;
+  return look.lookShown <= SHORT_LOOK.seconds && look.lookLasts <= SHORT_LOOK.longest;
+}
+export const viewWasAhead = (look) => look.lookLasts > SHORT_LOOK.seconds;
 const HT_DIR = {
   enter: 23.5,
   fast: 27,
   holdMs: 80,
   exit: 17,
+  again: 21,
+  calmS: 0.15,
+  turnsBack: 0.2,
   arm: 10,
   view: 120,
   viewL: 120,
@@ -417,16 +441,12 @@ function htRecentre(s, dt) {
 }
 const htLean = (v, dead) => Math.sign(v) * Math.max(0, Math.abs(v) - dead);
 const lookTarget = (S) =>
-  S.short ? S.side * SHORT_LOOK.yaw : (S.side * (S.side > 0 ? HT_DIR.viewL : HT_DIR.viewR)) / 57.3;
+  S.lookShort ? S.side * SHORT_LOOK.yaw : (S.side * (S.side > 0 ? HT_DIR.viewL : HT_DIR.viewR)) / 57.3;
 function lookBegins(side, now) {
   HT.dOut = null;
   HT.dAhead = false;
   HT.dStays = null;
-  HT.dsh = { side, t0: now, below: 0, from: HT.yaw || 0, short: drivingForwards(), driven: 0 };
-}
-function lookIsOver(S, dt) {
-  if (drivingForwards()) S.driven += dt;
-  return S.driven > SHORT_LOOK.seconds;
+  HT.dsh = { side, since: now, t0: now, below: 0, calm: 0, from: HT.yaw || 0, ...newLook() };
 }
 function viewGoesAhead(S, now) {
   HT.dOut = { from: HT.yaw || 0, t0: now, ms: HT_DIR.outMs };
@@ -435,14 +455,25 @@ function viewGoesAhead(S, now) {
   HT.dAhead = true;
   HT.dLeast = Infinity;
   HT.dStays = S;
+  S.calm = 0;
   HT.dsh = null;
   HT.dHold = 0;
 }
-function headStays(side, aDeg, now) {
+const headTurnsBack = (S) => !!HT.rel && (S.side * HT.rel.vy * (SIM.opt.htGain || 4)) / 4 < -HT_DIR.turnsBack;
+function headStays(side, aDeg, dt, now) {
   const S = HT.dStays;
-  if (!S) return;
+  if (!S || HT.dsh) return;
   S.below = side === S.side && aDeg >= HT_DIR.exit ? 0 : S.below + 1;
-  if (S.below >= 2 || now - S.t0 > SHORT_LOOK.longest * 1000) HT.dStays = null;
+  S.calm = side === S.side && aDeg >= HT_DIR.again && !headTurnsBack(S) ? S.calm + dt : 0;
+  if (S.below >= 2 || now - S.since > SHORT_LOOK.longest * 1000) HT.dStays = null;
+  else if (S.calm >= HT_DIR.calmS && rollsSlowly()) viewComesAgain(S, now);
+}
+function viewComesAgain(S, now) {
+  S.from = HT.yaw || 0;
+  S.t0 = now;
+  HT.dsh = S;
+  HT.dOut = null;
+  HT.dAhead = false;
 }
 function viewStaysAhead(aDeg) {
   if (!HT.dAhead) return false;
@@ -469,10 +500,10 @@ function htDirect(ya, pa, dt, now) {
     HT.dLock = 0;
     HT.dTimeout = false;
   }
-  headStays(side, aDeg, now);
+  headStays(side, aDeg, dt, now);
   let S = HT.dsh;
   if (S) {
-    const over = lookIsOver(S, dt) || now - S.t0 > SHORT_LOOK.longest * 1000;
+    const over = !viewMayStay(S, dt) || now - S.since > SHORT_LOOK.longest * 1000;
     S.below = side === S.side && aDeg >= D.exit ? 0 : S.below + 1;
     if (S.below >= 2 || over) {
       viewGoesAhead(S, now);
@@ -765,8 +796,10 @@ function htTickRun() {
         )
           lookBegins(side, now);
       }
+      const S = HT.dStays;
+      if (S && !HT.dsh && lost < HT_DIR.lostMs && rollsSlowly() && !headTurnsBack(S)) viewComesAgain(S, now);
       if (HT.dsh) {
-        if (lost < HT_DIR.lostMs && !lookIsOver(HT.dsh, dt)) {
+        if (lost < HT_DIR.lostMs && viewMayStay(HT.dsh, dt)) {
           HT.yaw += (lookTarget(HT.dsh) - HT.yaw) * 0.45;
           HT.pitch *= 0.6;
           HT.face = true;

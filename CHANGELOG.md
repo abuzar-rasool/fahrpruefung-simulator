@@ -4,17 +4,23 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
+
 ### Fixed
 - **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
 - **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
 - **Car that turns into your street.** It no longer stops dead beside you when you drive out. Where two cars do not fit, it waits for you.
 - **Car in front of you.** It no longer brakes hard after a turn because you follow it.
+- **Trees on bridges.** No tree grows through a bridge or ramp any more. You see the road, the signs and the traffic lights there.
 
 ### Kurz auf Deutsch
+- **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
 - **Auto biegt in deine Straße ein.** Es bleibt nicht mehr plötzlich neben dir stehen, wenn du herausfährst. Passen zwei Autos nicht nebeneinander, wartet es.
 - **Auto vor dir.** Es bremst nach dem Abbiegen nicht mehr plötzlich, weil du ihm folgst.
+- **Bäume an Brücken.** Kein Baum wächst mehr durch eine Brücke oder Rampe. Du siehst dort die Straße, die Schilder und die Ampeln.
 
 ## 2.6.0 (2026-12-26)
 
