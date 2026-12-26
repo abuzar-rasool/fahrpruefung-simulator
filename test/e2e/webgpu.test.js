@@ -158,7 +158,7 @@ test('when WebGPU cannot start the game goes on with WebGL and without an error'
   assert.deepEqual(g.errors, []);
 });
 
-const standOnAStraightStreet = async () => {
+const standOnAStraightStreet = () => {
   startDrive('free');
   const straight = (e) => Math.abs(e.poly.turn(0, e.len)) < 0.05;
   const plain = (e) => e.kind === 'town' && e.center && e.sw > 1 && !e.mid && !e.levels && !e.bike && !e.bay && !e.cs;
@@ -167,10 +167,6 @@ const standOnAStraightStreet = async () => {
     .filter((e) => plain(e) && e.core.len > 60 && straight(e))
     .sort((a, b) => near(a) - near(b))[0];
   startSimDrive('free', true, { edgeId: street.id, dir: 0, s: 15, hold: true });
-  for (let tries = 0; tries < 200 && !streamIdle(); tries++) {
-    render();
-    await new Promise((next) => setTimeout(next, 50));
-  }
   return street.id;
 };
 
@@ -178,14 +174,17 @@ const lightOfTheRoad = async ([id, time, weather]) => {
   Object.assign(SIM.opt, { time, weather });
   Object.assign(SIM.cond, { time, weather });
   envApply();
-  for (let k = 0; k < 5; k++) {
+  const drawTheRoad = () => {
+    scene.traverse((o) => {
+      if (o.geometry && !o.name.startsWith('sheet_')) o.visible = false;
+    });
     render();
+  };
+  for (let k = 0; k < 5; k++) {
+    drawTheRoad();
     await new Promise((next) => setTimeout(next, 50));
   }
-  scene.traverse((o) => {
-    if (o.geometry && !o.name.startsWith('sheet_')) o.visible = false;
-  });
-  render();
+  drawTheRoad();
   const shown = renderer.domElement;
   const copy = document.createElement('canvas');
   Object.assign(copy, { width: shown.width, height: shown.height });
