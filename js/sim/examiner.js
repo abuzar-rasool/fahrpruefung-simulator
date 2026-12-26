@@ -51,6 +51,7 @@ import { cornerStep, corrections, releaseRoads, startCornerTask } from './basict
 import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
 import { EXAM } from '../core/exam-route.js';
 import {
+  HURRY,
   STREET,
   VAN_GAP,
   hurryStage,
@@ -2310,10 +2311,13 @@ export function secondsToPass(metres, v) {
   if (metres < speeding) return (Math.sqrt(v * v + 2 * PASSING.gain * metres) - v) / PASSING.gain;
   return (PASSING.upTo - v) / PASSING.gain + (metres - speeding) / PASSING.upTo;
 }
-function hazardsTooLate(bus, v, room) {
+const BUS_WALK = ms(10);
+function busGrace(bus, v, room) {
   const wet = !!SIM.env?.wet;
-  const slowingDown = stoppingRoom(v, wet) - stoppingRoom(Math.min(v, ms(10)), wet);
-  return Math.max(0, room) + v * bus.boardT < slowingDown;
+  const decel = wet ? HURRY.wetDecel : HURRY.decel;
+  const slowingDown = stoppingRoom(v, wet) - Math.min(v, BUS_WALK) ** 2 / (2 * decel);
+  if (Math.max(0, room) + v * bus.boardT >= slowingDown) return HURRY.react;
+  return HURRY.react + Math.max(0, v - BUS_WALK) / decel;
 }
 function busCheck(P, e) {
   const bus = TR.bus;
@@ -2324,11 +2328,12 @@ function busCheck(P, e) {
   const room = Math.abs(P.es - e.bus.s) - (P.len + bus.len) / 2;
   if (room <= 0) EX.seen.bus = true;
   if (!bus.haz) EX.busPass = null;
-  else if (EX.busPass?.bus !== bus) EX.busPass = { bus, late: hazardsTooLate(bus, P.v, room), fast: false };
+  else if (EX.busPass?.bus !== bus) EX.busPass = { bus, until: busGrace(bus, P.v, room), fast: false };
+  else if (kmh(P.v) <= 10) EX.busPass.until = Math.min(EX.busPass.until, HURRY.react);
   if (!bus.haz || room > 0) return;
   if (kmh(P.v) > 10) {
     EX.busPass.fast = true;
-    if (!EX.busPass.late)
+    if (bus.boardT >= EX.busPass.until)
       exFault(
         'bus',
         kmh(P.v) > 20 ? 3 : 2,

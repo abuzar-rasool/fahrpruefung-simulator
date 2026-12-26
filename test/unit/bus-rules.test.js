@@ -101,6 +101,70 @@ test('a driver who ignores hazard lights that went on in good time gets the faul
   assert.deepEqual(faults, ['bus']);
 });
 
+test('late hazard lights give a fault if the learner stops, waits and then passes fast', () => {
+  let stood = 0;
+  let onAt = null;
+  const scene = pastStop(0, HAZARDS, {
+    at: 185,
+    v: ms(50),
+    leavesIn: 26 + 0.15,
+    seconds: 35,
+  });
+  const kmhOf = () => {
+    if (!TR.bus.haz) return 50;
+    if (!onAt) onAt = { room: Math.abs(P.es - TR.bus.e.bus.s) - (P.len + TR.bus.len) / 2, v: kmh(P.v) };
+    if (P.v < 0.2) stood += DT;
+    return stood >= 5 ? 40 : 0;
+  };
+  const seen = pass(scene, { ...PUSHY, kmh: kmhOf });
+  assert.ok(onAt.room > 24 && onAt.room < 30 && onAt.v > 48, JSON.stringify(onAt));
+  assert.deepEqual(seen.faults, ['bus']);
+  assert.equal(seen.severity.bus, 3);
+});
+
+test('late hazard lights also give a fault if the learner slows down and passes fast after braking time ran out', () => {
+  const scene = pastStop(0, HAZARDS, {
+    at: 185,
+    v: ms(50),
+    leavesIn: 26 + 0.15,
+    seconds: 35,
+  });
+  const seen = pass(scene, { ...PUSHY, kmh: () => (!TR.bus.haz ? 50 : TR.bus.boardT < 5 ? 14 : 40) });
+  assert.deepEqual(seen.faults, ['bus']);
+  assert.equal(seen.severity.bus, 3);
+});
+
+test('hazard lights that go on while gently speeding up at 9 km/h beside the bus still allow reaction time', () => {
+  const gentle = (reacts) => {
+    let on = 0;
+    let onAt = null;
+    let crossedAt = null;
+    const scene = pastStop(0, HAZARDS, {
+      at: 215,
+      stopShort: 200,
+      v: ms(9),
+      leavesIn: 26 + 0.2,
+      seconds: 40,
+    });
+    const kmhOf = (D) => {
+      if (TR.bus.haz) {
+        if (!onAt) onAt = { room: Math.abs(P.es - TR.bus.e.bus.s) - (P.len + TR.bus.len) / 2, v: kmh(P.v) };
+        on += DT;
+        if (crossedAt == null && kmh(P.v) > 10) crossedAt = on;
+      }
+      if (reacts && on > 1) return 6;
+      return 9 + D.t * 3.6;
+    };
+    return { seen: pass(scene, { ...PUSHY, kmh: kmhOf }), onAt, crossedAt };
+  };
+  const reacts = gentle(true);
+  assert.ok(reacts.onAt.room <= 0 && reacts.onAt.v > 8 && reacts.onAt.v < 10, JSON.stringify(reacts.onAt));
+  assert.ok(reacts.crossedAt > 0.15 && reacts.crossedAt < 0.6, String(reacts.crossedAt));
+  assert.deepEqual(reacts.seen.faults, []);
+  const ignores = gentle(false);
+  assert.deepEqual(ignores.seen.faults, ['bus']);
+});
+
 for (const [dir, from] of DIRECTIONS)
   for (const hazardStop of [HAZARDS, NO_HAZARDS])
     test(`from ${from}: the demo driver passes a bus correctly, hazard lights: ${hazardStop}`, () => {
