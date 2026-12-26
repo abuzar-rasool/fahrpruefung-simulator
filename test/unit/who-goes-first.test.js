@@ -162,9 +162,10 @@ test('at a flat angle the examiner blames the learner only for taking the way of
     const [from, to] = own.node.cr[`${own.id}|${other.id}`];
     const s = (from + to) / 2;
     const { x, z } = other.poly.at(s);
-    const { dx, dz } = own.poly.at(own.poly.project(x, z).s);
+    const place = own.poly.project(x, z).s;
+    const { dx, dz } = own.poly.at(place);
     putCar(own.in, own.inIdx, 1);
-    Object.assign(P, { x, z, h: Math.atan2(dz, dx), v: 1, yawRate: 0, conn: own, apNode: null });
+    Object.assign(P, { x, z, h: Math.atan2(dz, dx), s: place, v: 1, yawRate: 0, conn: own, apNode: null });
     P.jx = { node: own.node, inEdge: own.in };
     const w = Object.assign(mkVeh('car'), { jn: own.node, conn: other, poly: other.poly, apNode: null });
     TR.veh = [Object.assign(w, { s: Math.max(0, s - 4), v: 6 })];

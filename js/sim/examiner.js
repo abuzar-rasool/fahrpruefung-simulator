@@ -163,6 +163,7 @@ export function exInit(mode, P) {
     task: null,
     lastExit: null,
     rowTaken: null,
+    rowAhead: new WeakMap(),
     lead: null,
     leadSince: 0,
     leadGap: 1e9,
@@ -2878,6 +2879,7 @@ function wayIn(P, t) {
 }
 const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
 const rowTaken = (W) => EX.rowTaken?.from === W && EX.t - EX.rowTaken.t < 8;
+const cameTowards = (W, n) => EX.rowAhead.get(W)?.n === n && EX.t - EX.rowAhead.get(W).t < 3;
 const letLearnerStart = (W, n) => TR.time - (W.waitedAt || -9) < 2.5 || stoodWhenLearnerCame(W, n);
 function rowFault(W, n) {
   const P = EX.P;
@@ -2937,11 +2939,17 @@ export function rowCheck() {
     if (W.jn === n && W.conn) wc = W.conn;
     else if (W.apNode === n && W.apConn && W.apDist < 35) wc = W.apConn;
     if (!wc || meetsInMouth(pc, wc) || turnsBeforeBike(W, wc, pc)) continue;
-    if (W.v < 1.5 || W.tookPrio || letLearnerStart(W, n)) continue;
+    if (W.tookPrio || letLearnerStart(W, n)) continue;
     if (n.type === 'roundabout' && P.jx && P.jx.ring && !P.jx.ring.has(W.id)) continue;
     let must = goesFirst(W, wc, pc);
     if (n.type === 'roundabout' && W.jn === n && n.cr[pc.id + '|' + wc.id] && (!P.jx || P.s < 9)) must = true;
     if (!must) continue;
+    const tooLate = takesWayOf(wc, pc, HARDEST_STOP);
+    if (tooLate && cameTowards(W, n) && W.brakesFor === P) {
+      rowFault(W, n);
+      return;
+    }
+    if (W.v < 1.5) continue;
     const lim = W.type === 'bike' ? 1.7 : 2.3;
     const ring = n.type === 'roundabout';
     for (let t = 0.3; t < (ring ? 1.7 : 2.2); t += 0.3) {
@@ -2953,6 +2961,10 @@ export function rowCheck() {
       }
       const q = poly.at(s);
       if (meetsAfter(P, P.v * t, q, lim) && meetsAfter(P, wayIn(P, t), q, lim)) {
+        if (!tooLate) {
+          EX.rowAhead.set(W, { n, t: EX.t });
+          break;
+        }
         rowFault(W, n);
         return;
       }
@@ -2993,12 +3005,13 @@ const onTheRoadAhead = (P) =>
   (EX.doorEv && !EX.doorEv.done) ||
   TR.peds.some((p) => p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30);
 const LATEST_STOP = { brake: 5, reacts: 0.2 };
-function takesWayOf(its, own) {
+const HARDEST_STOP = { brake: 8, reacts: 0 };
+function takesWayOf(its, own, stop = LATEST_STOP) {
   const P = EX.P;
   const way = range(its, own);
   if (!way || (P.jx?.node !== own.node && P.apNode !== own.node)) return true;
   const front = P.jx ? P.s + P.len / 2 : -P.apDist;
-  return front + P.v * LATEST_STOP.reacts + (P.v * P.v) / (2 * LATEST_STOP.brake) > way[0];
+  return front + P.v * stop.reacts + (P.v * P.v) / (2 * stop.brake) > way[0];
 }
 const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W.forced.inside;
 export const forcedByLearner = (W, its, own) =>
@@ -3085,6 +3098,10 @@ function forcedBrakes() {
     if (!at || !(forcedByLearner(W, at.its, at.conn) || (W.forced.node === at.n && passedBeforeTurn(W)))) {
       const slight = cutBack(W);
       if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
+      continue;
+    }
+    if (cameTowards(W, at.n)) {
+      rowFault(W, at.n);
       continue;
     }
     const [de, en] = whoAndWhere(W, at.its, at.conn);

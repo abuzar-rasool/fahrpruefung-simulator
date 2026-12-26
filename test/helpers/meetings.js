@@ -5,7 +5,7 @@ import { CAR, P } from '../../js/sim/player.js';
 import { boxGap, endNode, leadsOn } from '../../js/sim/traffic.js';
 import { drive } from './scene-driver.js';
 import { streetOf } from './scene-town.js';
-import { car, lampShows } from './scene-traffic.js';
+import { car, cyclist, lampShows } from './scene-traffic.js';
 
 const HALF_CAR = CAR.wid / 2;
 const LONGEST = 30;
@@ -34,7 +34,7 @@ function gapTo(path, body) {
   return least;
 }
 
-const lineOf = (D) => D.way.parts.find(({ conn }) => conn);
+const lineOf = (D) => D.way.parts.findLast(({ conn }) => conn);
 function frontWithRoom(D, path, room) {
   const { from, to } = lineOf(D);
   const behind = CAR.len / 2 + CAR.cRear;
@@ -83,12 +83,12 @@ function brakesFrom(brake) {
   };
 }
 
-function otherCar({ narrow, on, dir, goes, kmh: pace }, metres) {
+function otherOne({ narrow, on, dir, goes, kmh: pace, bike }, metres) {
   const way = narrow ? { dir: 1 - besideCars(streetOf(on)) } : { dir, to: goes };
-  return car({ on, ...way, metres, kmh: pace });
+  return (bike ? cyclist : car)({ on, ...way, metres, kmh: pace });
 }
 
-function oneDrive(place, learner, metres) {
+export function oneDrive(place, learner, metres) {
   const waitsFarAway = !learner;
   const { kmh: pace, brake, besideKerb } = learner || { kmh: 0, brake: 9 };
   const seen = { at: [], seconds: 0, passed: false };
@@ -114,7 +114,7 @@ function oneDrive(place, learner, metres) {
     traffic: (D) => {
       if (place.light) lampShows(wayOf(place), 'g', GREEN_FOR / 2, GREEN_FOR / 2);
       stop = waitsFarAway ? Infinity : stopsAt(D, place, learner);
-      other = otherCar(place, metres);
+      other = otherOne(place, metres);
     },
     act: (D, habits, pad) => {
       brakes(stop - frontNow(D), pad);

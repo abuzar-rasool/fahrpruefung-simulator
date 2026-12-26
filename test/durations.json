@@ -310,5 +310,6 @@
   "integration/topic-drives-frankfurt.test.js": 78,
   "integration/topic-drives-offenbach.test.js": 75,
   "integration/trams.test.js": 49,
-  "integration/world-exam.test.js": 55
+  "integration/world-exam.test.js": 55,
+  "unit/priority-in-time.test.js": 21
 }
