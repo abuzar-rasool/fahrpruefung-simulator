@@ -35,6 +35,7 @@
   "unit/offenbach-streets.test.js": 10,
   "unit/overtaking.test.js": 20,
   "unit/pavement.test.js": 15,
+  "unit/priority-in-time.test.js": 21,
   "unit/road-lines.test.js": 12,
   "unit/road-surface.test.js": 16,
   "unit/roadsurface.test.js": 14,
