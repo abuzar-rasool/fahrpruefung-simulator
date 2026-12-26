@@ -238,6 +238,23 @@ test('chosen tests: a browser test runs always when its pages cannot be followed
   const page = { uncertain: [], scripts: [] };
   const why = (inputs, pages = [page]) => pageInputs({ ...pass, inputs }, pages, new Map()).uncertain;
   assert.deepEqual(why({ 'content index.html': 'x', 'content node_modules/a/b.js': 'y' }), []);
+  const parts = new Map([
+    [
+      'dist/assets/a.js',
+      {
+        own: ['js/app/main.js', 'js/data/towns.js'],
+        all: ['js/app/main.js', 'js/data/towns.js', 'js/core/util.js', 'js/core/state.js'],
+      },
+    ],
+    ['dist/assets/b.js', { own: ['js/core/util.js'], all: ['js/core/util.js'] }],
+  ]);
+  const both = { 'content dist/assets/a.js': 'x', 'content dist/assets/b.js': 'y' };
+  const files = Object.keys(pageInputs({ ...pass, inputs: both }, [page], parts).inputs).filter((f) => / js/.test(f));
+  assert.deepEqual(
+    files.sort(),
+    ['code js/app/main.js', 'code js/core/util.js', 'content js/core/state.js', 'content js/data/towns.js'],
+    'the whole file counts only when no loaded part holds its code',
+  );
   assert.equal(why({}, []).length, 1);
   assert.equal(why({}, [page, { uncertain: ['a page crashed'], scripts: [] }]).length, 1);
   assert.equal(why({ 'content dist/sw.js': 'x' }).length, 1);

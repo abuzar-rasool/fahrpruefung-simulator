@@ -149,11 +149,11 @@ export async function builtFiles() {
   return files;
 }
 
-function sourcesOf(file, part) {
+function sourcesOf(file, part, inParts) {
   const name = file.slice('dist/'.length);
   if (part?.own) {
     const code = part.own.map((own) => [isCode(own) ? 'code' : 'content', own]);
-    return [...code, ...part.all.map((other) => ['content', other])];
+    return [...code, ...part.all.filter((other) => !inParts.has(other)).map((other) => ['content', other])];
   }
   const contents = (list) => list.map((source) => ['content', source]);
   if (name.endsWith('.css')) return contents(styleSheets());
@@ -178,13 +178,11 @@ export function pageInputs(pass, pages, built) {
   const inParts = new Set(loaded.flatMap((file) => built.get(file)?.own ?? []));
   for (const file of loaded) {
     const part = built.get(file);
-    const sources = sourcesOf(file, part);
+    const sources = sourcesOf(file, part, inParts);
     if (part?.code && digest(part.code) !== pass.inputs[`content ${file}`])
       uncertain.push(`reads another build of ${file}`);
     if (!sources) uncertain.push(`reads ${file}, which has no single source`);
-    for (const [kind, source] of sources ?? [])
-      if (kind === 'code' || !inParts.has(source) || !part?.own || part.own.includes(source))
-        inputs[`${kind} ${source}`] ??= digestOf(source);
+    for (const [kind, source] of sources ?? []) inputs[`${kind} ${source}`] ??= digestOf(source);
     const own = part?.own?.filter(isCode) ?? [];
     const runs = pages.flatMap((page) => page.scripts.filter((script) => `dist${script.file}` === file));
     const found =
