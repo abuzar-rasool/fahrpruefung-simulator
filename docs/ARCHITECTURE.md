@@ -232,8 +232,10 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
 
 ### Directions and lanes
 
-- **The examiner counts seconds, not metres.** `callDistance` (`js/sim/lane-call.js`) asks how far the car gets in `CALL.seconds`. A standing car gets
-  nowhere, so a queue delays the call by itself.
+- **A sentence must be over `CALL.after` seconds before the turn.** `callDistance` (`js/sim/lane-call.js`) adds the time to say it
+  (`spokenSeconds`) and works out how far the car gets. A standing car gets nowhere, so a queue delays the call by itself.
+- **If the street after a junction is too short for this, the direction comes before that junction** (`nextAction`), unless the learner could
+  turn there by mistake. Two directions come in one sentence when the second one alone would be too late (`urgentAfterJunction`).
 - **One source for lanes:** `js/core/lane-choice.js`. Planner, examiner, hints and judgement use it, so they cannot disagree.
 - `laneDue` decides who names the lane. With one lane to change, arrows on the road and enough time it is the learner's task; otherwise the
   examiner asks for the lane.

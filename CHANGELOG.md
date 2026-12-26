@@ -5,6 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **Directions come earlier.** The examiner speaks about 10 seconds before a turn. You have time for mirror, signal and brakes, also on short streets.
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
@@ -16,6 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
 ### Kurz auf Deutsch
+- **Ansagen kommen früher.** Der Prüfer spricht etwa 10 Sekunden vor dem Abbiegen. So bleibt Zeit für Spiegel, Blinker und Bremse, auch in kurzen Straßen.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
