@@ -79,9 +79,9 @@ export function placeMappedStops(edges, points) {
   return { placed, dropped };
 }
 
-const HAZARD_STOPS = 1 / 3;
+const HAZARD_SHARE = 1 / 3;
 export const ordersHazards = ({ bus, street, id }) =>
-  featureRng(0, 'stop:' + (bus.name || street || id))() < HAZARD_STOPS;
+  featureRng(0, 'stop:' + (bus.name || street || id))() < HAZARD_SHARE;
 
 const STOP_REACH = 45;
 const SAME_STREET_REACH = 90;

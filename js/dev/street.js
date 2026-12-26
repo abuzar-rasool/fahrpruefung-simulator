@@ -86,7 +86,7 @@ function practiceProgress({ tag, e, idx, goal }) {
     const distance = Math.max(0, Math.round(left)) + ' m';
     if (tag === 'crossing' && TR.peds.some((p) => p.e === e && p.zebra && p.state !== 'leave'))
       return text('Fußgänger', 'Pedestrian') + ' · ' + distance;
-    if (tag === 'bus' && TR.bus?.e === e && TR.bus.ind < 0) return text('Bus fährt an', 'Bus pulling out');
+    if (tag === 'bus' && TR.bus?.e === e && TR.bus.ind) return text('Bus fährt an', 'Bus pulling out');
     if (left <= 0) return text('Weiterfahren', 'Continue');
     return text(...labels[tag]) + ' · ' + distance;
   };

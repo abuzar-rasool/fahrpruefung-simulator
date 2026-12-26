@@ -34,6 +34,7 @@ import { NAME_BACK, backOnly, nameBuilder, plateBuilder } from './sign-tiles.js'
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { walkerNear } from '../sim/accident.js';
+import { isBoarding } from '../sim/local-traffic.js';
 import { P } from '../sim/player.js';
 import { fetchModels, modelFile, modelNames } from './model-files.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -2634,8 +2635,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       if (cityBus && dist2 < 85 ** 2) {
         put('busFittings', v, 0, 0, 0, 1, 1, 1);
         put('busDisplay', v, 0, 0, 0, 1, 1, 1);
-        const open =
-          v.st === 'stop' && v.boardT > 0 ? clamp(Math.max(v.doorT || 0, Math.min(v.boardT, 13 - v.boardT)), 0, 1) : 0;
+        const open = isBoarding(v) ? clamp(Math.max(v.doorT || 0, Math.min(v.boardT, 13 - v.boardT)), 0, 1) : 0;
         for (const sign of [-1, 1]) put('busDoor', v, 4.8 + sign * (0.275 + open * 0.51), 1.48, 1.36, 1, 1, 1);
         if (VR.parts.contact) putOnRoad('contact', v, 0, 0.03, 0, 15, 1, 4.1);
       }

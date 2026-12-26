@@ -3,6 +3,7 @@ import { roadsOnPavement } from '../core/pavement.js';
 import { walkBlocksOf } from '../core/pavement-houses.js';
 import { crowdMood, peoplePer100m } from '../core/streetlife.js';
 import { mulberry32, smooth01, addAll } from '../core/util.js';
+import { isBoarding } from '../sim/local-traffic.js';
 
 const coats = [0x2b3444, 0x3a434c, 0x485648, 0x26282e, 0x7c6852, 0x5c363e, 0x3b4d63, 0x6b6860, 0x33473c, 0x4b423c];
 const REST = 1.05;
@@ -249,7 +250,7 @@ export function stopWaiters(lists, fields, mood) {
 }
 
 export function busPassengers(bus, draw, lead = 0) {
-  if (bus?.st !== 'stop' || !(bus.boardT > 0) || bus.boardT > 12) return;
+  if (bus?.st !== 'stop' || !isBoarding(bus) || bus.boardT > 12) return;
   const dx = Math.cos(bus.h);
   const dz = Math.sin(bus.h);
   for (let i = 0; i < 3; i++) {

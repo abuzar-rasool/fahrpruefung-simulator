@@ -2310,10 +2310,10 @@ export function secondsToPass(metres, v) {
   if (metres < speeding) return (Math.sqrt(v * v + 2 * PASSING.gain * metres) - v) / PASSING.gain;
   return (PASSING.upTo - v) / PASSING.gain + (metres - speeding) / PASSING.upTo;
 }
-const HAZARDS_ON = { react: 1, brake: 4, pace: ms(10) };
 function hazardsTooLate(bus, v, room) {
-  const needed = v * HAZARDS_ON.react + Math.max(0, v ** 2 - HAZARDS_ON.pace ** 2) / (2 * HAZARDS_ON.brake);
-  return Math.max(0, room) + v * bus.boardT < needed;
+  const wet = !!SIM.env?.wet;
+  const slowingDown = stoppingRoom(v, wet) - stoppingRoom(Math.min(v, ms(10)), wet);
+  return Math.max(0, room) + v * bus.boardT < slowingDown;
 }
 function busCheck(P, e) {
   const bus = TR.bus;
