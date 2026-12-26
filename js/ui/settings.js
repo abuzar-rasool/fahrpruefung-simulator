@@ -8,6 +8,7 @@ import { camInUse } from './camrules.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
+import { driverView } from '../render/driver-view.js';
 
 const REMAP = { clash: null, drawing: false };
 const GAIN_NORMAL = 4;
@@ -22,12 +23,22 @@ export function loadKeyLayout() {
       })
       .catch(() => {});
 }
+function ownViewOnly(saved) {
+  if ('fovUser' in saved) {
+    if (!saved.fovUser) saved.fov = null;
+    saved.seatH ||= null;
+    saved.seatX ||= null;
+    delete saved.fovUser;
+  }
+  for (const k of ['seatH', 'seatX', 'fov']) if (!Number.isFinite(saved[k])) saved[k] = null;
+}
 export function loadOpt() {
   let saved = {};
   try {
     const v = JSON.parse(localStorage.getItem('fahrsim') || '{}');
     if (v && typeof v === 'object' && !Array.isArray(v)) saved = v;
   } catch (e) {}
+  ownViewOnly(saved);
   for (const k of Object.keys(saved))
     if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') SIM.opt[k] = saved[k];
   conditionsDefaultOnce(saved);
@@ -47,8 +58,6 @@ export function loadOpt() {
   if (!['auto', 'high', 'low'].includes(SIM.opt.gfx)) SIM.opt.gfx = 'auto';
   if (!camInUse(SIM.opt)) SIM.opt.cam = false;
   inputLoadMap(SIM.opt.keys);
-  if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
-  if (!SIM.opt.fovUser) SIM.opt.fov = window.innerWidth / Math.max(1, window.innerHeight) >= 1.77 ? 70 : 62;
 }
 export function saveOpt() {
   SIM.opt.keys = {};
@@ -292,12 +301,16 @@ export function bindOptions() {
     ['oGain', 'htGain'],
     ['oSens', 'steerSens'],
   ]) {
-    $(id).value = o[k];
-    showValue(id);
+    const show = () => {
+      $(id).value = { ...o, ...driverView(o, window.innerWidth / window.innerHeight) }[k];
+      showValue(id);
+    };
+    show();
+    if (o[k] != null) o[k] = +$(id).value;
+    window.addEventListener('resize', show);
     $(id).oninput = () => {
       o[k] = +$(id).value;
       showValue(id);
-      if (k === 'fov') o.fovUser = true;
       SIM.aim = true;
       saveOpt();
     };

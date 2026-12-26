@@ -5,6 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
 - **A word on a long road.** When no direction comes for 75 seconds in the mock test, the examiner says: "We carry on from here." After two and a half more minutes without a direction you hear it again.
 - **No map in practice.** The screen in the car now shows the time and the radio, as in the mock test. Listen and find the street yourself.
 - **Free roam map without a blue line.** The line looked like a route, but it was only the street you were on.
@@ -25,6 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Kurz auf Deutsch
+- **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.
 - **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
 - **Karte beim freien Fahren ohne blaue Linie.** Sie sah wie eine Route aus, war aber nur die Straße, auf der du gerade fährst.
