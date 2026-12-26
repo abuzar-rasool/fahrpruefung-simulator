@@ -35,7 +35,7 @@ Load [skills/easy-writing/SKILL.md](skills/easy-writing/SKILL.md) before you wri
 | `npm run test:e2e` | Builds, then tests the real page in headless Chrome |
 | `npm run test:bot` | Builds, then a test bot drives 10 full exams |
 | `npm run test:speed` | Compares speed with the last release (about 3 minutes, needs a graphics card) |
-| `npm run test:online` | All tests on GitHub's computers |
+| `npm run test:online` | Every test that your change can reach, on GitHub's computers |
 
 Before you hand back a change:
 

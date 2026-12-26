@@ -12,8 +12,9 @@ export function e2eFiles() {
 }
 
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(E2E, name), 'utf8'));
-export const readTimes = () => readJson('durations.json');
-export const titleTimes = () => readJson('title-durations.json');
+export const timesFile = (name, plain) => `${plain ? '' : 'drawn-'}${name}.json`;
+export const readTimes = (plain = true) => readJson(timesFile('durations', plain));
+export const titleTimes = (plain = true) => readJson(timesFile('title-durations', plain));
 
 export function planShards(parts, count) {
   const shards = Array.from({ length: count }, () => ({ seconds: 0, parts: [] }));
