@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { Stop, branchFor, gitIn, snapshot } from './online_upload.js';
 import { bringBack, tidyCaches } from './city_online.js';
 
-const USAGE = `npm run test:online              all tests on GitHub
+const USAGE = `npm run test:online              every test that your change can reach, on GitHub
 npm run test:online -- deep      the long drives and the bot exams
 npm run test:online -- cities    the check of every city
 npm run city:online -- bamberg munich   builds and checks these cities on GitHub and brings the files back

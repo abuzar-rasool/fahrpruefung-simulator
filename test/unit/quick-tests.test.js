@@ -37,6 +37,9 @@ const FILES = {
       await readFile(here('data/async.json'));
       existsSync(here('data/absent.json'));
       readdirSync(here('list'));
+      readdirSync(here('tree'), { recursive: true });
+      fs.cpSync(here('copied'), here('data/').pathname + 'copy', { recursive: true });
+      fs.rmSync(here('data/').pathname + 'copy', { recursive: true });
       execFileSync(process.execPath, [new URL('child.mjs', import.meta.url).pathname]);
       const own = fs.mkdtempSync(here('data/').pathname + 'own-');
       fs.writeFileSync(own + '/draft', String(one + late));
@@ -52,6 +55,8 @@ const FILES = {
   'data/child.json': '3',
   'data/other.json': '4',
   'list/x': '',
+  'tree/a/x': '',
+  'copied/a/x': '',
 };
 
 test('quick run: a test that passed is left out until something it has read changes, however it was read', async () => {
@@ -63,7 +68,7 @@ test('quick run: a test that passed is left out until something it has read chan
   assert.equal(why(), null, 'nothing changed');
   box.write('data/other.json', 'never read');
   assert.equal(why(), null, 'a file it does not read');
-  for (const name of Object.keys(FILES).filter((f) => !['data/other.json', 'list/x'].includes(f))) {
+  for (const name of Object.keys(FILES).filter((f) => !['data/other.json', 'list/x', 'tree/a/x'].includes(f))) {
     box.write(name, FILES[name] + '\n');
     assert.match(why() ?? 'left out', /changed$/, name);
     box.write(name, FILES[name]);
@@ -75,6 +80,10 @@ test('quick run: a test that passed is left out until something it has read chan
   box.write('list/y', '');
   assert.match(why(), /list changed/, 'a new file in a folder it lists');
   box.remove('list/y');
+  assert.equal(why(), null);
+  box.write('tree/a/y', '');
+  assert.match(why(), /tree.a changed/, 'a new file deep in a folder it lists with all its folders');
+  box.remove('tree/a/y');
   assert.equal(why(), null);
   assert.ok(whyRun([pass], 'another Node version'));
   assert.ok(whyRun([], setting()));
@@ -89,7 +98,7 @@ test('quick run: a test always runs when its inputs cannot be followed', async (
     'blind.mjs': `import { execFileSync } from 'node:child_process'; execFileSync(process.execPath, ['-e', ''], { env: {} });`,
     'worker.mjs': `import { Worker } from 'node:worker_threads'; new Worker('', { eval: true });`,
     'network.mjs': `import net from 'node:net'; net.connect(9, '127.0.0.1').on('error', () => {});`,
-    'folders.mjs': `import { readdirSync } from 'node:fs'; readdirSync(import.meta.dirname, { recursive: true });`,
+    'pattern.mjs': `import { globSync } from 'node:fs'; globSync('*.js');`,
   };
   const box = sandbox(always);
   for (const name of Object.keys(always)) {

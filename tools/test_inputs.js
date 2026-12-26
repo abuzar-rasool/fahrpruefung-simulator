@@ -85,6 +85,16 @@ export function track(folder) {
     const file = pathOf(target);
     if (file && !inputs.has(`${kind} ${shortPath(file)}`)) note(kind, file);
   };
+  const seenTree = (target, inside = false) => {
+    const file = pathOf(target);
+    if (READERS.kind(file) !== 'folder') {
+      if (inside) seen('content')(file);
+      return;
+    }
+    seen('names')(file);
+    for (const entry of readdirSync(file, { withFileTypes: true }))
+      if (inside || entry.isDirectory()) seenTree(path.join(file, entry.name), inside);
+  };
   const made = (target) => {
     const file = pathOf(target);
     if (file && READERS.kind(file) === MISSING) own.add(file);
@@ -128,8 +138,8 @@ export function track(folder) {
   wrapAll(['readFile', 'createReadStream', 'openAsBlob', 'copyFile'], seen('content'));
   wrapAll(['stat', 'lstat', 'access', 'exists', 'realpath'], seen('kind'));
   wrapAll(['readdir', 'opendir'], (dir, options) => {
-    seen('names')(dir);
-    if (options?.recursive) uncertain.add('reads a folder with all its folders');
+    if (options?.recursive) seenTree(dir);
+    else seen('names')(dir);
   });
   wrapAll(['open'], opened);
   wrapAll(['writeFile', 'appendFile', 'createWriteStream', 'mkdir'], made);
@@ -138,10 +148,11 @@ export function track(folder) {
     if (typeof result === 'string') own.add(path.resolve(result));
     else result?.then?.((dir) => own.add(path.resolve(dir)));
   });
-  wrapAll(
-    ['glob', 'cp', 'watch', 'watchFile', 'readlink', 'statfs'],
-    doubt('reads files in a way that is not followed'),
-  );
+  wrapAll(['cp'], (from, to) => {
+    seenTree(from, true);
+    made(to);
+  });
+  wrapAll(['glob', 'watch', 'watchFile', 'readlink', 'statfs'], doubt('reads files in a way that is not followed'));
   wrap(process, 'dlopen', (_, file) => seen('content')(file));
 
   const quietly = (name) => {
