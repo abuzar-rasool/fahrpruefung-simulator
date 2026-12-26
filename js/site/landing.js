@@ -88,7 +88,7 @@ function sendLink() {
 }
 
 function keepInView(id) {
-  if (onPhone) $(id).scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+  if (onPhone) $(id).scrollIntoView({ block: 'nearest' });
 }
 
 function receiptLine(situation, right) {
