@@ -4,10 +4,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **Drive at night.** You can choose "Night" as the time of day in the settings. Turn on your headlights. With "Random" a drive is still by day or in the evening.
+
 ### Fixed
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
 
 ### Kurz auf Deutsch
+- **Fahren bei Nacht.** Du kannst in den Einstellungen bei „Tageszeit“ jetzt „Nacht“ wählen. Schalte dann das Licht ein. Bei „Zufall“ fährst du weiterhin am Tag oder am Abend.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
 
 ## 2.8.0 (2026-12-26)

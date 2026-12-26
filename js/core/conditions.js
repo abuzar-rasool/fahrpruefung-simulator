@@ -1,7 +1,7 @@
 import { SIM } from './state.js';
 
 const RANDOM = 'zufall';
-export const UI_TIMES = [RANDOM, 'tag', 'abend'];
+export const UI_TIMES = [RANDOM, 'tag', 'abend', 'nacht'];
 export const UI_WEATHER = [RANDOM, 'klar', 'bewoelkt'];
 const CHOICES = {
   time: [

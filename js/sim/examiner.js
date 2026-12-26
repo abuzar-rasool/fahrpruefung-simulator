@@ -4122,8 +4122,8 @@ function scenarioStep(dt) {
         'lights',
         1,
         'KO',
-        'Abblendlicht bei ' + (wx.dark ? 'Dämmerung' : 'Regen') + ' nicht eingeschaltet',
-        'Dipped headlights not switched on in ' + (wx.dark ? 'twilight' : 'the rain'),
+        'Abblendlicht bei ' + (wx.dark ? 'schlechtem Licht' : 'Regen') + ' nicht eingeschaltet',
+        'Dipped headlights not switched on in ' + (wx.dark ? 'poor light' : 'the rain'),
         90,
       );
   } else tm('lightsOff', false, dt);
