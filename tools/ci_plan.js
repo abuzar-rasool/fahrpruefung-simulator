@@ -6,7 +6,7 @@ import { e2eFiles, planShards, readTimes, splitFiles, titleTimes } from './e2e_s
 
 export const LOGIC_LANES = 3;
 export const SIZES = {
-  full: { logic: 4, browser: 12, lanes: 1, plain: false },
+  full: { logic: 6, browser: 12, lanes: 1, plain: false },
   pull: { logic: 8, browser: 12, lanes: 2, plain: true },
   wip: { logic: 3, browser: 4, lanes: 2, plain: true },
 };
