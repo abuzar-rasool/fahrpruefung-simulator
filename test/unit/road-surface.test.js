@@ -7,7 +7,7 @@ import { STONES, stonesAt } from '../../js/core/paving.js';
 import { decodeCell, prepareView, runSlice } from '../../js/core/world-cells.js';
 import { worldKey } from '../../js/core/world-format.js';
 import { CITIES } from '../../js/data/cities.js';
-import { roadBuilder } from '../../js/render/road-tiles.js';
+import { LONGEST, roadBuilder } from '../../js/render/road-tiles.js';
 import { roadWorks } from '../../js/render/road-works.js';
 import { squaresIn } from '../../js/render/squares.js';
 import { workerDetail } from '../../js/render/world-detail.js';
@@ -47,7 +47,7 @@ function tyresOn(e, s) {
 function drawnUnder(M, x, z) {
   const tiles = roadBuilder(roadWorks(M));
   const found = new Set();
-  for (const key of squaresIn([x, z, x, z])) {
+  for (const key of squaresIn([x - LONGEST, z - LONGEST, x + LONGEST, z + LONGEST])) {
     const steps = tiles.build(key);
     let step = steps.next();
     while (!step.done) step = steps.next();

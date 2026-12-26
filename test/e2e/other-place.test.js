@@ -44,7 +44,6 @@ describe('a place in another city loads that city and starts the chosen drive th
     from('the first menu');
     await page.goto(srv.url + 'drive.html?town=offenbach&city=1&mute');
     await ready();
-    await page.click('#bObNoCam');
     await page.click('#bRoam');
     await page.click('#startList [data-start="city:frankfurt"]');
     await page.click('#bStartGo');

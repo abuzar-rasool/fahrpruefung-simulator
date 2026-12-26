@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, START, buildMap, realTown, setCityGraph } from '../../js/core/map.js';
 import { useFitTable } from '../../js/core/kerbs.js';
-import { ROAD_LAYERS, facingUp, roadBuilder, sampleGeometry } from '../../js/render/road-tiles.js';
+import { LONGEST, ROAD_LAYERS, cutLong, facingUp, roadBuilder, sampleGeometry } from '../../js/render/road-tiles.js';
 import { plateBuilder } from '../../js/render/sign-tiles.js';
 import { RAIL } from '../../js/render/road-geom.js';
 import { roadWorks } from '../../js/render/road-works.js';
-import { squareAt, squaresIn, SQUARE } from '../../js/render/squares.js';
+import { distanceTo, squareAt, squaresIn, SQUARE } from '../../js/render/squares.js';
 
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 const read = (town, file) => JSON.parse(fs.readFileSync(path.join(TOWNS, town, 'v1', file), 'utf8'));
@@ -33,6 +33,7 @@ function wholeCity(M) {
   const tiles = new Map();
   for (const set of [works.batches.B, works.batches.K])
     for (const [name, batch] of Object.entries(set)) {
+      cutLong(batch);
       if (ROAD_LAYERS[name].flat) facingUp(batch);
       const pos = Float32Array.from(batch.pos);
       for (let t = 0; t < batch.idx.length; t += 3) {
@@ -87,6 +88,76 @@ test('a tile of Offenbach looks the same whether its neighbours were built befor
     assert.deepEqual(sorted(once), sorted(whole.get(key)), key);
     assert.deepEqual(again, once, key);
     assert.deepEqual(alone, once, key);
+  }
+});
+
+function triangles(geometry) {
+  const flat = corners(geometry);
+  return Array.from({ length: flat.length / 9 }, (_, t) =>
+    [0, 3, 6].map((k) => ({ x: flat[t * 9 + k], z: flat[t * 9 + k + 2] })),
+  );
+}
+const areaOf = ([a, b, c]) => Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) / 2;
+
+test('a straight Autobahn of 2.6 km lies whole under the car, because no road part reaches far out of its square', () => {
+  const M = city('offenbach');
+  const long = M.edgeList.find((e) => {
+    const { p } = e.core;
+    return e.kind === 'motorway' && p.some((q, i) => i && Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) > 2500);
+  });
+  assert.ok(long, 'the map has such a street');
+  const tiles = roadBuilder(worksOf(M));
+  const keys = new Set();
+  for (let s = 0; s <= long.len; s += 50) {
+    const { x, z } = long.poly.at(s);
+    for (const [i, j] of [
+      [0, 0],
+      [20, 20],
+      [-20, -20],
+    ])
+      keys.add(squareAt(x + i, z + j));
+  }
+  let parts = 0;
+  for (const key of keys)
+    for (const [name, geometry] of Object.entries(finish(tiles.build(key))))
+      for (const triangle of triangles(geometry)) {
+        parts++;
+        for (const corner of triangle)
+          assert.ok(distanceTo(key, corner) < LONGEST, `${name} of ${key} reaches ${corner.x}, ${corner.z}`);
+      }
+  assert.ok(parts > 1000);
+});
+
+test('cutting a long road part changes neither its area nor its height, texture and wear', () => {
+  const strip = { pos: [], uv: [], idx: [0, 1, 2, 0, 2, 3], wear: [1, 0.5, 0.5, 1], n: 4 };
+  for (const [x, y, z] of [
+    [0, 0, 0],
+    [0, 0, 7],
+    [1945, 10, 7],
+    [1945, 10, 0],
+  ]) {
+    strip.pos.push(x, y, z);
+    strip.uv.push(x, z);
+  }
+  cutLong(strip);
+  let area = 0;
+  for (let t = 0; t < strip.idx.length; t += 3) {
+    const triangle = strip.idx.slice(t, t + 3).map((v) => ({ x: strip.pos[v * 3], z: strip.pos[v * 3 + 2] }));
+    area += areaOf(triangle);
+    for (const [a, b] of [
+      [0, 1],
+      [1, 2],
+      [2, 0],
+    ])
+      assert.ok(Math.hypot(triangle[a].x - triangle[b].x, triangle[a].z - triangle[b].z) <= LONGEST);
+  }
+  assert.ok(Math.abs(area - 1945 * 7) < 1e-6);
+  assert.equal(strip.pos.length, strip.n * 3);
+  for (let v = 0; v < strip.n; v++) {
+    const [x, y, z] = strip.pos.slice(v * 3, v * 3 + 3);
+    assert.ok(Math.abs(y - x / 194.5) < 1e-9);
+    assert.deepEqual([strip.uv[v * 2], strip.uv[v * 2 + 1]], [x, z]);
+    assert.ok(Math.abs(strip.wear[v] - (1 - z / 14)) < 1e-9);
   }
 });
 

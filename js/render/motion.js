@@ -1,11 +1,12 @@
 import { DT, SIM } from '../core/state.js';
 import { clamp, wrapPi } from '../core/util.js';
 import { CAR, P } from '../sim/player.js';
+import { waitsForPlayer } from '../sim/ready.js';
 import { TR } from '../sim/traffic.js';
 import { followsLane, laneHeading, slant } from './lane-heading.js';
 import { nearOutline } from './near-outline.js';
 
-export const frameLead = () => Math.max(0, Math.min(DT, SIM.acc));
+export const frameLead = () => (waitsForPlayer() ? 0 : Math.max(0, Math.min(DT, SIM.acc)));
 
 export const wreckPose = (b, lead) => ({ x: b.x + b.vx * lead, z: b.z + b.vz * lead, h: b.h + b.w * lead });
 

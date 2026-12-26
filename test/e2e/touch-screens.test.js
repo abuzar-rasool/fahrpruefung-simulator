@@ -30,6 +30,7 @@ test('touch: an upright phone asks to turn it sideways on every screen, a sidewa
 test('touch: an upright tablet keeps the menu and asks to turn only for the drive', ONE_TEST, async () => {
   const { page } = await phone(820, 1180);
   assert.equal(await rotateShown(page), false, 'menu on an upright tablet');
+  assert.equal(await page.locator('#bHomeCam').isVisible(), false, 'the camera is an extra for computers');
   await page.evaluate(() => startDrive('exam'));
   await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
   assert.equal(await rotateShown(page), true, 'drive on an upright tablet');
