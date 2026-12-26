@@ -2,9 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, WAITS_BEFORE, sigState } from '../../js/core/map.js';
 import { TRAM } from '../../js/core/tramways.js';
-import { ms } from '../../js/core/util.js';
-import { boxGap, endNode, mkVeh, mustWait, placeOnLane, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
+import { ms, mulberry32 } from '../../js/core/util.js';
+import {
+  boxGap,
+  endNode,
+  mkVeh,
+  mustWait,
+  placeOnLane,
+  trafficInit,
+  unseen,
+  waitingPoint,
+} from '../../js/sim/traffic.js';
 import { driveStep } from '../../js/sim/drive.js';
+import { callPassengers } from '../../js/sim/tram-passengers.js';
 import { makeRoomOnTracks, trackPoint, wayOf } from '../../js/sim/trams.js';
 import {
   DT,
@@ -425,4 +435,28 @@ test('a tram that had to stand does not shut in a car that came onto its track',
   }
   assert.deepEqual(stood, []);
   assert.ok(places > 10, `only ${places} places`);
+});
+
+test('nobody appears in view at a tram stop when the learner sees only one end of it', () => {
+  const appeared = [];
+  let came = 0;
+  for (const id of cities) {
+    useTown(id);
+    for (const { line, stop, e } of streetStops()) {
+      quietDrive(e, 0, 1, { v: 0 });
+      const middle = line.poly.at(stop.s);
+      for (let degrees = 50; degrees <= 70; degrees += 2)
+        for (const way of [1, -1]) {
+          const h = Math.atan2(middle.dz, middle.dx) + (way * Math.PI) / 2;
+          const look = h + (degrees * Math.PI) / 180;
+          Object.assign(P, { x: middle.x - 110 * Math.cos(h), z: middle.z - 110 * Math.sin(h), h: look });
+          TR.peds = [];
+          callPassengers({ u: 0, passengers: [] }, { ...stop, line, u: 100, front: 100 }, mulberry32(degrees));
+          came += TR.peds.length;
+          appeared.push(...TR.peds.filter((p) => !unseen(P, p.x, p.z)).map(() => `${id}: ${stop.name}`));
+        }
+    }
+  }
+  assert.deepEqual([...new Set(appeared)], []);
+  assert.ok(came > 50, `only ${came} passengers`);
 });

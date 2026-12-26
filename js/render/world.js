@@ -30,6 +30,7 @@ import { CW } from '../core/carriageway.js';
 import { WALK_Y, GeomBatch, rectXZ } from './road-geom.js';
 import { roadBatches, roadWorks } from './road-works.js';
 import { ROAD_LAYERS, facingUp, roadBuilder, sampleGeometry } from './road-tiles.js';
+import { ROAD_COLOURS } from './stream-mesh.js';
 import { NAME_BACK, backOnly, nameBuilder, plateBuilder } from './sign-tiles.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
@@ -1189,6 +1190,7 @@ function sampleMesh(kind, material) {
 function wholeMesh(kind, batch, material) {
   const { flat, worn, sign } = ROAD_LAYERS[kind];
   const mesh = batch.mesh(material, flat);
+  mesh.name = kind;
   if (worn) mesh.geometry.setAttribute('color', wearColours(batch));
   mesh.receiveShadow = !sign;
   return mesh;
@@ -1312,9 +1314,9 @@ export function buildWorld(scene) {
   if (!city) scene.add(meadow(lam(0x788d57, { map: grassT, vertexColors: true })));
   add('gravel', B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }));
   for (const [roadKind, kind, color] of [
-    [0, 'asph', 0x45484e],
-    [1, 'zone', 0x52555b],
-    [2, 'ab', 0x3e4147],
+    [0, 'asph', ROAD_COLOURS.asph],
+    [1, 'zone', ROAD_COLOURS.zone],
+    [2, 'ab', ROAD_COLOURS.ab],
   ]) {
     const material = lam(color, { map: asphT });
     material.userData.roadKind = roadKind;
@@ -1331,10 +1333,10 @@ export function buildWorld(scene) {
   const bayMat = lam(0x63666c, { map: asphT });
   add('bay', B.bay, bayMat);
   add('red', B.red, lam(0x9a4c3d, { map: asphT, ...mark }));
-  add('white', B.white, lam(0xe9e8e3, { ...mark, map: roadPaintTexture() }));
-  const walkMat = lam(0xa6a29a, { map: pavingT });
-  const kerbMat = lam(0x9b9790);
-  const kerbVMat = lam(0x7b7871);
+  add('white', B.white, lam(ROAD_COLOURS.white, { ...mark, map: roadPaintTexture() }));
+  const walkMat = lam(ROAD_COLOURS.walk, { map: pavingT });
+  const kerbMat = lam(ROAD_COLOURS.kerb);
+  const kerbVMat = lam(ROAD_COLOURS.kerbV);
   const gutterMat = lam(0x6d6a64, { map: pavingT, ...mark });
   walkMat.userData.roadKind = 3;
   kerbMat.userData.roadKind = 4;
