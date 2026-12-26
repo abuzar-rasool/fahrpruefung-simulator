@@ -10,15 +10,21 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Hazard lights at the last moment.** If a bus switches them on when it is too late for you to brake, you no longer get a mistake.
+- **Brake at the junction before.** You no longer get a right-of-way mistake at one junction because a car braked for you at the junction before.
 - **Houses come after a bad connection.** When a download failed once, some streets stayed without houses, lamps and trees. Now the game asks again.
 - **Road at the end of the map.** When the game puts you back on a street far away, the road is there as soon as its map is loaded.
+- **Signal right after a direction.** You no longer get a mistake when you signal at once and first drive straight through a junction where you cannot turn that way.
+- **Clear direction behind two junctions.** The examiner no longer says "at the next junction" when you cannot turn that way there. They now say "the next available turn".
 
 ### Kurz auf Deutsch
 - **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
 - **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
 - **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
+- **Bremsen an der Kreuzung davor.** Du bekommst an einer Kreuzung keinen Vorfahrtsfehler mehr, weil ein Auto an der Kreuzung davor für dich bremsen musste.
 - **Häuser kommen auch bei schlechter Verbindung.** Schlug ein Download einmal fehl, blieben manche Straßen ohne Häuser, Laternen und Bäume. Jetzt fragt das Spiel noch einmal.
 - **Straße am Ende der Karte.** Setzt dich das Spiel auf eine weit entfernte Straße zurück, ist die Fahrbahn da, sobald ihre Karte geladen ist.
+- **Blinken gleich nach der Ansage.** Das ist kein Fehler mehr, wenn du vorher geradeaus über eine Kreuzung fährst, an der du nicht in diese Richtung abbiegen kannst.
+- **Klare Ansage hinter zwei Kreuzungen.** Der Prüfer sagt nicht mehr „an der nächsten Kreuzung“, wenn du dort nicht in diese Richtung abbiegen kannst. Jetzt heißt es „bei der nächsten Möglichkeit“.
 
 ## 2.7.0 (2026-12-26)
 
