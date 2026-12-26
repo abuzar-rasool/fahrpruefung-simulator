@@ -227,7 +227,9 @@ function pickNext(v, e, idx, last) {
   if (own) return own;
   const n = endNode(e, idx);
   if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
-  const open = preferred(waysOn(e, idx), (c) => !keptFree(c.out, c.outIdx));
+  const through = preferred(waysOn(e, idx), (c) => v.type === 'bike' || leadsOn(c.out, c.outIdx));
+  const free = preferred(through, (c) => !keptFree(c.out, c.outIdx));
+  const open = v.type === 'bus' ? preferred(free, (c) => c.turn === 'straight') : free;
   const usable = v.type === 'bike' ? preferred(open, (c) => !sideLane(c)) : open;
   const onward = preferred(usable, (c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
   const clear = preferred(onward, (c) => !sharesRoad(c.out, c.outIdx));
@@ -331,7 +333,13 @@ export function setPose(v) {
   const lo = v.lo || 0;
   v.x = leftX(p, lo);
   v.z = leftZ(p, lo);
-  v.h = Math.atan2(p.dz, p.dx) + (v.loH || 0);
+  v.h = v.type === 'bus' ? followFrontAxle(v, p) : Math.atan2(p.dz, p.dx) + (v.loH || 0);
+}
+const BUS_AXLE = 3.2;
+function followFrontAxle(v, { dx, dz }) {
+  const h = v.rear ? Math.atan2(v.z - v.rear.z, v.x - v.rear.x) : Math.atan2(dz, dx);
+  v.rear = { x: v.x - BUS_AXLE * Math.cos(h), z: v.z - BUS_AXLE * Math.sin(h) };
+  return h;
 }
 const TIGHTEST_TURN = 0.5;
 function turnWhileDriving(v, facing, metres) {
@@ -2020,7 +2028,7 @@ export function stepVeh(v, dt) {
     if (v.conn) {
       const c = v.conn;
       v.lastConn = c;
-      if (!v.carLane && !v.over && !v.aside) v.lo = 0;
+      if (!v.carLane && !v.over && !v.aside && v.type !== 'bus') v.lo = 0;
       v.loH = 0;
       v.commit = false;
       v.stopped = false;
@@ -2200,6 +2208,13 @@ export function unseen(P, x, z) {
   const { ahead, behind } = ringOf();
   return hyp(x - P.x, z - P.z) > (range === ahead ? EYES.ahead : range === behind ? EYES.behind : EYES.beside);
 }
+const DOWN_THE_STREET = { side: 40, metres: 300 };
+export function mayVanish(P, x, z) {
+  const dx = x - P.x;
+  const dz = z - P.z;
+  const side = Math.abs(dz * Math.cos(P.h) - dx * Math.sin(P.h));
+  return unseen(P, x, z) && (side > DOWN_THE_STREET.side || hyp(dx, dz) > DOWN_THE_STREET.metres);
+}
 export const outOfSight = (P, x, z) => hyp(x - P.x, z - P.z) >= sightRange(P, x, z);
 export function ringTarget(x, z) {
   let km = 0;
@@ -2268,6 +2283,7 @@ function ringStep(P, dt) {
   for (const v of TR.veh) {
     if (v.situation && staleSituation(v, P)) v.dead = true;
     if (MAP.info.big && v.type === 'bike' && !ringKeeps(v) && hyp(v.x - P.x, v.z - P.z) > ringOf().gone) v.dead = true;
+    if (v.type === 'bus' && ringDrops(v, P)) v.dead = true;
     if (!ringCar(v) || v.dead) continue;
     if (!ringKeeps(v) && ringDrops(v, P)) v.dead = true;
     else ringCars++;
@@ -2300,14 +2316,12 @@ function parkStep(P, dt) {
   if (gone.size) TR.parked = TR.parked.filter((c) => !gone.has(c));
   if (TR.bus && gone.has(TR.bus)) TR.bus = null;
   const segs = mapGrids(MAP).segs;
-  const arrived = [];
   for (const i of gridNear(segs, P.x, P.z, PARK_BUBBLE.make)) {
     const e = segs.items[i].e;
     if (B.edges.has(e) || !hasFeatures(e) || e.poly.project(P.x, P.z).dist > PARK_BUBBLE.make) continue;
     B.edges.set(e, edgeFeatures(e, mulberry32(parkSeed(e))));
-    arrived.push(e);
   }
-  serveStops(TR, P, B, arrived, busRoll);
+  serveStops(TR, P, B, busRoll);
 }
 export function parkAround(P) {
   if (!MAP.info || !MAP.info.big || !TR.parkBubble || TR.player !== P) return;
@@ -2609,11 +2623,12 @@ export function trafficStep(dt) {
   courtesyStep(dt, TR);
   for (const v of TR.veh) {
     stepVeh(v, dt);
+    if (v.type === 'bus') busToItsLane(v, dt);
     navInfo(v);
     const lim = MAP.info.city && v.conn && v.lead && v.leadGap < 10 && v.lead.v < 1 ? 60 : 12;
     if (v.waitT > 60 || v.stuckT > lim) {
       const P = TR.player;
-      if (!P || unseen(P, v.x, v.z) || v.stuckT > patienceInSight(v, P)) v.dead = true;
+      if (!P || mayVanish(P, v.x, v.z) || v.stuckT > patienceInSight(v, P)) v.dead = true;
     }
   }
   if (TR.player && MAP.info.city) learnerAtPair(TR.player, dt);
@@ -2677,14 +2692,10 @@ function busStep(dt) {
     const bend = speedBeforeBend(b, P ? [...TR.veh, P] : TR.veh);
     const pace = Math.min(8.5, bend, paceBeforeBends(ln, b.s, BEND.car), Math.max(0, (gap - 3) * 0.7));
     driveBus(b, dt, Math.max(b.v - FULL_BRAKE * dt, pace));
-    if (b.s > ln.len - 5) {
-      b.st = 'away';
-      b.v = 0;
-      b.x = -9999;
-    }
+    if (b.lo === b.lane || b.s > ln.len - 5) busDrivesOn(b);
   } else if (tc < 1.5) {
     const p = e.poly.at(e.bus.s);
-    if (!P || hyp(P.x - p.x, P.z - p.z) > 60) {
+    if (!P || mayVanish(P, p.x, p.z)) {
       b.st = 'stop';
       b.s = b.s0;
       b.lo = b.lo0;
@@ -2693,6 +2704,27 @@ function busStep(dt) {
       placeBus(b);
     }
   }
+}
+
+function staysAt(v, { x, z }) {
+  const at = v.poly.project(x, z);
+  Object.assign(v, { s: at.s, lo: -at.d });
+  setPose(v);
+}
+function busDrivesOn(b) {
+  const v = mkVeh('bus');
+  Object.assign(v, { len: b.len, wid: b.wid, color: b.color, aggr: false, v0f: 0.9, v: b.v });
+  placeOnLane(v, b.e, b.idx, b.s);
+  staysAt(v, b);
+  TR.veh.push(v);
+  Object.assign(b, { st: 'away', v: 0, x: -9999 });
+}
+const TO_ITS_LANE = 0.12;
+function busToItsLane(v, dt) {
+  const P = TR.player;
+  if (!v.lo || v.over || v.aside || (P && hyp(P.x - v.x, P.z - v.z) < v.len + 10)) return;
+  const step = TO_ITS_LANE * v.v * dt;
+  v.lo += clamp(-v.lo, -step, step);
 }
 
 export const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
@@ -2833,13 +2865,14 @@ export function spawnPullOut(P) {
   if (pr.s < 5 || pr.s > ln.len - 30) return null;
   if (carBetween(e, P.dir, laneS(e, P.dir, P.es), pr.s + 15)) return null;
   TR.parked.splice(TR.parked.indexOf(c), 1);
-  const v = mkVeh('car');
-  const pull = { t: 0, wait: 2.4, go: false, usual: v.v0f };
-  Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, ind: -1, pull });
+  const { color } = c;
+  const v = Object.assign(c, mkVeh('car'), { color, parked: false, onPavement: false, aggr: false, T: 1.0, ind: -1 });
+  v.pull = { t: 0, wait: 2.4, go: false, usual: v.v0f };
+  v.v0f = 0.75;
+  const from = { x: c.x, z: c.z };
   placeOnLane(v, e, P.dir, pr.s);
-  v.lo = -pr.d;
+  staysAt(v, from);
   v.v = 0;
-  setPose(v);
   TR.veh.push(v);
   return v;
 }

@@ -13,6 +13,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Statistics.** If you agreed, a drive also sends how long your computer needs for a picture and how often the picture quality changed. This shows us what is slow.
 
 ### Fixed
+- **Buses and cars no longer vanish in front of you.** A bus drives on at the end of its street and turns like other cars. Before, it was suddenly gone. Buses, trams and cars down your street come and go only from 300 m away. A parked car that pulls out keeps its shape and colour. On a slow computer you see parked cars from 260 m, not from 150 m.
 - **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
 - **Brake at the junction before.** You no longer get a right-of-way mistake at one junction because a car braked for you at the junction before.
 - **Stopping in time.** You no longer get a serious mistake when you stop just before the way of somebody who goes first, for example after a curve or in the middle of a left turn. Driving in front of them still counts.
@@ -27,6 +28,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Kurz auf Deutsch
+- **Busse und Autos verschwinden nicht mehr vor dir.** Ein Bus fährt am Ende seiner Straße weiter und biegt ab wie andere Autos. Vorher war er plötzlich weg. Busse, Bahnen und Autos in deiner Straße kommen und gehen erst ab 300 m Entfernung. Ein geparktes Auto, das losfährt, behält Form und Farbe. Auf einem langsamen Computer siehst du parkende Autos ab 260 m, nicht erst ab 150 m.
 - **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.

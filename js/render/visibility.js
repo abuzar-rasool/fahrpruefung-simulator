@@ -155,7 +155,7 @@ export function trafficVisibility() {
   const views = [];
   const bounds = new Sphere();
   let active = 0;
-  let cut = null;
+  let parkedReach = null;
   function add(camera) {
     camera.updateWorldMatrix(true, false);
     const view = (views[active++] ??= new Frustum());
@@ -165,16 +165,18 @@ export function trafficVisibility() {
     );
   }
   function visible(vehicle, height, d2) {
-    if (d2 < 42 * 42) return true;
-    if (cut && d2 > (vehicle.type === 'car' && vehicle.parked ? cut.parked : cut.moving) ** 2) return false;
+    if (d2 < 42 * 42) return (vehicle._shown = true);
+    const tooFar = parkedReach && d2 > parkedReach ** 2 && vehicle.type === 'car' && vehicle.parked;
+    if (tooFar && !vehicle._shown) return false;
     bounds.center.set(vehicle.x, height + 1.4, vehicle.z);
     bounds.radius = Math.max(2, (vehicle.len || 5) * 0.5 + 2);
-    for (let i = 0; i < active; i++) if (views[i].intersectsSphere(bounds)) return true;
-    return false;
+    vehicle._shown = false;
+    for (let i = 0; i < active && !vehicle._shown; i++) vehicle._shown = views[i].intersectsSphere(bounds);
+    return vehicle._shown;
   }
   return (camera, mirrors, reach = null) => {
     active = 0;
-    cut = reach;
+    parkedReach = reach;
     add(camera);
     if (mirrors) for (const m of mirrors) add(m.cam);
     return visible;
