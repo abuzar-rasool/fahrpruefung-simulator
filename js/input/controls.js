@@ -3,33 +3,48 @@ import { SIM } from '../core/state.js';
 import { P, playerAction } from '../sim/player.js';
 
 export const ACTIONS = [
-  { id: 'gas', de: 'Gas', en: 'Accelerate', keys: ['ArrowUp', 'KeyW'] },
-  { id: 'brake', de: 'Bremse', en: 'Brake', keys: ['ArrowDown', 'KeyS'] },
-  { id: 'left', de: 'Links lenken', en: 'Steer left', keys: ['ArrowLeft', 'KeyA'] },
-  { id: 'right', de: 'Rechts lenken', en: 'Steer right', keys: ['ArrowRight', 'KeyD'] },
-  { id: 'indL', de: 'Blinker links', en: 'Indicator left', keys: ['KeyQ'] },
-  { id: 'indR', de: 'Blinker rechts', en: 'Indicator right', keys: ['KeyE'] },
-  { id: 'shL', de: 'Schulterblick links', en: 'Shoulder check left', keys: ['KeyZ'] },
-  { id: 'shR', de: 'Schulterblick rechts', en: 'Shoulder check right', keys: ['KeyX'] },
-  { id: 'mirror', de: 'Spiegelblick', en: 'Mirror check', keys: ['KeyM'] },
-  { id: 'gear', de: 'Gang D / N / R', en: 'Gear D / N / R', keys: ['KeyR'] },
-  { id: 'clutch', de: 'Kupplung (Schaltgetriebe)', en: 'Clutch (manual)', keys: ['KeyC'] },
-  { id: 'gearUp', de: 'Gang hoch', en: 'Shift up', keys: ['KeyF'] },
-  { id: 'gearDn', de: 'Gang runter', en: 'Shift down', keys: ['KeyV'] },
-  { id: 'hand', de: 'Handbremse', en: 'Handbrake', keys: ['Space'] },
-  { id: 'lights', de: 'Abblendlicht', en: 'Headlights', keys: ['KeyL'] },
-  { id: 'wiper', de: 'Scheibenwischer', en: 'Wipers', keys: ['KeyJ'] },
-  { id: 'horn', de: 'Hupe', en: 'Horn', keys: ['KeyH'] },
-  { id: 'recenter', de: 'Kopf-Tracking zentrieren', en: 'Re-centre head tracking', keys: ['KeyK'] },
-  { id: 'repeat', de: 'Letzte Ansage wiederholen', en: 'Repeat the last instruction', keys: ['KeyI'] },
+  { id: 'gas', group: 'drive', de: 'Gas', en: 'Accelerate', keys: ['ArrowUp', 'KeyW'] },
+  { id: 'brake', group: 'drive', de: 'Bremse', en: 'Brake', keys: ['ArrowDown', 'KeyS'] },
+  { id: 'left', group: 'drive', de: 'Links lenken', en: 'Steer left', keys: ['ArrowLeft', 'KeyA'] },
+  { id: 'right', group: 'drive', de: 'Rechts lenken', en: 'Steer right', keys: ['ArrowRight', 'KeyD'] },
+  { id: 'indL', group: 'look', de: 'Blinker links', en: 'Indicator left', keys: ['KeyQ'] },
+  { id: 'indR', group: 'look', de: 'Blinker rechts', en: 'Indicator right', keys: ['KeyE'] },
+  { id: 'shL', group: 'look', de: 'Schulterblick links', en: 'Shoulder check left', keys: ['KeyZ'] },
+  { id: 'shR', group: 'look', de: 'Schulterblick rechts', en: 'Shoulder check right', keys: ['KeyX'] },
+  { id: 'mirror', group: 'look', de: 'Spiegelblick', en: 'Mirror check', keys: ['KeyM'] },
+  { id: 'hazard', group: 'look', de: 'Warnblinker', en: 'Hazard lights', keys: ['KeyB'] },
+  { id: 'gear', group: 'drive', de: 'Gang D / N / R', en: 'Gear D / N / R', keys: ['KeyR'] },
+  { id: 'clutch', group: 'drive', de: 'Kupplung (Schaltgetriebe)', en: 'Clutch (manual)', keys: ['KeyC'] },
+  { id: 'gearUp', group: 'drive', de: 'Gang hoch', en: 'Shift up', keys: ['KeyF'] },
+  { id: 'gearDn', group: 'drive', de: 'Gang runter', en: 'Shift down', keys: ['KeyV'] },
+  { id: 'hand', group: 'drive', de: 'Handbremse', en: 'Handbrake', keys: ['Space'] },
+  { id: 'lights', group: 'car', de: 'Abblendlicht', en: 'Headlights', keys: ['KeyL'] },
+  { id: 'wiper', group: 'car', de: 'Scheibenwischer', en: 'Wipers', keys: ['KeyJ'] },
+  { id: 'horn', group: 'car', de: 'Hupe', en: 'Horn', keys: ['KeyH'] },
+  { id: 'recenter', group: 'car', de: 'Kopf-Tracking zentrieren', en: 'Re-centre head tracking', keys: ['KeyK'] },
+  { id: 'repeat', group: 'car', de: 'Letzte Ansage wiederholen', en: 'Repeat the last instruction', keys: ['KeyI'] },
   {
     id: 'test',
+    group: 'car',
     de: 'Probeprüfung an der Prüfstelle starten',
     en: 'Start the mock test at the test centre',
     keys: ['Enter'],
   },
 ];
+export const CLUSTERS = {
+  arrows: { gas: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
+  wasd: { gas: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD' },
+};
+const LOOKS = { mirror: ['gas', 'KeyM'], shL: ['left', 'KeyZ'], shR: ['right', 'KeyX'] };
+const LAYOUTS = Object.keys(CLUSTERS);
+function layoutKeys(name, { id, keys }) {
+  const [hand, other] = name === 'arrows' ? [CLUSTERS.arrows, CLUSTERS.wasd] : [CLUSTERS.wasd, CLUSTERS.arrows];
+  if (hand[id]) return [hand[id]];
+  return LOOKS[id] ? [other[LOOKS[id][0]], LOOKS[id][1]] : keys;
+}
+export const layoutOf = (code) => LAYOUTS.find((name) => Object.values(CLUSTERS[name]).includes(code)) || null;
 export const INPUT = {
+  layout: null,
   held: new Set(),
   map: {},
   mouseX: 0,
@@ -42,13 +57,24 @@ export const INPUT = {
 const LOOK_ACTIONS = ['mirror', 'shL', 'shR'];
 export const keyWorks = (act) => INPUT.lookKeys || !LOOK_ACTIONS.includes(act);
 const isCode = (c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c);
-export function inputLoadMap(saved) {
+const withDevices = (id, keys) => keys.concat(['Pad:' + id, 'Touch:' + id]);
+export function useLayout(name) {
+  INPUT.layout = LAYOUTS.includes(name) ? name : null;
+  for (const a of ACTIONS) INPUT.map[a.id] = withDevices(a.id, INPUT.layout ? layoutKeys(INPUT.layout, a) : a.keys);
+}
+const sameKeys = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]);
+export function inputLoadMap(saved, layout = null) {
   const own = ({ id }) => (Array.isArray(saved?.[id]) ? saved[id].filter(isCode) : []);
+  const changed = ACTIONS.some((a) => own(a).length && !sameKeys(own(a), a.keys));
+  if (LAYOUTS.includes(layout) || !changed) {
+    useLayout(layout);
+    return;
+  }
+  INPUT.layout = 'own';
   const taken = new Set(ACTIONS.flatMap(own));
   for (const a of ACTIONS) {
     const chosen = own(a);
-    const keys = chosen.length ? chosen : a.keys.filter((c) => !taken.has(c));
-    INPUT.map[a.id] = keys.concat(['Pad:' + a.id, 'Touch:' + a.id]);
+    INPUT.map[a.id] = withDevices(a.id, chosen.length ? chosen : a.keys.filter((c) => !taken.has(c)));
   }
 }
 export const keyUnused = (code) =>
@@ -187,6 +213,7 @@ export function readControls() {
     right: down('right'),
     clutch: down('clutch'),
     horn: down('horn'),
+    brakeReverses: !!SIM.opt.brakeReverse,
     kick: INPUT.held.has('ShiftLeft') || INPUT.held.has('ShiftRight'),
     pad,
     keySteer: steeringDevice(pad),

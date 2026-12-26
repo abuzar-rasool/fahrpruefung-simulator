@@ -40,13 +40,16 @@ You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV
 
 ## Keys
 
-| Action | Key |
-| --- | --- |
-| Accelerate / brake | ↑ / ↓ or `W` / `S` |
-| Steer | ← / → or `A` / `D` |
-| Signal left / right | `Q` / `E` |
-| Look in the mirror | `M` |
-| Look left / right and over your shoulder | `Z` (`Y` on a German keyboard) / `X` |
+Drive with the arrow keys or with WASD. The other hand looks around. Your first press chooses. You can change every key in *Settings → Keys*.
+
+| Action | With the arrow keys | With WASD |
+| --- | --- | --- |
+| Accelerate / brake | ↑ / ↓ | `W` / `S` |
+| Steer | ← / → | `A` / `D` |
+| Look left / right and over your shoulder | `A` / `D` | ← / → |
+| Look in the mirror | `W` | ↑ |
+| Reverse | Stop with ↓ and keep holding it | Stop with `S` and keep holding it |
+| Signal left / right | `Q` / `E` | `Q` / `E` |
 
 <details>
 <summary><b>All other keys</b></summary>
@@ -57,10 +60,12 @@ You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV
 | Handbrake | Space |
 | Clutch / shift up / shift down (manual) | `C` / `F` / `V` |
 | Headlights / wipers | `L` / `J` |
+| Hazard lights | `B` |
+| Also look left / right and in the mirror | `Z` (`Y` on a German keyboard) / `X` and `M` |
 | Hear the direction again / pause | `I` / Esc |
 | Camera: set the middle again | Look straight ahead and press `K` |
 
-With the camera on, turn your head instead of pressing `M`, `Z` or `X`.
+With the camera on, turn your head instead of pressing keys.
 
 While you drive, a short look over your shoulder is enough: the view comes back by itself. When you are slow, it stays as long as you look.
 

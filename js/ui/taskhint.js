@@ -13,10 +13,14 @@ export const TASK_STEPS = {
   passStreet: step('passStreet', ['gas'], 'dir-straight', 'Rechts vorbeifahren', 'Drive past it'),
   passSpace: step('passSpace', ['gas'], 'dir-straight', 'Neben Auto fahren', 'Pull alongside car'),
   stop: step('stop', ['brake'], 'stop', 'Hier anhalten', 'Stop here'),
+  letGo: step('letGo', ['brake'], 'stop', 'Hier loslassen', 'Let go here'),
   around: step('around', ['shL', 'shR'], 'eye', 'Rundum schauen', 'Look all round'),
   reverse: step('reverse', ['gear'], 'gear', 'Rückwärtsgang einlegen', 'Select reverse'),
   reverseManual: step('reverseManual', ['clutch', 'gearDn'], 'gear', 'Rückwärtsgang einlegen', 'Select reverse'),
   reverseAgain: step('reverseAgain', ['gear'], 'gear', 'Noch einmal drücken', 'Press once more'),
+  brakeBack: step('brakeBack', ['brake'], 'gear', 'Halten: rückwärts', 'Hold to reverse'),
+  gasForward: step('gasForward', ['gas'], 'gear', 'Wieder vorwärts', 'Forward again'),
+  backByBrake: step('backByBrake', ['brake'], 'dir-uturn', 'Langsam rückwärts', 'Reverse slowly'),
   back: step('back', ['gas'], 'dir-uturn', 'Langsam rückwärts', 'Reverse slowly'),
   backRight: step('backRight', ['right'], 'dir-uturn', 'Voll rechts lenken', 'Full right lock'),
   backLeft: step('backLeft', ['left'], 'dir-uturn', 'Voll links lenken', 'Full left lock'),
@@ -28,6 +32,7 @@ export const TASK_STEPS = {
   passBay: step('passBay', ['gas'], 'dir-straight', 'An Lücke vorbei', 'Pass the bay'),
   steerIn: step('steerIn', ['right'], 'dir-park', 'Rechts einlenken', 'Steer in right'),
   deeper: step('deeper', ['gas'], 'dir-park', 'Weiter hinein', 'Further in'),
+  deeperByBrake: step('deeperByBrake', ['brake'], 'dir-park', 'Weiter hinein', 'Further in'),
   driveOut: step('driveOut', ['gas'], 'dir-straight', 'Vorwärts herausfahren', 'Drive out forwards'),
 };
 
@@ -51,7 +56,14 @@ function beforeReverse(s) {
 export function selectReverse(s) {
   if (s.gear === 'R') return null;
   if (s.manual) return S.reverseManual;
+  if (s.brakeBack) return S.brakeBack;
   return s.gear === 'N' ? S.reverseAgain : S.reverse;
+}
+
+const backwards = (s) => (s.backKey ? S.backByBrake : S.back);
+function selectForward(s) {
+  if (s.backKey) return S.gasForward;
+  return s.manual ? S.forwardManual : S.forward;
 }
 
 const readyInBox = ({ backs, out, moved, entered, along }) =>
@@ -66,10 +78,10 @@ export function gearStep(s) {
 
 function cornerStep(s) {
   if (!s.passed) return S.passStreet;
-  if (!s.reversing) return beforeReverse(s) || S.back;
+  if (!s.reversing) return beforeReverse(s) || backwards(s);
   if (!s.revIn) return s.lookingBack ? null : S.lookBack;
   if (!s.turnRound) return s.v > 0.05 ? S.straighten : null;
-  if (s.gear === 'R') return s.manual ? S.forwardManual : S.forward;
+  if (s.gear === 'R') return selectForward(s);
   return s.ind < 0 ? S.driveOut : S.signalLeft;
 }
 
@@ -82,8 +94,8 @@ function parkStep(s) {
 function boxOutStep(s) {
   const { backs, moved } = s.box;
   if (!moved && s.around) return S.around;
-  if (backs) return selectReverse(s) || (moved ? null : S.back);
-  if (s.gear === 'R' || s.gear === 'N') return s.manual ? S.forwardManual : S.forward;
+  if (backs) return selectReverse(s) || (moved ? null : backwards(s));
+  if (s.gear === 'R' || s.gear === 'N') return selectForward(s);
   return moved ? null : S.driveOut;
 }
 
@@ -93,6 +105,7 @@ function boxStep(s) {
   if (entered) {
     if (angle > BAY.straight * 3) return s.gear === 'R' ? S.backRight : S.steerIn;
     if (angle > BAY.straight) return S.straighten;
+    if (s.backKey) return road > BAY.line ? S.deeperByBrake : S.letGo;
     return road > BAY.line ? S.deeper : S.stop;
   }
   if (s.ind <= 0) return S.signalRight;
