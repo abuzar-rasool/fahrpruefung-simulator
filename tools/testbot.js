@@ -347,6 +347,21 @@ window.BOT = {
     }
     return cap;
   },
+  paceBesideCyclist(reach) {
+    const across = ({ x, z }) => P.e.core.project(x, z).d;
+    const [ch, sh] = [Math.cos(P.h), Math.sin(P.h)];
+    let pace = Infinity;
+    for (const w of TR.veh) {
+      if (w.e !== P.e || !ridesAgainstOneWay(w)) continue;
+      const [dx, dz] = [w.x - P.x, w.z - P.z];
+      const metres = dx * ch + dz * sh - (P.len + w.len) / 2;
+      if (metres < -P.len - w.len) continue;
+      const aside = Math.min(Math.abs(across(w) - across(P)), Math.abs(dz * ch - dx * sh));
+      const room = aside - (P.wid + w.wid) / 2;
+      pace = Math.min(pace, reach(Math.max(0.5, (room - 0.04) / 0.07), metres));
+    }
+    return P.v > pace ? 0 : pace;
+  },
   roomForBike(w) {
     if (ridesAgainstOneWay(w)) return 1;
     return w.rollUp && !w.rollUp.on && w.rollUp.lo < RIDER.lane ? 2.7 : 1.35;
@@ -610,7 +625,7 @@ window.BOT = {
         if (!P.jx || MAP.info.city) vt = Math.min(vt, this.bendCap(pl, nx, pr.s));
         if (lcQ) vt = Math.min(vt, ms(30));
         if (leaving && this.tight(leaving) && Math.abs(P.wheel) > 2) vt = Math.min(vt, ms(7));
-        if (aside < 0) vt = Math.min(vt, ms(20));
+        if (aside < 0) vt = Math.min(vt, ms(20), this.paceBesideCyclist(need));
         const st = this.step0();
         const n = P.apNode;
         const d = P.apDist + (B.wrong.stopline && P.apNode && P.apNode.stop.includes(P.e.id) ? 1.7 : 0);
@@ -947,7 +962,7 @@ window.BOT = {
     K.t += DT;
     const R = CAR.L / Math.tan(CAR.maxSteer);
     const latT = G.kerb - 1.22;
-    const uStop = (G.gu0 + G.gu1) / 2 + 5.45;
+    const uStop = reversesFrom(G);
     let wheelT = 0;
     let vt = 0;
     let rev = false;

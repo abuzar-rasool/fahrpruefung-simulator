@@ -55,11 +55,11 @@ export function gameBot() {
     hudUpdate() {},
     step: (dt) => drive.driveStep(dt, controls.readControls(), null),
   };
-  const owner = (name) => (name in page ? page : MODULES.find((module) => name in module));
-  const scope = new Proxy(page, {
-    has: (_, name) => typeof name === 'string' && !!owner(name),
-    get: (_, name) => (typeof name === 'string' ? owner(name)?.[name] : undefined),
-  });
+  const scope = Object.create(null);
+  for (const module of MODULES.toReversed())
+    for (const name of Object.keys(module))
+      Object.defineProperty(scope, name, { get: () => module[name], configurable: true });
+  Object.defineProperties(scope, Object.getOwnPropertyDescriptors(page));
   new Function('scope', `with (scope) { ${CODE} }`)(scope);
   return page.window.BOT;
 }
