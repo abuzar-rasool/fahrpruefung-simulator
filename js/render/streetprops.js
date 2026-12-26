@@ -9,7 +9,7 @@ import { closureSigns } from '../core/closures.js';
 import { isLit } from '../core/town-limits.js';
 import { groundHeight, profileLine, roadProfiles } from './road-height.js';
 import { roadIndex } from './carriageways.js';
-import { sharePosts } from './sign-posts.js';
+import { POST, canShare, sharePosts } from './sign-posts.js';
 
 export const CLEAR = 0.6;
 const TRAM_CLEAR = TRAM.wid / 2 + 0.3;
@@ -69,9 +69,13 @@ const streetName = (e, seed) => {
 };
 
 const TOWN_SIGN_ROOM = 20;
+const TOWN_SIGN = { size: 0.95, height: 1.9, extra: 0.4, places: 8 };
 const townSignFits = (e) => !e.town && e.kind !== 'ramp' && e.len >= TOWN_SIGN_ROOM;
 
-const SIGN_VIEW = 30.2;
+const AT_LIGHT = 3.4;
+const LOOKS = [12, 20, 30, 40];
+const SIGN_VIEW = LOOKS.at(-1) + 0.2;
+const HEAD = { width: 0.36, half: 0.48 };
 
 export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps = false } = {}) {
   const profiles = roadProfiles(M);
@@ -80,7 +84,8 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   const posts = [];
   const lights = [];
   let plates = [];
-  const stats = { moved: 0, blocked: 0, slid: 0, dropped: 0, forced: 0, stuck: 0, lampsOff: 0, lost: {} };
+  const stats = { moved: 0, blocked: 0, slid: 0, dropped: 0, forced: 0, stuck: 0, lampsOff: 0 };
+  const lost = new Map();
   const roads = roadIndex(M);
   const tracks = tramways(M, cityFacts());
   const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR && !nearTrack(tracks, at.x, at.z, TRAM_CLEAR);
@@ -116,24 +121,28 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       posts.push({ pole, signs: [] });
     }
     posts.at(-1)?.signs.push(sign);
-    const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
+    const plate = { type, x, z, h, lo: height - hh, hi: height + hh, w };
     plates.push(plate);
-    const key = plateCell(x, z);
+    keepInView(plate);
+    return hh * 2;
+  }
+  function keepInView(plate) {
+    const key = plateCell(plate.x, plate.z);
     const cell = plateGrid.get(key);
     if (cell) cell.push(plate);
     else plateGrid.set(key, [plate]);
-    return hh * 2;
   }
   function signView(A, B) {
     const apart = Math.hypot(A.x - B.x, A.z - B.z);
-    if (apart < 0.6 || apart > SIGN_VIEW + B.w / 2) return true;
+    if (apart < POST.apart) return canShare(A, B);
+    if (apart > SIGN_VIEW + B.w / 2) return true;
     const dx = Math.cos(A.h);
     const dz = Math.sin(A.h);
     const sd = A.left ? 1 : -1;
     const ay = (A.lo + A.hi) / 2;
     const bx = (-Math.sin(B.h) * B.w) / 2;
     const bz = (Math.cos(B.h) * B.w) / 2;
-    for (const d of [12, 20, 30]) {
+    for (const d of LOOKS) {
       const ex = A.x - dx * d - dz * 2.6 * sd;
       const ez = A.z - dz * d + dx * 2.6 * sd;
       const vx = A.x - ex;
@@ -156,16 +165,31 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   function lampPosters(e) {
     const out = poles
       .filter((p) => p.lamp != null)
-      .map((p) => ({ x: p.x, z: p.z, h: p.lamp - Math.PI / 2, lo: 1.7, hi: 2.7, w: 0.8 }));
+      .map((p) => ({ type: 'poster', x: p.x, z: p.z, h: p.lamp - Math.PI / 2, lo: 1.7, hi: 2.7, w: 0.8 }));
     if (e.town && e.kind !== 'main' && e.kind !== 'zone')
       for (let s = e.trimA + 16, k = 0; s < e.len - e.trimB - 10; s += 34, k++) {
         const p = e.poly.at(s);
         const o = (e.hw + 0.7) * (k % 2 ? 1 : -1);
-        out.push({ x: p.x - p.dz * o, z: p.z + p.dx * o, h: Math.atan2(-p.dz, -p.dx), lo: 1.7, hi: 2.7, w: 0.8 });
+        out.push({
+          type: 'poster',
+          x: p.x - p.dz * o,
+          z: p.z + p.dx * o,
+          h: Math.atan2(-p.dz, -p.dx),
+          lo: 1.7,
+          hi: 2.7,
+          w: 0.8,
+        });
       }
     return out;
   }
-  function edgeSign(e, idx, dist, fromEnd, type, size, height, extra, left) {
+  function edgeSign(
+    e,
+    idx,
+    dist,
+    fromEnd,
+    type,
+    { size = 0, height = 0, extra = 0, left = false, back = '', places = 5 } = {},
+  ) {
     if (!(Array.isArray(type) ? type : [type]).every(has)) return;
     const list = Array.isArray(type) ? type : [type];
     const sz = Array.isArray(type) ? size || 0.72 : size || 0.8;
@@ -185,7 +209,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     const posters = list.some((t) => /^zz1002:/.test(t)) ? lampPosters(e) : [];
     const profile = profiles?.get(M.edges[e.id]);
     const L = e.core.len;
-    const spot = (d, more, flip) => {
+    const spot = (d, more, flip = false) => {
       const dd = clamp(d, Math.min(0.5, L / 2), Math.max(L / 2, L - 1.5));
       const sl = fromEnd ? L - dd : dd;
       const s = e.trimA + (idx === 0 ? sl : L - sl);
@@ -193,13 +217,14 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       const sg = idx === 0 ? 1 : -1;
       const tx = p.dx * sg;
       const tz = p.dz * sg;
-      const off = (e.hw + (e.sw ? 0.8 : 1.3) + (extra || 0) + more) * (left !== !!flip ? -1 : 1);
+      const off = (e.hw + (e.sw ? 0.8 : 1.3) + extra + more) * (left !== flip ? -1 : 1);
       const at = { x: p.x - tz * off, z: p.z + tx * off, h: Math.atan2(tz, tx) };
       at.y = profile ? heightAt(profile, e.poly.project(at.x, at.z).s) : 0;
       return at;
     };
-    const seen = (at) => {
+    const conflicts = (at) => {
       const mine = parts.map((q) => ({
+        type: q.t,
         x: at.x,
         z: at.z,
         h: at.h,
@@ -208,25 +233,24 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         w: q.w,
         left,
       }));
-      const hid = posters.some((B) => Math.hypot(B.x - at.x, B.z - at.z) < 1.5 || mine.some((A) => !signView(A, B)));
-      return !hid && !platesNear(at.x, at.z).some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)));
+      if (back) mine.push({ ...mine[0], type: back, h: at.h + Math.PI, left: !left });
+      const count = (list, test) => list.reduce((sum, item) => sum + (test(item) ? 1 : 0), 0);
+      return (
+        count(posters, (B) => Math.hypot(B.x - at.x, B.z - at.z) < 1.5 || mine.some((A) => !signView(A, B))) +
+        count(platesNear(at.x, at.z), (B) => mine.some((A) => !signView(A, B) || !signView(B, A)))
+      );
     };
     let pos = null;
-    let open = null;
-    for (let k = 0; k < 5; k++) {
+    let fewest = Infinity;
+    for (let k = 0; k < places && fewest > 0; k++) {
       const at = spot(dist + k * 2.6, 0);
-      if (!clear(at)) continue;
-      open = open || at;
-      if (seen(at)) {
-        if (k) stats.moved++;
-        pos = at;
-        break;
-      }
+      const hidden = clear(at) ? conflicts(at) : Infinity;
+      if (hidden >= fewest) continue;
+      fewest = hidden;
+      pos = at;
+      if (k && !hidden) stats.moved++;
     }
-    if (!pos && open) {
-      stats.blocked++;
-      pos = open;
-    }
+    if (pos && fewest) stats.blocked++;
     const key = e.id + '|' + idx + '|' + list[0];
     const keep = !INFO.test(list[0]) && !placed.has(key);
     if (!pos) {
@@ -258,7 +282,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           stats.stuck++;
         } else {
           stats.dropped++;
-          stats.lost[list[0]] = (stats.lost[list[0]] || 0) + 1;
+          lost.set(key, list[0]);
           return;
         }
       } else {
@@ -267,22 +291,20 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       }
     }
     placed.add(key);
+    lost.delete(key);
     const baseY = pos.y;
     const was = tag;
     tag = { ...tag, edge: e.id };
-    place(type, pos, sz, y0, baseY, parts, left);
-    tag = was;
-  }
-  function place(type, pos, sz, y0, baseY, parts, left) {
-    if (!Array.isArray(type)) {
-      addSign(type, pos.x, pos.z, pos.h, sz, y0, false, baseY);
-      plates[plates.length - 1].left = left;
-      return;
-    }
     parts.forEach((q, k) => {
       addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0, baseY);
       plates[plates.length - 1].left = left;
     });
+    if (back && has(back)) {
+      const behind = { x: pos.x + Math.cos(pos.h) * 0.1, z: pos.z + Math.sin(pos.h) * 0.1 };
+      addSign(back, behind.x, behind.z, pos.h + Math.PI, sz, parts[0].y, true, baseY);
+      plates[plates.length - 1].left = !left;
+    }
+    tag = was;
   }
   function nearestClear(at, e, side, reach = 6, pastEnds = false) {
     const profile = profiles?.get(e);
@@ -339,6 +361,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   }
   function placeSigns() {
     for (const q of closureSigns(M)) {
+      tag = { node: q.node, edge: q.edge };
       const at = besideRoad(q) || besideOwnRoad(q);
       addSign(q.type, at.x, at.z, q.h, q.size, q.height, q.noPole);
     }
@@ -381,6 +404,20 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       if (bothWays.has(m.src)) return ['zz:@bike2'];
       return m.code === 'noentry' && m.dir < 0 && e.oneway && e.cf ? ['zz:@bike'] : [];
     };
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw) {
+          real.hidden++;
+          continue;
+        }
+        const idx = m.dir > 0 ? 0 : 1;
+        tag = { real: m.code };
+        edgeSign(e, idx, idx === 0 ? m.s - e.trimA : e.trimA + e.core.len - m.s, false, [m.code, ...bikePlate(e, m)], {
+          left: m.side < 0 && !!e.oneway,
+        });
+        tag = {};
+        real.drawn++;
+      }
     for (const n of M.nodeList) {
       if (n.type === 'rampend') continue;
       for (const a of n.arms) {
@@ -391,17 +428,19 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         const oz = city ? others.some((o) => !zl(o.e) && live(o) && o.canIn) : others.some((o) => !zl(o.e));
         const zx = city ? others.some((o) => !zl(o.e) && live(o) && o.canOut) : oz;
         const bs = e.fstr ? others.some((o) => !o.e.fstr && live(o)) : false;
-        const E = (t, d) => edgeSign(e, a.outIdx, d == null ? slot(e, a.outIdx, false) : d, false, t);
-        const A = (t, d) => edgeSign(e, a.inIdx, d == null ? slot(e, a.inIdx, true) : d, true, t);
+        const E = (t, d, more) => edgeSign(e, a.outIdx, d ?? slot(e, a.outIdx, false), false, t, more);
+        const A = (t, d) => edgeSign(e, a.inIdx, d ?? slot(e, a.inIdx, true), true, t);
+        const away = a.canOut && n.type !== 'portal' && n.type !== 'deadend';
+        const townStarts = townSignFits(e) && others.some((o) => o.e.town);
         if (e.lot) {
           if (e.oneway && a.end === 1) edgeSign(e, 1, 1.5, false, ['noentry']);
           continue;
         }
-        if (a.canOut && n.type !== 'portal' && n.type !== 'deadend') {
-          if (e.vb) E(['vb'], 3);
+        if (away) {
+          if (e.vb) E(['vb'], 3, { back: a.canIn ? 'vbend' : '' });
           else if (zl(e) && oz) {
-            E(['z30']);
-            if (e.oneway) edgeSign(e, a.outIdx, 5, false, ['z30'], 0, 0, 0, true);
+            E(['z30'], null, { back: a.canIn && zx ? 'z30end' : '' });
+            if (e.oneway) edgeSign(e, a.outIdx, 5, false, ['z30'], { left: true });
           }
           if (!zl(e) && !e.fstr) {
             const diff = others.some((o) => o.e.limit !== e.limit || zl(o.e));
@@ -411,32 +450,32 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
             } else if (e.temp) {
               const d = slot(e, a.outIdx, false);
               E(['l30'], d);
-              edgeSign(e, a.outIdx, d, false, ['l30'], 0, 0, 0, true);
+              edgeSign(e, a.outIdx, d, false, ['l30'], { left: true });
             } else if (e.town && e.limit === 50) {
               if (others.some((o) => !zl(o.e) && o.e.town && o.e.limit < 50)) E(['l50']);
             } else if (diff && !(e.limit === 100 && !others.some((o) => o.e.limit === 70))) {
               E('l' + e.limit, 7);
-              if (e.cs) edgeSign(e, a.outIdx, 7, false, 'l' + e.limit, 0, 0, 0, true);
+              if (e.cs) edgeSign(e, a.outIdx, 7, false, 'l' + e.limit, { left: true });
             }
           }
           if (e.cond) {
             const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:' + (e.cond.plate || '22-6 h')];
             const d = slot(e, a.outIdx, false);
             E(t, d);
-            if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);
+            if (!e.town) edgeSign(e, a.outIdx, d, false, t, { left: true });
             if (e.cond.when === 'wet') E(['slip', 'zz:@wet']);
           } else if (e.town && !zl(e) && others.some((o) => o.e.cond && o.e.cond.v < e.limit)) E(['l' + e.limit]);
           if ((e.town || e.zone) && n.type !== 'portal')
-            edgeSign(e, a.outIdx, 0.8, false, 'sn:' + streetName(e, M.seed), 0.95, 2.7);
+            edgeSign(e, a.outIdx, 0.8, false, 'sn:' + streetName(e, M.seed), { size: 0.95, height: 2.7 });
           if (e.kind === 'main' && NR() < 0.35) E(['parkhaus', 'zz:→ 300 m']);
           if (e.kind === 'zone' && !e.vb && NR() < 0.12) E(['kinder']);
           if (e.kind === 'land' && !e.cond && NR() < 0.5) E(NR() < 0.5 ? ['wild'] : ['bumps', 'zz:Straßenschäden'], 40);
-          if (e.bikeStreet || bs) E(['fstr', 'zz:Kfz frei']);
+          if (e.bikeStreet || bs) E(['fstr', 'zz:Kfz frei'], null, { back: a.canIn ? 'fstrend' : '' });
           if (e.dead) E(['sack'], 3);
           if (n.type === 'prio' && n.prio.includes(e.id) && !e.town && !e.ring) E('prio', 12);
           if (e.bike) E('bike', 18);
-          if (townSignFits(e) && others.some((o) => o.e.town)) edgeSign(e, a.outIdx, 4, false, 'ortE', 0.95, 1.9, 0.4);
-          if (e.id === 'r1') edgeSign(e, 0, 14, false, 'ab', 0.8, 2.4);
+          if (townStarts && !a.canIn) edgeSign(e, a.outIdx, 4, false, 'ortE', TOWN_SIGN);
+          if (e.id === 'r1') edgeSign(e, 0, 14, false, 'ab', { size: 0.8, height: 2.4 });
           if (e.oneway && e.kind !== 'ramp')
             for (const o of others)
               if (o.canIn && !realOw.has(n.id + '|' + o.e.id)) {
@@ -483,16 +522,16 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           if (n.stop.includes(e.id) && !real) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
           else if (side) A(intoRing ? ['yield', 'round'] : n.bend ? ['yield', zz()] : ['yield'], 1.2);
           else if (n.type === 'roundabout') A(['yield', 'round'], 1.2);
-          else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], 3.4);
+          else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], AT_LIGHT);
           if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town && !real && !e.ring)
             A(n.bend ? ['prio', zz()] : [e.kind === 'main' ? 'prio' : 'vorfahrt'], 16);
-          if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
+          if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', { size: 0.45, height: 2.2, extra: 0.35 });
           if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);
-          if (e.vb) A(['vbend'], 4);
-          else if (zl(e) && zx) A(['z30end']);
-          if (e.bikeStreet || bs) A(['fstrend']);
-          if (townSignFits(e) && others.some((o) => o.e.town)) edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
-          if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', 0.8, 2.4);
+          if (e.vb && !away) A(['vbend'], 4);
+          if (zl(e) && !e.vb && zx && !(away && oz)) A(['z30end']);
+          if ((e.bikeStreet || bs) && !away) A(['fstrend']);
+          if (townStarts) edgeSign(e, a.inIdx, 4, true, 'ortA', { ...TOWN_SIGN, back: away ? 'ortE' : '' });
+          if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', { size: 0.8, height: 2.4 });
         }
         if (
           e.oneway &&
@@ -502,49 +541,28 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           !realOn(e).some((m) => m.draw && m.code === 'noentry' && m.s > e.len - 40)
         ) {
           const t = e.cf ? ['noentry', 'zz:@bike'] : ['noentry'];
-          edgeSign(e, 1, 1.5, false, t);
-          edgeSign(e, 1, 1.5, false, t, 0, 0, 0, true);
+          const d = n.type === 'light' ? AT_LIGHT : 1.5;
+          edgeSign(e, 1, d, false, t);
+          edgeSign(e, 1, d, false, t, { left: true });
         }
       }
     }
     tag = {};
-    for (const e of M.edgeList)
-      for (const m of realOn(e)) {
-        if (!m.draw) {
-          real.hidden++;
-          continue;
-        }
-        const idx = m.dir > 0 ? 0 : 1;
-        tag = { real: m.code };
-        edgeSign(
-          e,
-          idx,
-          idx === 0 ? m.s - e.trimA : e.trimA + e.core.len - m.s,
-          false,
-          [m.code, ...bikePlate(e, m)],
-          0,
-          0,
-          0,
-          m.side < 0 && !!e.oneway,
-        );
-        tag = {};
-        real.drawn++;
-      }
     for (const e of M.edgeList) {
-      if (e.id === 'n1') edgeSign(e, 0, 30, true, 'dirS:Altdorf', 1.0, 2.3);
+      if (e.id === 'n1') edgeSign(e, 0, 30, true, 'dirS:Altdorf', { size: 1, height: 2.3 });
       {
         const n = M.edges.r1 && M.edges.r1.na;
         const a = n && n.armOf[e.id];
         const c = a && a.canIn && e.id !== 'r1' ? (n.connMap[e.id] || []).find((q) => q.out.id === 'r1') : null;
         if (c) {
           const t = 'abd' + (c.turn === 'left' ? 'L' : c.turn === 'right' ? 'R' : 'S');
-          edgeSign(e, a.inIdx, 160, true, t, 1.1, 2.4);
-          edgeSign(e, a.inIdx, 30, true, t, 1.1, 2.4);
+          edgeSign(e, a.inIdx, 160, true, t, { size: 1.1, height: 2.4 });
+          edgeSign(e, a.inIdx, 30, true, t, { size: 1.1, height: 2.4 });
         }
       }
       if (e.id === 'r2') {
         edgeSign(e, 1, 2, false, ['noentry']);
-        edgeSign(e, 1, 2, false, ['noentry'], 0, 0, 0, true);
+        edgeSign(e, 1, 2, false, ['noentry'], { left: true });
       }
       if (e.id === 'n1' && e.na.type === 'roundabout') {
         const n = e.na;
@@ -562,15 +580,16 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       }
       if (e.zebra != null) {
         const zs = e.zebra - e.trimA;
-        edgeSign(e, 0, zs - 2.6, false, 'zebra', 0.75, 2.4);
-        edgeSign(e, 1, e.core.len - zs - 2.6, false, 'zebra', 0.75, 2.4);
+        edgeSign(e, 0, zs - 2.6, false, 'zebra', { size: 0.75, height: 2.4 });
+        edgeSign(e, 1, e.core.len - zs - 2.6, false, 'zebra', { size: 0.75, height: 2.4 });
       }
       if (e.narrow && !e.narrow.van)
         for (const idx of [0, 1]) {
           const nw = e.narrow;
           const blocked = idx === (nw.side < 0 ? 1 : 0);
           const d = (idx === 0 ? nw.s0 - e.trimA : e.core.len - (nw.s1 - e.trimA)) - 16;
-          if (d > 6) edgeSign(e, idx, d, false, [blocked ? 'gv208' : 'gv308'], 0.7, nw.site ? 1.5 : 0);
+          if (d > 6)
+            edgeSign(e, idx, d, false, [blocked ? 'gv208' : 'gv308'], { size: 0.7, height: nw.site ? 1.5 : 0 });
         }
     }
     const zo = CW.dOuterE + 1.6;
@@ -608,16 +627,14 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         sd > 0 ? e.bus.s - e.trimA + 9 : core.len - (e.bus.s - e.trimA) + 9,
         false,
         e.bus.name ? ['halt', stopPlate(e.bus)] : 'halt',
-        0.6,
-        e.bus.name ? 2.1 : 2.4,
-        3.6,
+        { size: 0.6, height: e.bus.name ? 2.1 : 2.4, extra: 3.6 },
       );
     }
     if (e.rail != null)
       for (const idx of [0, 1]) {
         const sA = idx === 0 ? e.rail - e.trimA : core.len - (e.rail - e.trimA);
-        edgeSign(e, idx, sA - 5.5, false, 'andreas', 1.0, 2.5);
-        edgeSign(e, idx, sA - 90, false, 'railwarn', 0.9, 2.3);
+        edgeSign(e, idx, sA - 5.5, false, 'andreas', { size: 1, height: 2.5 });
+        edgeSign(e, idx, sA - 90, false, 'railwarn', { size: 0.9, height: 2.3 });
       }
     if (e.narrow && e.narrow.site)
       for (const idx of [0, 1])
@@ -627,8 +644,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           (idx === 0 ? e.narrow.s0 - e.trimA : core.len - (e.narrow.s1 - e.trimA)) - 32,
           false,
           'works',
-          0.9,
-          2.3,
+          { size: 0.9, height: 2.3 },
         );
     if (e.kind === 'main' && isLit(e))
       for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) {
@@ -719,6 +735,16 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
               const { x, y, z, h, bracket = 0 } = q;
               if (q.fwd >= 8) hgt += 1.35;
               L.heads.push({ e, x, y, z, h, hgt, m, arrow, bracket });
+              keepInView({
+                type: 'signal',
+                x: x - Math.sin(h) * bracket,
+                z: z + Math.cos(h) * bracket,
+                h,
+                lo: hgt - HEAD.half,
+                hi: hgt + HEAD.half,
+                w: HEAD.width,
+                left: bracket > 0,
+              });
               poles.push({ x, z, y, h: hgt, r: 1.6, kind: 'signal', node: n.id, edge: e.id });
             };
             const fwdOf = (q) => (e.poly.project(q.x, q.z).s - end) * sg;
@@ -749,6 +775,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           }
       }
   }
+  signals();
   for (const edge of M.edgeList) {
     if (edge.lot) continue;
     const profile = profiles?.get(edge);
@@ -756,7 +783,6 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     edgeProps(e, profile);
   }
   placeSigns();
-  signals();
   const gone = sharePosts(posts, clear);
   plates = plates
     .map((plate, i) => ({ plate, sign: signs[i] }))
@@ -764,5 +790,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     .map(({ plate, sign: { x, z, height, hh } }) => ({ ...plate, x, z, lo: height - hh, hi: height + hh }));
   signs = signs.filter((sign) => !gone.has(sign));
   poles = poles.filter((pole) => !gone.has(pole));
-  return { signs, poles, lights, plates, stats, real };
+  const missing = {};
+  for (const type of lost.values()) missing[type] = (missing[type] || 0) + 1;
+  return { signs, poles, lights, plates, stats: { ...stats, lost: missing }, real };
 }
