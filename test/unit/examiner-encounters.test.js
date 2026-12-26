@@ -81,7 +81,7 @@ test('bus hazards apply across the same road in either direction as soon as ther
     ]) {
       reset();
       const e = TR.bus.e;
-      Object.assign(TR.bus, { haz: true, hazT: t });
+      Object.assign(TR.bus, { haz: true, boardT: t });
       pose(e, i, i ? e.len - e.trimB - e.bus.s : e.bus.s - e.trimA, k / 3.6);
       exStep(dt);
       assert.equal(grade('bus'), result);

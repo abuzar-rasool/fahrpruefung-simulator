@@ -216,11 +216,15 @@ function railTarget(D, habits) {
 
 function busTarget(D, habits) {
   const b = TR.bus;
-  if (!habits.givesWay || !b || P.jx || b.e !== P.e || b.idx !== P.dir) return Infinity;
+  if (!habits.givesWay || !b || P.jx || b.e !== P.e) return Infinity;
+  if (b.st === 'stop') {
+    const room = (P.dir ? P.es - b.e.bus.s : b.e.bus.s - P.es) - (b.len + P.len) / 2;
+    return room > -b.len - P.len ? slowTo(ms(b.haz ? 6 : 30), room - 2) : Infinity;
+  }
+  if (b.idx !== P.dir) return Infinity;
   const gap = (P.dir ? P.e.len - P.e.trimB - P.es : P.es - P.e.trimA) - b.s + (b.len + P.len) / 2;
   if (gap > b.len + P.len) return Infinity;
-  if (b.st === 'out' || b.st === 'go') return gap < -2 ? stopping(-gap - 4) : Infinity;
-  return b.st === 'stop' ? slowTo(ms(6), -gap - 2) : Infinity;
+  return b.st !== 'away' && gap < -2 ? stopping(-gap - 4) : Infinity;
 }
 
 function tramTarget(D, habits) {

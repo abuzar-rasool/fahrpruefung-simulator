@@ -5,10 +5,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **Two kinds of bus stop.** Only some buses use their hazard lights. Pass those at walking pace, also from the other side. Pass all others with care.
+- **Lights of a bus.** Its indicators and hazard lights shine brighter, so you see them from far away, from the front and in the mirrors.
 - **Drive sooner.** On computers with WebGPU, the first drive starts much earlier. The game prepares what you see from the car first, and the rest while you drive. Trees and people far away get their details a few seconds later. One bar shows the way from the page to the drive.
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
 
 ### Fixed
+- **Hazard lights at the last moment.** If a bus switches them on when it is too late for you to brake, you no longer get a mistake.
 - **The drive waits for your answer.** While the question about statistics or "Please turn your device sideways" is on the screen, time, traffic and examiner stand still. Before, you could get a mistake before you could drive.
 - **Streets that split in two.** Oncoming cars now have more room where a street splits into two one-way streets. Before, they could touch there.
 - **Very short streets.** There is more room to stop between two junctions that lie close together.
@@ -17,6 +20,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Signs at night are easy to read.** Under a lamp or in your headlights, a sign was so bright that its picture faded. Now it is about as bright as by day.
 
 ### Kurz auf Deutsch
+- **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
+- **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
+- **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
 - **Die Fahrt wartet auf deine Antwort.** Solange die Frage zur Statistik oder „Bitte das Gerät quer halten“ zu sehen ist, stehen Zeit, Verkehr und Prüfer still. Vorher konntest du einen Fehler bekommen, bevor du fahren konntest.
 - **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.

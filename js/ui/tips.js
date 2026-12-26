@@ -225,8 +225,8 @@ const TIPS = {
     'If the obstacle is on your side, oncoming traffic has priority. Wait before it until the road is clear, then mirrors, indicate left, shoulder check and pass with about 1 m of room at the side.',
   ],
   bus: [
-    'Hat ein Bus an der Haltestelle das Warnblinklicht an, darfst du nur mit Schrittgeschwindigkeit vorbeifahren. Das gilt auch für den Gegenverkehr.',
-    'If a bus at a stop has its hazard lights on, you may pass only at walking pace. That also applies to oncoming traffic.',
+    'Hat ein Bus an der Haltestelle das Warnblinklicht an, darfst du nur mit Schrittgeschwindigkeit vorbeifahren. Das gilt auch für den Gegenverkehr. Ohne Warnblinklicht fährst du vorsichtig und bremsbereit vorbei.',
+    'If a bus at a stop has its hazard lights on, you may pass only at walking pace. That also applies to oncoming traffic. Without hazard lights you pass with care, ready to brake.',
   ],
   tramrow: [
     'Über Gleise abbiegen heißt: Straßenbahnen aus beiden Richtungen durchlassen, auch bei Grün (§ 9 Abs. 3 StVO). Vor den Gleisen warten, Spiegel und Schulterblick, dann erst fahren.',

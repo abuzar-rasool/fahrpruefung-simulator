@@ -767,9 +767,11 @@ window.BOT = {
           if (closedFor > -10 && !make && rd > -3.5 && rd < 90 && !B.wrong.rail)
             vt = Math.min(vt, rd > 1 ? need(0, rd - 1) * 0.9 : 0);
         }
-        if (P.e && TR.bus?.e === P.e && (TR.bus.haz || (TR.time + 12 + (TR.bus.shift || 0)) % 64 > 58)) {
+        if (P.e && TR.bus?.e === P.e) {
+          const { boardT, hazardStop, shift = 0 } = TR.bus;
+          const soon = (TR.time + 12 + shift) % 64 > 58;
           const bd = Math.abs(P.es - P.e.bus.s);
-          if (bd < 60) vt = Math.min(vt, need(ms(7), bd - 14));
+          if (bd < 60 && (boardT > 0 || soon)) vt = Math.min(vt, need(ms(hazardStop ? 7 : 30), bd - 14));
         }
         if (
           P.e &&

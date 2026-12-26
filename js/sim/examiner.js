@@ -54,6 +54,7 @@ import { cornerStep, corrections, releaseRoads, startCornerTask } from './basict
 import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
 import { EXAM } from '../core/exam-route.js';
 import {
+  HURRY,
   STREET,
   VAN_GAP,
   hurryStage,
@@ -126,7 +127,7 @@ export function exInit(mode, P) {
     cool: {},
     speedWarning: false,
     speedIncident: null,
-    busOverlap: null,
+    busPass: null,
     kerbDeep: false,
     kerbWas: null,
     kerbLeap: null,
@@ -1942,7 +1943,7 @@ function slowExcuse() {
   if (e.narrow) return 'narrow';
   if (e.rail != null && railClosed() >= 0) return 'rail';
   if (tramBoarding(P)) return 'tram';
-  if (TR.bus?.e === e && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
+  if (TR.bus?.e === e && TR.bus.st !== 'away') return 'bus';
   if (EX.sir && !EX.sir.done) return 'siren';
   if (env.fog || env.rain || env.snow || env.dark) return 'weather';
   if (EX.task || EX.t - (EX.calmT || -99) < 15) return 'task';
@@ -2387,6 +2388,45 @@ export function secondsToPass(metres, v) {
   if (metres < speeding) return (Math.sqrt(v * v + 2 * PASSING.gain * metres) - v) / PASSING.gain;
   return (PASSING.upTo - v) / PASSING.gain + (metres - speeding) / PASSING.upTo;
 }
+const BUS_WALK = ms(10);
+function busGrace(bus, v, room) {
+  const wet = !!SIM.env?.wet;
+  const decel = wet ? HURRY.wetDecel : HURRY.decel;
+  const slowingDown = stoppingRoom(v, wet) - Math.min(v, BUS_WALK) ** 2 / (2 * decel);
+  if (Math.max(0, room) + v * bus.boardT >= slowingDown) return HURRY.react;
+  return HURRY.react + Math.max(0, v - BUS_WALK) / decel;
+}
+function busCheck(P, e) {
+  const bus = TR.bus;
+  if (!e.bus || bus?.e !== e) {
+    EX.busPass = null;
+    return;
+  }
+  const room = Math.abs(P.es - e.bus.s) - (P.len + bus.len) / 2;
+  if (room <= 0) EX.seen.bus = true;
+  if (!bus.haz) EX.busPass = null;
+  else if (EX.busPass?.bus !== bus) EX.busPass = { bus, until: busGrace(bus, P.v, room), fast: false };
+  else if (kmh(P.v) <= 10) EX.busPass.until = Math.min(EX.busPass.until, HURRY.react);
+  if (!bus.haz || room > 0) return;
+  if (kmh(P.v) > 10) {
+    EX.busPass.fast = true;
+    if (bus.boardT >= EX.busPass.until)
+      exFault(
+        'bus',
+        kmh(P.v) > 20 ? 3 : 2,
+        'GA',
+        'Am haltenden Bus mit Warnblinklicht nicht mit Schrittgeschwindigkeit vorbeigefahren (§ 20 Abs. 4 StVO)',
+        'Passed a bus with hazard lights faster than walking pace',
+        10,
+      );
+  } else if (!EX.busPass.fast && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 7 && P.v > 0.3)
+    exPraise(
+      'busok',
+      'Mit Schrittgeschwindigkeit am Bus mit Warnblinklicht vorbeigefahren',
+      'Passed the bus with hazard lights at walking pace',
+      40,
+    );
+}
 function specialChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -2513,28 +2553,7 @@ function specialChecks(dt) {
       }
     } else if (!b || b.st !== 'out') EX.busBehind = 0;
   }
-  if (e.bus && TR.bus?.e === e && Math.abs(P.es - e.bus.s) <= (P.len + TR.bus.len) / 2) {
-    EX.seen.bus = true;
-    if (EX.busOverlap?.bus !== TR.bus)
-      EX.busOverlap = { bus: TR.bus, late: !TR.bus.haz || TR.bus.hazT < 1, fast: false };
-    if (TR.bus.haz && kmh(P.v) > 10) EX.busOverlap.fast = true;
-    if (TR.bus.haz && !EX.busOverlap.fast && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 7 && P.v > 0.3)
-      exPraise(
-        'busok',
-        'Mit Schrittgeschwindigkeit am Bus mit Warnblinklicht vorbeigefahren',
-        'Passed the bus with hazard lights at walking pace',
-        40,
-      );
-    if (TR.bus.haz && !EX.busOverlap.late && kmh(P.v) > 10)
-      exFault(
-        'bus',
-        kmh(P.v) > 20 ? 3 : 2,
-        'GA',
-        'Am haltenden Bus mit Warnblinklicht nicht mit Schrittgeschwindigkeit vorbeigefahren',
-        'Passed a bus with hazard lights faster than walking pace',
-        10,
-      );
-  } else EX.busOverlap = null;
+  busCheck(P, e);
   if (e.rail != null) {
     const rs = (P.dir === 0 ? e.rail - P.es : P.es - e.rail) - P.len / 2 - 3;
     if (EX.prevRs != null && EX.prevRs > 0 && rs <= 0) {

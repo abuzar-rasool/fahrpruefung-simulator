@@ -35,6 +35,7 @@ import { NAME_BACK, backOnly, nameBuilder, plateBuilder } from './sign-tiles.js'
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { walkerNear } from '../sim/accident.js';
+import { isBoarding } from '../sim/local-traffic.js';
 import { P } from '../sim/player.js';
 import { fetchModels, modelFile, modelNames } from './model-files.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -2359,6 +2360,7 @@ export function vehStyle(v) {
   v._sign = sign;
 }
 const bodyPart = ({ m, paint }) => (paint ? 'paint' : m.material === VR.glassMat ? 'glass' : 'trim');
+const LIT_INDICATOR = 0xe08a00;
 export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   tramSync(MAP, lead);
   const time = clock + lead;
@@ -2451,7 +2453,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     if (role === 'cbl') return v.brake ? 0xff3322 : 0x2c0907;
     if (role === 'indF' || role === 'indR' || role === 'indS') {
       const lit = (v.ind === sd || v.haz) && vehBlink(v);
-      return lit ? 0xe08a00 : role === 'indS' ? 0x30220c : 0x523400;
+      return lit ? LIT_INDICATOR : role === 'indS' ? 0x30220c : 0x523400;
     }
     if (role === 'mark') return 0xc88400;
     if (role === 'disp') return 0xffb52a;
@@ -2491,6 +2493,10 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       VR.lamp.setColorAt(nl++, col.setHex(hex));
       if (nf < 24) {
         const e = d.matrix.elements;
+        if (hex === LIT_INDICATOR && v.type === 'bus') {
+          FP.setXYZ(nf, e[12], e[13], e[14]);
+          FC.setXYZ(nf++, 0.65, 0.26, 0);
+        }
         const g = hex === 0x6aa2ff ? (l[4] > 0.1 ? 1 : 0.55) : 0;
         if (g) {
           FP.setXYZ(nf, e[12], e[13] + 0.03, e[14]);
@@ -2631,7 +2637,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       if (cityBus && dist2 < 85 ** 2) {
         put('busFittings', v, 0, 0, 0, 1, 1, 1);
         put('busDisplay', v, 0, 0, 0, 1, 1, 1);
-        const open = v.st === 'stop' && v.haz ? clamp(Math.max(v.doorT || 0, Math.min(v.hazT, 13 - v.hazT)), 0, 1) : 0;
+        const open = isBoarding(v) ? clamp(Math.max(v.doorT || 0, Math.min(v.boardT, 13 - v.boardT)), 0, 1) : 0;
         for (const sign of [-1, 1]) put('busDoor', v, 4.8 + sign * (0.275 + open * 0.51), 1.48, 1.36, 1, 1, 1);
         if (VR.parts.contact) putOnRoad('contact', v, 0, 0.03, 0, 15, 1, 4.1);
       }

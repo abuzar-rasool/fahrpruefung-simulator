@@ -1,4 +1,5 @@
-import { RNG, clamp, hyp } from '../core/util.js';
+import { RNG, clamp, hyp, ms } from '../core/util.js';
+import { ordersHazards } from '../core/activities.js';
 import { gridAdd, gridNear, makeGrid } from '../core/grid.js';
 import { sigState } from '../core/map.js';
 
@@ -61,8 +62,9 @@ export function parkBus(TR, e) {
     wid: 2.5,
     ind: 0,
     brake: false,
+    hazardStop: ordersHazards(e),
     haz: false,
-    hazT: 0,
+    boardT: 0,
     color: 0xe8c832,
     e,
     idx,
@@ -81,6 +83,8 @@ export function parkBus(TR, e) {
   return bus;
 }
 
+export const isBoarding = (bus) => bus.boardT > 0;
+export const paceBeside = (bus) => ms(bus.haz ? 8 : 30);
 export const stillPullingOut = (bus) => bus.lo - bus.lane > 0.6;
 export const canPullOut = (bus) => bus.e.lane[bus.idx].len - bus.s0 >= BUS_SERVICE.runway;
 

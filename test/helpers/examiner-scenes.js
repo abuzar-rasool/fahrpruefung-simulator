@@ -216,8 +216,8 @@ const PULL_OUT_SCENES = FORGETS.flatMap(({ fault, what, careless, frame }) => [
     careless: settingOffWithout(frame),
   },
 ]);
-const busTurnsOutAt = (seconds) => () => {
-  TR.bus.shift = (26 - 12 - TR.time - seconds + 128) % 64;
+export const busTurnsOutAt = (seconds, hazardStop) => () => {
+  Object.assign(TR.bus, { hazardStop, shift: (26 - 12 - TR.time - seconds + 128) % 64 });
 };
 const queueBehind = (junction) => (D) => {
   lampShows(firstTurn(D), 'g', 12, 5);
@@ -370,7 +370,7 @@ export const SCENES = [
     from: 'bus',
     at: 120,
     stopShort: 80,
-    traffic: busTurnsOutAt(3),
+    traffic: busTurnsOutAt(3, false),
     careless: PUSHY,
   },
   {
@@ -636,7 +636,7 @@ export const SCENES = [
     from: 'bus',
     at: 120,
     stopShort: 80,
-    traffic: busTurnsOutAt(20),
+    traffic: busTurnsOutAt(20, true),
     careless: PUSHY,
   },
   {

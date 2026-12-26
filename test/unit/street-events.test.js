@@ -337,6 +337,7 @@ function busStreet(dir = 0) {
     const off = e.hw + 1.55;
     return Object.assign(TR.bus, {
       e,
+      hazardStop: true,
       idx: 0,
       s: laneS(e, 0, at),
       x: q.x - q.dz * off,
@@ -357,7 +358,7 @@ const wayTo = ({ e }, dir) => [{ node: (dir === 0 ? e.na : e.nb).id, out: e.id }
 function somebodyWaitsFor(bus, dir) {
   letSomebodyRun();
   TR.time = 64 - 12 + 1;
-  Object.assign(bus, { st: 'stop', haz: true, hazT: 2, shift: 0 });
+  Object.assign(bus, { st: 'stop', boardT: 2, shift: 0 });
   put(farFrom(bus), 0, 10, 0);
   hurryStage(DT, TR, P, wayTo(bus, dir), COMING);
   assert.equal(STREET.busVisit.person.state, 'stand');
@@ -447,7 +448,7 @@ test('the bus is called out of sight, waits for the learner and never appears be
   const other = farFrom(bus);
   const ready = () => {
     letSomebodyRun();
-    Object.assign(bus, { st: 'away', haz: false, hazT: 0, shift: 0 });
+    Object.assign(bus, { st: 'away', boardT: 0, shift: 0 });
     TR.time = 64 - 12 + 40;
   };
   const next = wayTo(bus, 0);
@@ -480,19 +481,19 @@ test('the bus is called out of sight, waits for the learner and never appears be
   assert.equal(STREET.hurry, null, 'nobody runs before the learner is there');
 });
 
-test('nobody runs to a bus without hazard lights, to one about to leave, or behind parked cars', () => {
+test('nobody runs to a bus that takes nobody on board, to one about to leave, or behind parked cars', () => {
   const start = () => {
     const bus = busStreet();
     letSomebodyRun();
     TR.time = 64 - 12 + 2;
-    Object.assign(bus, { st: 'stop', haz: true, hazT: 2, shift: 0 });
+    Object.assign(bus, { st: 'stop', boardT: 2, shift: 0 });
     const line = laneS(bus.e, 0, hurryLine(bus));
     put(bus.e, 0, line - P.len / 2 - stoppingRoom(8) - 8 * 5.5, 8);
     return bus;
   };
   start();
   assert.ok(hurryStage(DT, TR, P, [], COMING), 'comes when everything fits');
-  start().haz = false;
+  start().boardT = 0;
   assert.equal(hurryStage(DT, TR, P, [], COMING), null);
   start();
   TR.time += 20;

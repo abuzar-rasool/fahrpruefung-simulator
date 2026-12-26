@@ -22,7 +22,7 @@ import { reverseSteer } from './basictasks.js';
 import { boxWay } from './box-task.js';
 import { hurryStopRoom } from './street-events.js';
 import { strollerRoom } from './junction-scene.js';
-import { stillPullingOut } from './local-traffic.js';
+import { isBoarding, paceBeside, stillPullingOut } from './local-traffic.js';
 import { bikeGapNeed, onAdvisoryLane, roomForCyclists } from './cyclist-room.js';
 
 export const AP = {
@@ -306,10 +306,11 @@ export function apStep(dt, P) {
       if (bd > -4 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
     }
   }
-  if (TR.bus?.e === g.e && TR.bus.haz && !g.conn) {
+  if (TR.bus?.e === g.e && isBoarding(TR.bus) && !g.conn) {
     const es = edgeS(g);
     const ahead = g.idx === 0 ? g.e.bus.s - es : es - g.e.bus.s;
-    if (ahead > -8 && ahead < 70) g.v = Math.min(g.v, Math.sqrt(ms(8) ** 2 + 2 * 1.6 * Math.max(0, ahead - 10)));
+    if (ahead > -8 && ahead < 70)
+      g.v = Math.min(g.v, Math.sqrt(paceBeside(TR.bus) ** 2 + 2 * 1.6 * Math.max(0, ahead - 10)));
   }
   if (EX.ballEv && !EX.ballEv.done) g.v = Math.max(Math.min(g.v, ms(8)), g.v - 6 * dt);
   if (EX.doorEv && EX.doorEv.c.door > 0.02 && !g.conn) {

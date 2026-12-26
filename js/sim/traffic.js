@@ -34,7 +34,9 @@ import {
   canPullOut,
   carsPerKm,
   driveBus,
+  isBoarding,
   moreRiders,
+  paceBeside,
   parkBus,
   placeBus,
   riderPlace,
@@ -1960,8 +1962,8 @@ export function stepVeh(v, dt) {
   if (!v.conn && (v.type === 'car' || e.narrow?.live) && (e.narrow || e.bus || e.rail != null)) {
     const es = edgeS(v);
     if (e.narrow) stopGap = Math.min(stopGap, narrowGap(v, e));
-    if (e.bus && TR.bus?.e === e && TR.bus.haz)
-      v0 = Math.min(v0, Math.sqrt(5.8 + 3.6 * Math.max(0, Math.abs(es - e.bus.s) - 11)));
+    if (e.bus && TR.bus?.e === e && isBoarding(TR.bus))
+      v0 = Math.min(v0, Math.sqrt(paceBeside(TR.bus) ** 2 + 3.6 * Math.max(0, Math.abs(es - e.bus.s) - 11)));
     if (e.rail != null) {
       const rc = railClosed();
       const d = (v.idx === 0 ? e.rail - es : es - e.rail) - 6 - v.len / 2;
@@ -2655,8 +2657,8 @@ function busStep(dt) {
   const ln = e.lane[b.idx];
   busDoorStep(b, dt);
   if (b.st === 'stop') {
-    b.haz = tc < 26;
-    b.hazT = b.haz ? b.hazT + dt : 0;
+    b.boardT = tc < 26 ? b.boardT + dt : 0;
+    b.haz = isBoarding(b) && b.hazardStop;
     b.ind = 0;
     if (tc >= 26 && tc < 28 && canPullOut(b)) {
       b.st = 'out';
@@ -2664,7 +2666,7 @@ function busStep(dt) {
     }
   } else if (b.st === 'out') {
     b.haz = false;
-    b.hazT = 0;
+    b.boardT = 0;
     b.ind = -1;
     b.t += dt;
     if (b.t > 2.5 && wayOutFree(b, P ? [...TR.veh, P] : TR.veh)) b.st = 'go';
