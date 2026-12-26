@@ -876,7 +876,7 @@ function nextAction(st, current, passed, reach = null) {
       const fork = forkSide(n, edge, c);
       const mistaken = ([at, from, way]) => (fork ? forksFurther(at, from, way, fork) : offers(at, from, turn));
       const early = turn ? passed.filter(mistaken) : [];
-      const clear = turn && !fork && passed.length && !early.length ? nextPossibleTurn(turn) : direction;
+      const clear = turn && !fork && passed.length && !mistaken(passed.at(-1)) ? nextPossibleTurn(turn) : direction;
       const shut = !!turn && !fork && passed.some(([at, from]) => showsRoad(at, from, turn));
       return { k, metres, after, lead, conn: c, direction: clear, early, shut, both: false };
     }
@@ -1629,7 +1629,8 @@ function onExit(ev) {
     jx.ind !== 0 &&
     EX.t - EX.indSince > 2 &&
     jx.ind !== forkSide(n, ev.inEdge, c) &&
-    jx.ind !== jx.asked
+    jx.ind !== jx.asked &&
+    !(EX.plan[0]?.out === c.out.id && fitsCall(jx.ind, ev.inEdge))
   ) {
     if (n.id === MAP.role.abExit && jx.ind === 1 && EX.ab.pastExit) EX.ab.signalled = true;
     else wrongSignalFault();
