@@ -6,12 +6,15 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
+- **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
 ### Fixed
 - **Signs on the right.** Traffic signs now stand on the right side of the street, as in real life. Fewer signs hide behind each other or in front of a traffic light.
 - **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
 - **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
 - **Trees on bridges.** No tree grows through a bridge or ramp any more. You see the road, the signs and the traffic lights there.
+- **Another mock test each time.** In Frankfurt and Offenbach you no longer get the same route twice in a row, also after a new visit or from free roam.
+- **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
 ### Kurz auf Deutsch
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
@@ -19,6 +22,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
 - **Bäume an Brücken.** Kein Baum wächst mehr durch eine Brücke oder Rampe. Du siehst dort die Straße, die Schilder und die Ampeln.
+- **Jedes Mal eine andere Probeprüfung.** In Frankfurt und Offenbach kommt nie zweimal hintereinander dieselbe Strecke, auch nicht nach einem neuen Besuch oder aus der freien Fahrt.
+- **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
+- **Straßennamen bei Nacht.** Auf der Karte von Frankfurt und Offenbach leuchten Straßennamen im Dunkeln nicht mehr grellweiß.
 
 ## 2.6.0 (2026-12-26)
 

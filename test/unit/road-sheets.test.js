@@ -79,6 +79,22 @@ test('a square that arrives sends only its own part to the graphics card', () =>
   assert.ok(geometry.index.updateRanges.every(({ count }) => count === 18));
 });
 
+test('a sign that a car knocks over also falls in the joined picture, and only its square is sent again', () => {
+  const joined = roadSheets(new THREE.Group(), 4);
+  const all = Array.from({ length: 3 }, (_, i) => road('front', i, 2));
+  joined.show(all);
+  const [, hit] = all;
+  const { position } = hit.geometry.attributes;
+  for (let i = 0; i < 4; i++) position.setXYZ(i, position.getX(i) + 1, 0.2, position.getZ(i));
+  joined.moved(hit);
+  const sheet = joined.sheets.get('front');
+  assert.deepEqual(drawn(sheet), expected(all));
+  assert.deepEqual(sheet.mesh.geometry.attributes.position.updateRanges, [{ start: 24, count: 24 }]);
+  joined.show(all.slice(2));
+  joined.moved(hit);
+  assert.deepEqual(drawn(sheet), expected(all.slice(2)), 'a square out of range changes nothing');
+});
+
 test('the joined road takes the current material of its squares', () => {
   const joined = roadSheets(new THREE.Group(), 4);
   const square = road('asph', 0);

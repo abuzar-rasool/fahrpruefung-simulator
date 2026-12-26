@@ -1,11 +1,10 @@
-import * as THREE from 'three';
 import { gridBox, mapGrids } from '../core/grid.js';
 import { namePlate, worldKey } from '../core/world-format.js';
 import { roadBuilder } from './road-tiles.js';
 import { roadWorks } from './road-works.js';
 import { pierFootings } from './bridges.js';
 import { RIVER_ORDER } from './river.js';
-import { plateBuilder } from './sign-tiles.js';
+import { NAME_BACK, backOnly, nameBuilder, plateBuilder } from './sign-tiles.js';
 import { placeOf, SQUARE, squareAt } from './squares.js';
 import { addAll } from '../core/util.js';
 
@@ -41,50 +40,6 @@ export function roadsForSquare(M, key) {
   return roadBuilder(roadWorks(local, { painted: M.world.graph.markings, tram }));
 }
 
-function* namePlates(key, signs, art, plateAt) {
-  const kinds = [...new Set(signs.map((q) => q.type))];
-  const canvas = document.createElement('canvas');
-  const cols = Math.ceil(Math.sqrt(kinds.length / 2));
-  canvas.width = cols * 128;
-  canvas.height = Math.ceil(kinds.length / cols) * 64;
-  const ctx = canvas.getContext('2d');
-  const places = new Map();
-  for (const [k, type] of kinds.entries()) {
-    const a = art(type);
-    const x = (k % cols) * 128 + 2;
-    const y = Math.floor(k / cols) * 64 + 2;
-    const size = a.canvas.width;
-    ctx.drawImage(a.canvas, 0, (size * (1 - a.ratio)) / 2, size, size * a.ratio, x, y, 124, 60);
-    places.set(type, [x / canvas.width, 1 - (y + 60) / canvas.height, (x + 124) / canvas.width, 1 - y / canvas.height]);
-    yield;
-  }
-  const plates = signs.map((q) => plateAt(signQuad(q), ...places.get(q.type)));
-  const builder = plateBuilder(plates);
-  if (!builder.has(key)) return [];
-  const made = yield* builder.build(key);
-  return made.map((layer) => {
-    const back = layer.name === 'back';
-    let image = canvas;
-    if (back) {
-      image = document.createElement('canvas');
-      image.width = canvas.width;
-      image.height = canvas.height;
-      const grey = image.getContext('2d');
-      grey.drawImage(canvas, 0, 0);
-      grey.globalCompositeOperation = 'source-in';
-      grey.fillStyle = '#8b9096';
-      grey.fillRect(0, 0, image.width, image.height);
-    }
-    const texture = new THREE.CanvasTexture(image);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
-    const material = back
-      ? new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5 })
-      : new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5 });
-    return { ...layer, material };
-  });
-}
-
 export function worldSquares(M, { art, plateAt, uv }) {
   const available = new Set(M.world.manifest.keys);
   return {
@@ -110,12 +65,17 @@ export function worldSquares(M, { art, plateAt, uv }) {
       const names = [];
       for (const q of world.props.signs) {
         if (q.x < x - 3 || q.x > x + SQUARE + 3 || q.z < z - 3 || q.z > z + SQUARE + 3) continue;
-        if (namePlate(q.type)) names.push(q);
-        else standard.push(plateAt(signQuad(q), ...uv.get(q.type)));
+        const quad = signQuad(q);
+        if (!namePlate(q.type)) standard.push(plateAt(quad, ...uv.get(q.type)));
+        else {
+          standard.push(backOnly(plateAt(quad, ...uv.get(NAME_BACK))));
+          names.push({ type: q.type, quad });
+        }
       }
       const signs = plateBuilder(standard);
       if (signs.has(key)) addAll(made, yield* signs.build(key));
-      if (names.length) addAll(made, yield* namePlates(key, names, art, plateAt));
+      const named = nameBuilder(names, { art, plateAt, width: 128 });
+      if (named.has(key)) addAll(made, yield* named.build(key));
       const local = world.cells.get(worldKey(x, z))?.local;
       const boxes = local?.supports?.filter(([x, , z]) => squareAt(x, z) === key);
       if (boxes?.length) made.push({ name: 'bridgeSupports', boxes });
