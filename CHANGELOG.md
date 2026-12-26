@@ -4,11 +4,17 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **No map with the examiner.** In the mock test and in practice, the screen in the car shows the time and the radio. Listen and find the street yourself, as in the real test.
+- **Free roam map without a blue line.** The line looked like a route, but it was only the street you were on.
+
 ### Fixed
 - **Houses come after a bad connection.** When a download failed once, some streets stayed without houses, lamps and trees. Now the game asks again.
 - **Road at the end of the map.** When the game puts you back on a street far away, the road is there as soon as its map is loaded.
 
 ### Kurz auf Deutsch
+- **Keine Karte mit Prüfer.** In Probeprüfung und Übung zeigt der Bildschirm im Auto Uhrzeit und Radio. Hör zu und finde die Straße selbst, wie in der echten Prüfung.
+- **Karte beim freien Fahren ohne blaue Linie.** Sie sah wie eine Route aus, war aber nur die Straße, auf der du gerade fährst.
 - **Häuser kommen auch bei schlechter Verbindung.** Schlug ein Download einmal fehl, blieben manche Straßen ohne Häuser, Laternen und Bäume. Jetzt fragt das Spiel noch einmal.
 - **Straße am Ende der Karte.** Setzt dich das Spiel auf eine weit entfernte Straße zurück, ist die Fahrbahn da, sobald ihre Karte geladen ist.
 

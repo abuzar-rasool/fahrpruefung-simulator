@@ -1,9 +1,9 @@
 import { gridNear, mapGrids } from '../core/grid.js';
 import { MAP, realTown } from '../core/map.js';
+import { SIM } from '../core/state.js';
 import { clamp, hyp } from '../core/util.js';
 import { partOfTown, streetLabel, streetLabelStep } from '../core/whereabouts.js';
 import { EX } from '../sim/examiner.js';
-import { INTRO } from '../sim/intro-run.js';
 import { CAR, P } from '../sim/player.js';
 import { drivesFreely, testStarts } from '../sim/place-spots.js';
 import { TR } from '../sim/traffic.js';
@@ -71,8 +71,6 @@ function roadMap(s) {
     const e = boxes.items[i];
     line(e.poly.p, e.kind === 'main' ? '#55738a' : '#38505f', Math.max(7, e.hw * scale * 1.65));
   }
-  const way = INTRO.now?.points || P.e?.poly.p;
-  if (way) line(way, '#27b7fe', 14);
   if (drivesFreely()) for (const start of testStarts()) testMark(s, place(start), hyp(start.x - P.x, start.z - P.z));
   s.beginPath();
   s.moveTo(0, -45);
@@ -164,6 +162,14 @@ export function streetBar(s, middle, wide = false) {
   s.fillText(text, WIDTH / 2, middle + 3, width - 40);
   s.restore();
 }
+
+const drivesWithoutExaminer = () => EX.roam && !SIM.lesson;
+export const hasLivePicture = () =>
+  !!MAP.info?.city &&
+  !!SIM.help &&
+  SIM.state === 'drive' &&
+  EX.ab.zone == null &&
+  (P.gear === 'R' || drivesWithoutExaminer());
 
 export function driveScreen(s) {
   s.save();
