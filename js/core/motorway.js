@@ -1,6 +1,6 @@
 import { clamp } from './util.js';
 
-export const VERGE = 2;
+export const VERGE = 3;
 const EASE = 60;
 const STEP = 10;
 const REACH = 30;
@@ -62,10 +62,16 @@ export function placeBarriers(edges) {
   for (const e of roads) {
     const beside = oncoming(e, roads);
     const parts = Math.max(1, Math.ceil(e.len / STEP));
-    e.barrier = Array.from({ length: parts + 1 }, (_, k) => {
+    const rows = Array.from({ length: parts + 1 }, (_, k) => {
       const other = beside((e.len * k) / parts);
-      const shared = other && other.gap >= 0 && other.gap < 2 * VERGE;
-      return shared ? [Math.round(other.gap * 50) / 100, e.id < other.o.id ? 1 : 0] : [VERGE, 1];
+      if (!other || other.gap < 0) return null;
+      const shared = other.gap < 2 * VERGE;
+      return [shared ? Math.round(other.gap * 50) / 100 : VERGE, shared && e.id > other.o.id ? 0 : 1];
+    });
+    let [last] = rows.find(Boolean) || [VERGE];
+    e.barrier = rows.map((row) => {
+      if (row) [last] = row;
+      return row || [last, 1];
     });
   }
 }
