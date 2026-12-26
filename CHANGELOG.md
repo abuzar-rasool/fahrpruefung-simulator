@@ -4,6 +4,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **Arrow keys or WASD.** One hand drives, the other hand looks around: arrow keys and `A` `W` `D`, or WASD and the arrow keys. Your first press chooses. *Settings → Keys* shows both ways, and you can change or reset every key. Keys that you changed before stay.
+- **Reverse with the brake.** Hold the brake: the car stops and then drives back. Let go and it stops. Press the accelerator to drive forward. You need no gear key. The car does not go back by itself where you have to wait: at a junction, a light or a crossing, in a queue, after an emergency stop or when somebody is close behind you. In a parking exercise, stop, look round and press again. The key for reverse still works. You can turn this off in *Settings → Driving*.
+- **Hazard lights.** Press `B`.
+
 ### Better
 - **Drive sooner.** On computers with WebGPU, the first drive starts much earlier. The game prepares what you see from the car first, and the rest while you drive. Trees and people far away get their details a few seconds later. One bar shows the way from the page to the drive.
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
@@ -17,6 +22,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Signs at night are easy to read.** Under a lamp or in your headlights, a sign was so bright that its picture faded. Now it is about as bright as by day.
 
 ### Kurz auf Deutsch
+- **Pfeiltasten oder WASD.** Eine Hand fährt, die andere schaut: Pfeiltasten und `A` `W` `D`, oder WASD und die Pfeiltasten. Dein erster Tastendruck entscheidet. Unter *Einstellungen → Tasten* kannst du wechseln, jede Taste ändern und alles zurücksetzen. Eigene Tasten bleiben.
+- **Rückwärts mit der Bremse.** Halte die Bremse: Das Auto hält an und fährt dann rückwärts. Lässt du los, hält es an. Mit Gas geht es wieder vorwärts. Du brauchst keine Gangtaste. Wo du warten musst, fährt das Auto nicht zurück: an Kreuzung, Ampel und Zebrastreifen, im Stau, nach einer Notbremsung oder wenn jemand dicht hinter dir ist. Bei einer Parkaufgabe: anhalten, umsehen und neu drücken. Die Taste für den Rückwärtsgang bleibt. Abschalten: *Einstellungen → Fahren*.
+- **Warnblinker.** Drücke `B`.
 - **Die Fahrt wartet auf deine Antwort.** Solange die Frage zur Statistik oder „Bitte das Gerät quer halten“ zu sehen ist, stehen Zeit, Verkehr und Prüfer still. Vorher konntest du einen Fehler bekommen, bevor du fahren konntest.
 - **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.

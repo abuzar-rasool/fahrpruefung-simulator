@@ -10,6 +10,7 @@ import { featureRng } from '../core/world-format.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
+import { brakeReverse } from './brake-reverse.js';
 import {
   EX,
   OBST,
@@ -259,7 +260,7 @@ export function driveStep(dt, ctl, looks) {
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,
       },
-      introPedals(ctl),
+      brakeReverse(dt, introPedals(ctl)),
     );
   }
   P.waitT = P.v < 0.3 ? P.waitT + dt : 0;

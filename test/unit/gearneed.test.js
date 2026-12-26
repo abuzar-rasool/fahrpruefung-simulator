@@ -88,6 +88,19 @@ test('braking again while standing in free roam shows the key for reverse until 
   assert.deepEqual(drive(0.2, BRAKE), NOTHING, 'who has just been in reverse knows the key');
 });
 
+test('a driver who goes back with the brake is never shown the gear key', () => {
+  const ctl = { ...BRAKE, brakeReverses: true };
+  freeRoam();
+  driveAndStop();
+  drive(1, { brakeReverses: true });
+  P.hand = true;
+  drive(0.3, ctl);
+  P.hand = false;
+  assert.deepEqual([P.gear, drive(1, ctl)], ['D', NOTHING]);
+  drive(0.1, { brakeReverses: true });
+  assert.deepEqual([drive(1, ctl), P.gear], [NOTHING, 'R']);
+});
+
 test('an ordinary stop says nothing about reverse, however long or in how many taps the driver brakes', () => {
   freeRoam();
   driveAndStop();

@@ -35,6 +35,7 @@ import { testFromHere } from './test-here.js';
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
 const LOOK_BACK_HINT_S = 8;
+const LOOKS_HINT_S = 10;
 const LABELS = [
   ['indL', 'Blinker links', 'Left indicator'],
   ['indR', 'Blinker rechts', 'Right indicator'],
@@ -67,6 +68,8 @@ const HUD = {
   lookGlowAt: -1,
   reversedAt: null,
   sawBack: false,
+  looksLeft: 0,
+  looksAt: 0,
 };
 
 function put(id, prop, value) {
@@ -154,6 +157,17 @@ busOn('keptDriving', hudReset);
 busOn('settingChanged', (k) => {
   if (k === 'lang') relabel();
 });
+busOn('layoutFound', () => {
+  HUD.looksLeft = LOOKS_HINT_S;
+  HUD.looksAt = EX.t;
+});
+
+function looksDue() {
+  const passed = clamp(EX.t - HUD.looksAt, 0, 1);
+  HUD.looksAt = EX.t;
+  if (HUD.prompt?.id === 'looks') HUD.looksLeft = P.lookKey ? 0 : HUD.looksLeft - passed;
+  return HUD.looksLeft > 0 && INPUT.lookKeys && inputKind() === 'keys';
+}
 
 export function tipOpen(f) {
   busEmit('tipOpened', f.code);
@@ -360,6 +374,8 @@ function taskState() {
   s.gear = P.gear;
   s.ind = P.ind || 0;
   s.manual = !!P.manual;
+  s.backKey = !!P.backKey;
+  s.brakeBack = !!P.brakeReverses;
   s.reversing = T.revT != null;
   s.passed = !!T.passed;
   s.revIn = !!T.revIn;
@@ -431,6 +447,8 @@ function promptSnap() {
   s.gearStep = gearStep(task) || gear;
   s.lookBackDue = lookBackDue() && !onYourOwn(task);
   s.lookingBack = task.lookingBack = lookingBack();
+  s.looks = looksDue();
+  s.looked = !!P.lookKey;
   s.task = helping ? taskNow(task, need) : null;
   s.test = testStartHere();
   s.notice = null;

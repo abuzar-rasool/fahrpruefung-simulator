@@ -117,3 +117,33 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   assert.doesNotMatch(await g.page.locator('#pause .keyLegend').innerText(), /Tempo halten/);
   assert.deepEqual(g.errors, []);
 });
+
+test('the first driving key chooses the keys, and the settings can change and reset them', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7', () => localStorage.setItem('fahrsim', JSON.stringify({ lang: 'en' })));
+  const now = () => g.page.evaluate(() => [INPUT.layout, JSON.parse(localStorage.getItem('fahrsim')).layout]);
+  const chosen = () =>
+    g.page.evaluate(() =>
+      [...document.querySelectorAll('#layouts [aria-pressed="true"]')].map((el) => el.dataset.layout),
+    );
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => startDrive('free', true));
+  await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  await g.page.keyboard.down('ArrowUp');
+  assert.deepEqual(await now(), ['arrows', 'arrows']);
+  assert.equal(await g.page.evaluate(() => INPUT.held.has('ArrowUp')), true, 'the same press already drives');
+  await g.page.keyboard.up('ArrowUp');
+  await g.page.keyboard.press('Escape');
+  await g.page.click('#bPauseSet');
+  await g.page.click('#settings [data-tab="keys"]');
+  assert.deepEqual(await chosen(), ['arrows']);
+  await g.page.click('#layouts [data-layout="wasd"]');
+  assert.deepEqual([await chosen(), await now()], [['wasd'], ['wasd', 'wasd']]);
+  await g.page.click('#keys [data-remap="horn"]');
+  await g.page.keyboard.press('KeyO');
+  assert.deepEqual([await chosen(), (await now())[0]], [[], 'own']);
+  assert.equal(await g.page.locator('#keysOwn').isVisible(), true);
+  await g.page.click('#bKeysReset');
+  assert.deepEqual(await now(), [null, null]);
+  assert.equal(await g.page.locator('#keysOwn').isVisible(), false);
+  assert.deepEqual(g.errors, []);
+});

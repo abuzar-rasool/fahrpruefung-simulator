@@ -50,6 +50,8 @@ export const SIM = {
     hands: false,
     cam: false,
     keys: null,
+    layout: null,
+    brakeReverse: true,
   },
   cond: { time: 'tag', weather: 'klar', dens: '1' },
 };
