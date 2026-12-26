@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { closureSigns } from '../../js/core/closures.js';
 import { MAP } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { SIGN_IMG } from '../../js/data/signs.js';
@@ -168,6 +169,13 @@ for (const { id } of CITIES)
       sight.priorityHidden < 0.005 * sight.priorityLooks,
       `${sight.priorityHidden} of ${sight.priorityLooks} looks at a give-way or stop sign end at another sign`,
     );
+    const wantedTurns = closureSigns(MAP).filter((q) => /^must/.test(q.type));
+    const drawnTurns = props.signs.filter((s) => /^must/.test(s.type));
+    for (const q of wantedTurns)
+      assert.ok(
+        drawnTurns.some((s) => s.type === q.type && Math.hypot(s.x - q.x, s.z - q.z) < 25),
+        `missing ${q.type} on ${q.edge} near ${q.x.toFixed(0)},${q.z.toFixed(0)}`,
+      );
     assert.equal(props.plates.length, props.signs.length, 'every sign has its plate');
     closeCity();
   });
