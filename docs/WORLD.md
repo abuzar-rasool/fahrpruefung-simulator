@@ -46,6 +46,8 @@ The browser revalidates the manifest. Each cell and test URL includes the revisi
 
 Free roam fetches no test. Use `go=exam&seed=1` for the first test.
 Seeds select files in order, wrapping at the test count. Replaying a seed always selects the same file.
+The game keeps the seed of the last mock test for each centre (`lastTests` in the learning progress), so a new test never opens the
+same file twice in a row, also after a new visit. A shared link and *Same route again* keep their seed.
 A shared link carries the world, place and drive seed. The layout seed stays fixed.
 The planner uses the supplied `testArea` where present.
 Parking bays come from `bays.json` of the pack. Without this file, the splitter picks quiet, straight streets.
