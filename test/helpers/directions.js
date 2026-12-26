@@ -3,6 +3,7 @@ import { ringPart, signalSide } from '../../js/core/roundabouts.js';
 import { SIM } from '../../js/core/state.js';
 import { ms } from '../../js/core/util.js';
 import { EX, connFor, exStep, forkSide } from '../../js/sim/examiner.js';
+import { spokenSeconds } from '../../js/sim/lane-call.js';
 import { P } from '../../js/sim/player.js';
 import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
 import { DT, moveTo, putCar } from './district.js';
@@ -60,7 +61,18 @@ function paceOf({ parts, metres }) {
 const kindOf = (c) =>
   ringPart(c) || c.node.type === 'roundabout' ? 'ring' : forkSide(c.node, c.in, c) ? 'fork' : c.turn;
 
-function listenOn({ ways }) {
+function signalAtOnce(ways) {
+  const { said } = EX;
+  const turn = ways.findIndex((c) => signalSide(c) || c.node.type === 'roundabout' || ringPart(c));
+  const c = ways[turn];
+  const step = EX.plan[turn];
+  if (!c || ringPart(c) || step?.node !== c.node.id || step.calledAt == null) return 0;
+  const heard = EX.t - step.calledAt > spokenSeconds([said.de, said.en]);
+  const straightFirst = turn > 0 && said.t === step.calledAt && / geradeaus\. Danach /.test(said.de);
+  return heard && !straightFirst ? signalSide(c) : 0;
+}
+
+function listenOn({ ways }, atOnce) {
   const road = roadOf(ways);
   const pace = paceOf(road);
   const { parts } = road;
@@ -83,7 +95,8 @@ function listenOn({ ways }) {
     const told = step?.calledAt != null || step?.laneAt != null;
     const near = next && parts[k + 1].from - s < v * LEARNER.signal + P.len / 2;
     const turning = parts[k].conn || (near && told ? next : null);
-    P.ind = signalSide(turning) || EX.laneWish?.side || 0;
+    const early = atOnce ? signalAtOnce(ways.slice(Math.floor(k / 2))) : 0;
+    P.ind = signalSide(turning) || EX.laneWish?.side || early;
     Object.assign(TR, { veh: [], peds: [] });
     updatePlayerNav(P);
     if (P.jx && P.jx.node !== inside) {
@@ -116,7 +129,8 @@ function listenOn({ ways }) {
     s += v * DT;
   }
   for (const turn of turns) turn.call = heard.find(({ t: at }) => at === turn.calledAt);
-  return { heard, turns, start };
+  return { heard, turns, start, faults: EX.faults.filter((f) => f.sev > 0) };
 }
 
-export const listenToRoute = () => stretches(MAP.edges[START.edge], MAP.route).map(listenOn);
+export const listenToRoute = ({ signalsAtOnce = false } = {}) =>
+  stretches(MAP.edges[START.edge], MAP.route).map((way) => listenOn(way, signalsAtOnce));

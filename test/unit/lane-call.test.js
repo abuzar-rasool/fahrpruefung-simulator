@@ -375,3 +375,39 @@ test('a signal for the called turn is a forgotten indicator only after the turn,
   assert.equal(P.e, c.out);
   assert.equal(forgotten(), 1);
 });
+
+test('a turn behind a junction without that turn is not called at the next junction', () => {
+  useTown('offenbach');
+  const next = [
+    { node: 'Q692', out: 'q1106' },
+    { node: 'Q786', out: 'q1263' },
+  ];
+  const [call] = listen('q1138', 'Q708', 'q1105', { from: 140, to: 20, next });
+  assert.equal(
+    call.de,
+    'Bitte fahren Sie an der nächsten Kreuzung geradeaus. Danach biegen Sie bei der nächsten Möglichkeit rechts ab.',
+  );
+  assert.equal(call.en, 'At the next junction, go straight on. Then take the next available right turn.');
+  recorded(call);
+});
+
+test('going straight on with a signal is right only where the called turn is the next one on that side', () => {
+  useTown('offenbach');
+  const faults = (inEdge, node, out, plan, ind = 1) => {
+    const c = wayTo(inEdge, node, out);
+    putCar(c.in, c.inIdx, 2, 8);
+    EX.t = 100;
+    Object.assign(EX, { indSince: 95, lastInd: ind, plan });
+    crossJunction(c, { ind });
+    return EX.faults.filter((f) => f.code === 'indwrong').length;
+  };
+  const turn = { node: 'Q786', out: 'q1263', said: true, calledAt: 90 };
+  const noRight = { node: 'Q692', out: 'q1106' };
+  assert.equal(faults('q1105', 'Q692', 'q1106', [noRight, turn]), 0);
+  assert.equal(faults('q1105', 'Q692', 'q1106', [noRight, turn], -1), 1, 'the wrong side');
+  assert.equal(faults('q1105', 'Q692', 'q1106', [noRight, { ...turn, calledAt: null }]), 1, 'nothing called');
+  assert.equal(faults('q1138', 'Q708', 'q1105', [{ node: 'Q708', out: 'q1105' }, noRight, turn]), 1, 'a turn before');
+  const right = MAP.nodes.Q708.connMap.q1138.find((c) => c.turn === 'right');
+  const missed = [{ node: 'Q708', out: right.out.id, said: true, calledAt: 90 }];
+  assert.equal(faults('q1138', 'Q708', 'q1105', missed), 1, 'the called turn was missed');
+});

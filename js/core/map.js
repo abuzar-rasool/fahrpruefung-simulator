@@ -12,6 +12,7 @@ import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriagew
 import { realAutobahn } from './autobahn.js';
 import { closeMappedTurns, closeTraps } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
+import { alignMotorways, middleOfLanes, placeBarriers } from './motorway.js';
 import { placeBoxes, straightestPlace } from './bays.js';
 import { completeTasks } from './exam-tasks.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
@@ -1108,6 +1109,7 @@ function realLayout(T, seed, h) {
       if (e.pairLink) Object.assign(e, { nl: undefined, turns: undefined, lw: KIND[e.kind].lw, bike: 0 });
     }
   }
+  alignMotorways(M.edgeList, new Map((T.placements || []).flatMap(([i, left]) => partsOf(i).map((e) => [e, left]))));
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
   M.trained = junctionsOf(T).map(({ at }) => at);
   if (city) Object.assign(M.info, { city: true, big: true });
@@ -1583,6 +1585,7 @@ function roadsAbove(M) {
   }
   const T = realTown();
   levelProfiles(M.edgeList, T.ways);
+  placeBarriers(M.edgeList);
   const roles = M.cityOnly ? null : realAutobahn(M, T);
   if (roles) Object.assign(M.role, roles);
   else noCarriageway();
@@ -1736,7 +1739,7 @@ function moveEnd(n, e, metres) {
   n.z -= d.z * metres;
   const { first, path } = MAPPED_PATH.get(e);
   e.shape = e.a === first ? cityShape(e.na, e.nb, e.kind, path) : cityShape(e.nb, e.na, e.kind, path).reverse();
-  e.poly = new Poly([e.na, ...e.shape, e.nb].map((p) => ({ x: p.x, z: p.z })));
+  e.poly = layPoly(e, e.na, e.nb);
   streetDimensions(e);
   for (const end of [e.na, e.nb]) setArm(end, end.armOf[e.id]);
 }
@@ -1788,6 +1791,7 @@ export function cityShape(from, to, kind, sh) {
   raw.push({ x: to.x, z: to.z });
   return easeBends(raw, BEND_R[kind] || BEND_R.town).slice(1, -1);
 }
+export const layPoly = (e, na, nb) => middleOfLanes(new Poly([na, ...e.shape, nb].map((p) => ({ x: p.x, z: p.z }))), e);
 export function setArm(n, a) {
   const p = a.end === 0 ? a.e.poly.at(0) : a.e.poly.at(a.e.len);
   const sg = a.end === 0 ? 1 : -1;
@@ -1815,6 +1819,7 @@ export function* buildLanes(e, city, shifts = null, remember = false) {
     const meet = (n, idx, leaving) => {
       const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : null;
       if (!f || e.oneway !== f.e.oneway) return 0;
+      if (e.leftEdge && f.e.leftEdge) return -e.lw * Math.max(0, wide - Math.max(...(f.e.nl || [1])));
       const fIdx = f.e.oneway ? 0 : leaving ? f.inIdx : f.outIdx;
       if (!f.e.lane && f.e.oneway && ((leaving && !f.canIn) || (!leaving && !f.canOut))) return 0;
       const own = slotOff(e, idx);
@@ -1841,11 +1846,13 @@ export function* buildLanes(e, city, shifts = null, remember = false) {
         const off = outer - (slots?.[k] ?? k) * e.lw;
         const low = mid + e.cs / 2 + e.lw / 2 - off;
         const hi = e.hw - e.lw / 2 - off;
+        const own = (shift) => (e.leftEdge ? Math.min(0, shift + k * e.lw) : shift);
         group.push(
           yield* easeShift(
             along(idx, off),
-            clamp(from, atStart ? low : -Infinity, hi),
-            clamp(to, atEnd ? low : -Infinity, hi),
+            clamp(own(from), atStart ? low : -Infinity, hi),
+            clamp(own(to), atEnd ? low : -Infinity, hi),
+            e.leftEdge ? LANE_SHIFT.motorway : LANE_SHIFT.street,
           ),
         );
         yield;
@@ -1917,7 +1924,7 @@ function buildGraph() {
   for (const e of M.edgeList) {
     e.na = M.nodes[e.a];
     e.nb = M.nodes[e.b];
-    e.poly = new Poly([e.na, ...e.shape, e.nb].map((p) => ({ x: p.x, z: p.z })));
+    e.poly = layPoly(e, e.na, e.nb);
     streetDimensions(e);
     e.tl = [null, null];
     e.na.arms.push({ e, end: 0 });
@@ -2238,10 +2245,11 @@ function tightest(pts) {
   }
   return r;
 }
-function* easeShift(ln, from, to) {
+const LANE_SHIFT = { street: 30, motorway: 120 };
+function* easeShift(ln, from, to, reach) {
   if (Math.abs(from) < 0.05 && Math.abs(to) < 0.05) return ln;
   const L = ln.len;
-  const T = Math.min(30, L / 3);
+  const T = Math.min(reach, L / 3);
   const pts = [];
   for (let q = 0; ; q += 2) {
     const s2 = Math.min(q, L);

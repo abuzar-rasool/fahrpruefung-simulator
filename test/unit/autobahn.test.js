@@ -31,7 +31,7 @@ test('the real A 3 eastbound becomes the carriageway, from the Offenbacher Kreuz
   assert.equal(CW.limitAt(sIn + 1000), Infinity);
   const exit = MAP.nodes[MAP.role.abExit];
   const f = CW.local(exit.x, exit.z);
-  assert.ok(Math.abs(f.s - CW.decel[1]) < 1 && Math.abs(f.d) < 1);
+  assert.ok(Math.abs(f.s - CW.decel[1]) < 1 && Math.abs(f.d) < CW.lw);
   assert.equal(MAP.edges[MAP.role.abEntryRamp].kind, 'ramp');
   assert.equal(MAP.edges[MAP.role.exitRamp].kind, 'ramp');
   assert.equal(MAP.edges[MAP.role.exitRamp].na, exit);
