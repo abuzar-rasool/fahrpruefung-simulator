@@ -46,6 +46,7 @@ import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { recordTest, showReport } from '../ui/report.js';
 import { lessonAgain, openTopicRound } from '../ui/again.js';
+import { fullscreenForDrive } from '../ui/fullscreen.js';
 import { refreshHome } from '../ui/home.js';
 import { currentPlace, newTownGate, seedUiInit, wantedWorld } from '../ui/seedui.js';
 import { practiceStart } from '../sim/place-spots.js';
@@ -76,6 +77,7 @@ function resultSoon(runId, wait) {
 
 export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
+  fullscreenForDrive();
   whenStreetComplete(() => startNow(mode, practice, wanted));
 }
 let asked = 0;

@@ -36,12 +36,12 @@ test('only the ABS telltale holds text', () => {
 });
 
 test('every icon the page and the HUD code ask for exists', () => {
-  const sources = ['drive.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'intro-text'].map((f) =>
-    fs.readFileSync(path.join(ROOT, f === 'drive.html' ? f : 'js/ui/' + f + '.js'), 'utf8'),
+  const sources = ['drive.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'intro-text', 'fullscreen'].map(
+    (f) => fs.readFileSync(path.join(ROOT, f === 'drive.html' ? f : 'js/ui/' + f + '.js'), 'utf8'),
   );
   const asked = new Set();
   for (const src of sources) {
-    for (const m of src.matchAll(/href="#i-([a-z-]+)"/g)) asked.add(m[1]);
+    for (const m of src.matchAll(/["']#i-([a-z-]+)["']/g)) asked.add(m[1]);
     for (const m of src.matchAll(/'((?:tt|dir|ind)-[a-z]+)'/g)) asked.add(m[1]);
     for (const m of src.matchAll(/\bicon\('([a-z-]+)'/g)) asked.add(m[1]);
     for (const m of src.matchAll(/\], '([a-z-]+)', '/g)) asked.add(m[1]);

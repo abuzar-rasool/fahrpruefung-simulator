@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **Full screen.** A drive starts in full screen. If you leave it, the game pauses and remembers your choice. A button on the home and pause screens switches it.
+
 ### Better
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
 - **No camera question any more.** You look around with the keys. A small line in the menu opens the camera set-up. If you use the camera, it stays on.
@@ -21,6 +24,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
 ### Kurz auf Deutsch
+- **Vollbild.** Eine Fahrt startet im Vollbild. Verlässt du es, macht das Spiel eine Pause und merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Ruhiger Start auf der Autobahn.** Die Übung wartet, bis du Gas gibst, und der Weg vor dir ist frei. Auf einer Auffahrt startest du im Stand.
 - **Keine Frage nach der Kamera mehr.** Du schaust dich mit den Tasten um. Eine kleine Zeile im Menü öffnet die Einrichtung der Kamera. Nutzt du die Kamera, bleibt sie an.

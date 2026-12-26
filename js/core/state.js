@@ -46,6 +46,7 @@ export const SIM = {
     voice: true,
     hint: true,
     sound: true,
+    fullscreen: true,
     hands: false,
     cam: false,
     keys: null,
