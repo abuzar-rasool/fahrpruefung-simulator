@@ -3,9 +3,9 @@ import { busEmit } from '../core/events.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, LOOK_ACTIONS, keyUnused, layoutOf } from '../input/controls.js';
-import { P, playerAction } from '../sim/player.js';
+import { playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
-import { actionSound, sfx } from '../audio/sound.js';
+import { actionSound } from '../audio/sound.js';
 import { chooseLayout, remapKey } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
@@ -68,11 +68,6 @@ export function bindInput() {
     }
     if (c === 'KeyG' && (SIM.help || SIM.mode === 'exam') && !ev.altKey && !ev.metaKey && !ev.ctrlKey && keyUnused(c)) {
       if (!ev.repeat) togglePaths();
-      return;
-    }
-    if (c === 'KeyC' && keyUnused(c) && !P.manual && !AP.on && !ev.repeat && !ev.altKey && !ev.metaKey && !ev.ctrlKey) {
-      playerAction('cruise');
-      sfx('click');
       return;
     }
     if (INPUT.map.repeat && INPUT.map.repeat.includes(c)) {

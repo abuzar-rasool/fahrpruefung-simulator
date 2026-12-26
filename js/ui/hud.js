@@ -12,7 +12,7 @@ import { waitsForPlayer } from '../sim/ready.js';
 import { pullOutSide } from '../sim/pull-out.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
-import { P, playerAction } from '../sim/player.js';
+import { P } from '../sim/player.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $, pick, tx } from './dom.js';
 import { keyLabel } from './settings.js';
@@ -131,11 +131,6 @@ function hudSetup() {
     $(id).addEventListener('click', (ev) => {
       if (ev.detail === 0 && SIM.state === 'drive' && !AP.on) INPUT.tap = act;
     });
-  $('limit').addEventListener('click', () => {
-    if (SIM.state !== 'drive' || AP.on || P.manual || P.gear !== 'D') return;
-    playerAction('cruise');
-    sfx('click');
-  });
   $('hint').addEventListener('click', (ev) => {
     if (ev.target instanceof Element && ev.target.closest('button')) testFromHere();
   });
@@ -484,7 +479,6 @@ function promptUpdate(snap) {
 }
 
 function gearText() {
-  if (!P.manual && P.cruise && !P.hand) return tx('Tempomat', 'Cruise');
   if (!P.manual) return onTouch() || P.gear !== 'D' ? String(P.gear) : '';
   return String(P.gear);
 }

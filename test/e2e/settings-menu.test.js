@@ -95,7 +95,7 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   const g = await game();
   await g.page.click('#consentNo');
   await g.page.evaluate(() => {
-    INPUT.map.brake = ['KeyC'];
+    INPUT.map.brake = ['KeyG'];
     INPUT.map.horn = ['KeyP'];
     INPUT.map.wiper = ['KeyT'];
     startDrive('free');
@@ -103,9 +103,11 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
     P.v = P.sv = 8;
   });
   await g.page.waitForFunction(() => EX.t > 0.2, null, { timeout: 90000 });
-  await g.page.keyboard.down('KeyC');
-  assert.deepEqual(await g.page.evaluate(() => [P.cruise, INPUT.held.has('KeyC')]), [false, true]);
-  await g.page.keyboard.up('KeyC');
+  const paths = () => g.page.evaluate(() => [SIM.opt.laneGuide, INPUT.held.has('KeyG')]);
+  const [before] = await paths();
+  await g.page.keyboard.down('KeyG');
+  assert.deepEqual(await paths(), [before, true]);
+  await g.page.keyboard.up('KeyG');
   await g.page.keyboard.down('KeyP');
   await g.page.waitForFunction(() => P.horn, null, { timeout: 90000 });
   await g.page.keyboard.up('KeyP');
@@ -113,8 +115,6 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   assert.equal(await g.page.locator('#toasts kbd').count(), 0, 'the card names no key that does something else');
   await g.page.keyboard.press('KeyT');
   assert.equal(await g.page.evaluate(() => SIM.state), 'drive');
-  await g.page.keyboard.press('Escape');
-  assert.doesNotMatch(await g.page.locator('#pause .keyLegend').innerText(), /Tempo halten/);
   assert.deepEqual(g.errors, []);
 });
 

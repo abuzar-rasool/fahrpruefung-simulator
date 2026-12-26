@@ -505,7 +505,6 @@ body:has(> .screen:not([hidden])) #hint {
   color: var(--key-ink);
   font-size: calc(14px * var(--hud-u));
   font-weight: 700;
-  cursor: pointer;
 }
 
 #limit.none {

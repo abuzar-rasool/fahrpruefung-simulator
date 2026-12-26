@@ -106,7 +106,6 @@ function keyLegendHtml() {
     );
   if (INPUT.lookKeys)
     rows.push([firstKeys(['shR']), 'Nach hinten schauen (im R-Gang)', 'Look behind you (in reverse)']);
-  if (!manual && keyUnused('KeyC')) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
   return rows
     .filter(([keys]) => keys.length)
     .map(([keys, de, en]) => '<li><span class="legKeys">' + keys.map(kbd).join('') + '</span>' + bi(de, en) + '</li>')
