@@ -11,9 +11,14 @@ export function modeOf({ event, branch, released }) {
   return 'full';
 }
 
+export const taggedBefore = (tags, commit) => !!tags.trim() && !tags.includes(commit);
+
 function isReleased() {
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  return !spawnSync('git', ['ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/v${version}`]).status;
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const tag = `refs/tags/v${version}`;
+  const { status, stdout } = spawnSync('git', ['ls-remote', 'origin', tag, `${tag}^{}`], { encoding: 'utf8' });
+  return !status && taggedBefore(stdout, commit);
 }
 
 function earlierRun(kept) {

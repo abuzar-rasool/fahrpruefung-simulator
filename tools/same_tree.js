@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-const USAGE = `node tools/same_tree.js <artifact name>
-  prints the address of an earlier green run of this project that kept an artifact with this name, or nothing`;
+const USAGE = `node tools/same_tree.js <artifact name> [job name]
+  prints the address of an earlier green run of this project that kept an artifact with this name, or nothing
+  with a job name: only a run in which this job passed too`;
 const WORKFLOW = '.github/workflows/ci.yml';
 
 export const candidates = (artifacts, own) =>
@@ -13,7 +14,9 @@ export const candidates = (artifacts, own) =>
 
 export const trusted = (run) => run.path === WORKFLOW && run.status === 'completed' && run.conclusion === 'success';
 
-function main([name]) {
+export const passedJob = (jobs, name) => jobs.some((job) => job.name === name && job.conclusion === 'success');
+
+function main([name, job]) {
   if (!name) {
     console.error(USAGE);
     process.exitCode = 2;
@@ -26,6 +29,7 @@ function main([name]) {
   for (const id of candidates(artifacts, own)) {
     const run = ask(`runs/${id}`);
     if (!trusted(run)) continue;
+    if (job && !passedJob(ask(`runs/${id}/jobs?per_page=100`).jobs, job)) continue;
     console.log(run.html_url);
     return;
   }
