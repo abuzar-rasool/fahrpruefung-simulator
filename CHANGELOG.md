@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.7.0 (2026-12-26)
+
+[FaazAbidi](https://github.com/FaazAbidi) made the signs on the right, full screen, the calm start on the Autobahn, the trees at bridges and more. Thank you!
+
 ### New
 - **Full screen.** A drive starts in full screen. If you leave it, the game pauses and remembers your choice. A button on the home and pause screens switches it.
 
@@ -23,6 +27,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Another mock test each time.** In Frankfurt and Offenbach you no longer get the same route twice in a row, also after a new visit or from free roam.
 - **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
+### Known faults
+The next version repairs these.
+- **Autobahn.** In some places a crash barrier stands in the left lane.
+- **Very short streets.** Two cars can touch there, and the examiner sometimes gives a wrong mistake.
+- **Long straight roads.** A piece of the road surface can be missing for a moment.
+
 ### Kurz auf Deutsch
 - **Vollbild.** Eine Fahrt startet im Vollbild. Verlässt du es, macht das Spiel eine Pause und merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
@@ -37,6 +47,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Jedes Mal eine andere Probeprüfung.** In Frankfurt und Offenbach kommt nie zweimal hintereinander dieselbe Strecke, auch nicht nach einem neuen Besuch oder aus der freien Fahrt.
 - **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
 - **Straßennamen bei Nacht.** Auf der Karte von Frankfurt und Offenbach leuchten Straßennamen im Dunkeln nicht mehr grellweiß.
+- **Bekannte Fehler.** Auf der Autobahn steht an manchen Stellen eine Leitplanke im linken Fahrstreifen. In sehr kurzen Straßen berühren sich manchmal zwei Autos, oder der Prüfer gibt einen falschen Fehler. Auf langen geraden Straßen fehlt manchmal kurz ein Stück Fahrbahn.
 
 ## 2.6.0 (2026-12-26)
 
