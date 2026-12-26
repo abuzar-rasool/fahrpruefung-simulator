@@ -945,14 +945,15 @@ function drawMain() {
   const look = target && finishFor(level.graphics);
   if (target) W3.sigLenses?.round?.material.color.setScalar(look === 'plain' ? 1 : SIGNAL_GLOW);
   renderer.setRenderTarget(target);
-  renderer.render(scene, camera);
+  drawTown(camera);
   if (target) drawFinish(look);
 }
+const drawTown = (eye) => pipelines.everyPicture(() => renderer.render(scene, eye));
 function drawFinish(look) {
   renderer.setRenderTarget(null);
   if (look === 'night') finish.strength.value = SIM.env?.dark ? 0.34 : 0.24;
   if (look === 'day') updateSunGlare();
-  finish[look].render();
+  pipelines.everyPicture(() => finish[look].render());
 }
 function drawPicture(street, shownAt, driverPart) {
   placePlayer();
@@ -1024,7 +1025,7 @@ function drawMirrors(shownAt, only = null) {
       P.lookTgt === m.key ||
       (city ? mirrorTurns.due(i, SIM.frame, heldBack >= 1) : i === 0 || i === 1 + (SIM.frame & 1)),
     draw(m) {
-      const reflect = () => renderer.render(scene, m.cam);
+      const reflect = () => drawTown(m.cam);
       if (city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect, mirrorExtras());
       else reflect();
     },

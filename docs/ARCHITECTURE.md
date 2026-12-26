@@ -80,6 +80,7 @@ app/entry.js                       small first file, runs at once
   release: the worker then removes itself and its files.
 - **One picture makes only a few new shaders** (`patientPipelines()`, `render/patient.js`). An object without its shader is left out and comes in one of
   the next pictures. So a new shader never stops a drive while the street is not whole.
+  Only `everyPicture()` may leave something out: town, mirrors and finish. What is painted once and kept (light of the lamps, sky, far trees) is always whole.
 - **Large pictures** come through `pictureTexture()` (`render/pictures.js`). The browser unpacks them beside the game and frees them once they are
   on the graphics card.
 - `test/e2e/loading.test.js` limits the size of the first download and finds files that load twice.

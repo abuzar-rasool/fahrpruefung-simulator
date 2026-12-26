@@ -14,6 +14,8 @@ const graphicsCard = () => {
   };
 };
 
+const drawOften = (pipelines, paint) => pipelines.draw(() => pipelines.everyPicture(paint));
+
 const rendererOn = (card, drawObject = () => {}) => {
   card.known = new Set();
   return {
@@ -27,7 +29,7 @@ const rendererOn = (card, drawObject = () => {}) => {
 test('a picture that needs a new shader does not wait for it', () => {
   const card = graphicsCard();
   const pipelines = patientPipelines(rendererOn(card));
-  pipelines.draw(() => card.createRenderPipeline('bus shelter'));
+  drawOften(pipelines, () => card.createRenderPipeline('bus shelter'));
   card.createRenderPipeline('reflection');
   assert.deepEqual(
     card.made.map(({ object, blocking }) => [object, blocking]),
@@ -42,11 +44,25 @@ test('a picture that fails leaves later work waiting as before', () => {
   const card = graphicsCard();
   const pipelines = patientPipelines(rendererOn(card));
   assert.throws(() =>
-    pipelines.draw(() => {
+    drawOften(pipelines, () => {
       throw new Error('lost');
     }),
   );
   card.createRenderPipeline('sky');
+  assert.equal(card.made[0].blocking, true);
+});
+
+test('what is painted only once is painted whole, also in a picture that leaves something out', () => {
+  const card = graphicsCard();
+  const painted = [];
+  const renderer = rendererOn(card, (object) => painted.push(object));
+  const pipelines = patientPipelines(renderer);
+  pipelines.draw(() => {
+    renderer._renderObjectDirect('light of the lamps');
+    card.createRenderPipeline('light of the lamps');
+    pipelines.everyPicture(() => renderer._renderObjectDirect('road'));
+  }, 0);
+  assert.deepEqual(painted, ['light of the lamps']);
   assert.equal(card.made[0].blocking, true);
 });
 
@@ -58,7 +74,7 @@ test('loading ends only when every shader of the first picture is there', async 
   let ready = null;
   const loading = pipelines
     .drawUntilReady(
-      () => wanted.splice(0, 1).forEach((object) => card.createRenderPipeline(object)),
+      () => pipelines.everyPicture(() => wanted.splice(0, 1).forEach((object) => card.createRenderPipeline(object))),
       () => 24,
       (done, total) => heard.push(`${done}/${total}`),
     )
@@ -80,7 +96,7 @@ test('loading does not go on forever when every picture asks for one more shader
   let drawn = 0;
   const complete = await pipelines.drawUntilReady(
     () => {
-      card.createRenderPipeline(`${++drawn}`);
+      pipelines.everyPicture(() => card.createRenderPipeline(`${++drawn}`));
       card.made.at(-1).finish();
     },
     () => 24,
@@ -142,7 +158,9 @@ test('one picture makes only a few new shaders, and the next pictures make the o
   const street = ['road', 'cars', 'people'];
   const picture = () => {
     drawn.length = 0;
-    for (const object of street) renderer._renderObjectDirect(object);
+    pipelines.everyPicture(() => {
+      for (const object of street) renderer._renderObjectDirect(object);
+    });
     return drawn.length;
   };
   const seen = [];
