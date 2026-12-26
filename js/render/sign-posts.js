@@ -99,21 +99,18 @@ export function sharePosts(posts, clear) {
   const grid = makeGrid(4);
   const near = [];
   const dropped = new Set();
-  const closest = (at) => {
-    let best = null;
-    for (const i of gridNear(grid, at.x, at.z, POST.apart, near)) {
-      const { pole } = grid.items[i];
-      const gap = Math.hypot(pole.x - at.x, pole.z - at.z);
-      if (gap < POST.apart && Math.abs((pole.y || 0) - (at.y || 0)) < POST.level && (!best || gap < best.gap))
-        best = { gap, post: grid.items[i] };
-    }
-    return best?.post;
-  };
+  const closeTo = (at) =>
+    [...gridNear(grid, at.x, at.z, POST.apart, near)]
+      .map((i) => ({ post: grid.items[i], gap: Math.hypot(grid.items[i].pole.x - at.x, grid.items[i].pole.z - at.z) }))
+      .filter(({ post, gap }) => gap < POST.apart && Math.abs((post.pole.y || 0) - (at.y || 0)) < POST.level)
+      .sort((a, b) => a.gap - b.gap)
+      .map(({ post }) => post);
   for (const post of [...posts].sort((a, b) => rank(a.signs) - rank(b.signs))) {
-    const other = closest(post.pole);
-    if (other && share(other, post, dropped, POST.top)) continue;
-    const moved = other && moveAway(post, (at) => clear(at) && !closest(at));
-    if (other && !moved && share(other, post, dropped, POST.tight)) continue;
+    const others = closeTo(post.pole);
+    const sharesUpTo = (limit) => others.some((other) => share(other, post, dropped, limit));
+    if (sharesUpTo(POST.top)) continue;
+    const moved = others.length && moveAway(post, (at) => clear(at) && !closeTo(at).length);
+    if (!moved && sharesUpTo(POST.tight)) continue;
     post.groups = [post.signs];
     gridAdd(grid, post, post.pole.x, post.pole.z);
   }

@@ -94,6 +94,13 @@ test('a priority sign keeps its place and its height, whatever stands next to it
   }
 });
 
+test('a sign that finds no room on the nearest post goes to the next post', () => {
+  const full = post(0, 0, ['prio', 0], ['l30', 0, 3.1], ['l50', 0, 3.8], ['l60', 0, 4.5]);
+  const { poles, signs } = put(full, post(0, 1.2, ['nostop', 0]), post(0, 0.5, ['sn:Ring', 0]));
+  assert.equal(poles.length, 2);
+  assert.equal(signs.find(({ type }) => type === 'sn:Ring').z, signs.find(({ type }) => type === 'nostop').z);
+});
+
 test('an extra plate stays with its sign', () => {
   const { signs } = put(post(0, 0, ['stop', 0]), post(0.4, 0, ['stop', 0], ['zz:100 m', 0, 1.9, 0.15]));
   assert.ok(signs.some((s) => s.type === 'stop' && signs.some((p) => /^zz/.test(p.type) && p.height < s.height)));
