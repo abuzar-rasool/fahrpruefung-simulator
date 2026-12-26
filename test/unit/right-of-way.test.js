@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MAP, sigState } from '../../js/core/map.js';
+import { DT } from '../../js/core/state.js';
+import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, forcedByLearner } from '../../js/sim/examiner.js';
 import { openScene } from '../../js/sim/junction-scene.js';
 import { P } from '../../js/sim/player.js';
 import { hadToBrake, noteForced } from '../../js/sim/right-of-way.js';
-import { TR, mkPed, mkVeh } from '../../js/sim/traffic.js';
+import { TR, mkPed, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
+import { useCity } from '../helpers/fingerprint.js';
+import { pedals, steering } from '../helpers/learner.js';
 import { drive } from '../helpers/scene-driver.js';
 import { streetOf, useSceneTown } from '../helpers/scene-town.js';
 import { car, cyclist, lampShows, standingCar, tramOn } from '../helpers/scene-traffic.js';
@@ -242,9 +247,90 @@ test('no mistake: a car behind the learner in the same street braked before the 
   meet(ACROSS, () => onPriorityRoad(70));
   const e = streetOf('light.west');
   const [its, own] = ['straight', 'left'].map((turn) => e.nb.connMap[e.id].find((c) => c.turn === turn && !c.bike));
-  const forced = (inside) => forcedByLearner({ type: 'car', forced: { t: TR.time, inside } }, its, own);
+  const forced = (inside, node = own.node) =>
+    forcedByLearner({ type: 'car', forced: { t: TR.time, inside, node } }, its, own);
   assert.equal(forced(false), false);
   assert.equal(forced(true), true, 'it counts when the learner turns in front of it');
+  assert.equal(forced(true, e.na), false, 'a brake at another junction does not count here');
+});
+
+test('no mistake: a car brakes hard at one junction, and within 2 s the learner turns left at the next one', () => {
+  useCity(1);
+  const eIn = MAP.edges.q3146;
+  const eMid = MAP.edges.q3088;
+  const eOut = MAP.edges.q854;
+  const eOpp = MAP.edges.q3158;
+  const first = MAP.nodes.Q484;
+  const next = MAP.nodes.Q544;
+  const c1 = first.conns.find((c) => c.id === 'q3146>q3088');
+  const c2 = next.conns.find((c) => c.id === 'q3088>q854');
+  const w1 = next.conns.find((c) => c.id === 'q3158>q3088+left');
+  const w2 = first.conns.find((c) => c.id === 'q3088>q752');
+  startSimDrive('free', true, {
+    edgeId: 'q3146',
+    dir: 1,
+    s: eIn.lane[1].len - 28,
+    v: 8,
+    plan: [
+      { node: 'Q484', out: 'q3088' },
+      { node: 'Q544', out: 'q854' },
+    ],
+  });
+  TR.veh = [];
+  TR.spawnT = 1e9;
+  let t0 = 0;
+  while (
+    !/g/.test(sigState(first, 'q3146', t0, 'straight')) ||
+    !/g/.test(sigState(next, 'q3088', t0 + 3, 'left')) ||
+    !/g/.test(sigState(next, 'q3158', t0, 'straight'))
+  )
+    t0 += 1;
+  TR.time = t0;
+  const other = Object.assign(mkVeh('car'), { aggr: false, v0f: 1 });
+  placeOnLane(other, eOpp, 1, eOpp.lane[1].len - 18);
+  other.v = 7;
+  other.next = w1;
+  other.after = { e: eMid, idx: 1, c: w2 };
+  TR.veh.push(other);
+  const points = [];
+  for (const poly of [eIn.lane[1], c1.poly, eMid.lane[0], c2.poly, eOut.lane[0]])
+    for (let s = 0; s < poly.len; s += 0.5) points.push(poly.at(s));
+  const way = { points };
+  const state = { k: 0 };
+  let hardest = 0;
+  let lastForced = null;
+  let enteredNext = null;
+  for (let k = 0; k < 600; k++) {
+    driveStep(DT, { keySteer: false, pad: { steer: steering(way, state), wheel: true, ...pedals(6) } }, null);
+    if (other.brakesFor === P) hardest = Math.min(hardest, other.acc);
+    if (other.forced) lastForced = other.forced.t;
+    if (P.jx?.node === next && enteredNext == null) enteredNext = TR.time;
+  }
+  assert.ok(hardest < -4, `other car braked hard at Q484 (${hardest})`);
+  assert.ok(enteredNext != null && lastForced != null && enteredNext - lastForced < 2, 'entered Q544 within 2 s');
+  const blamed = EX.faults.filter(({ code }) => /^(row|rowH)$/.test(code)).map(({ code }) => code);
+  assert.deepEqual(blamed, []);
+});
+
+test('a mistake: a car in a roundabout has to brake hard', () => {
+  const { blamed } = meet({ from: 'ring.south', to: 'ring.north', back: 70 }, () =>
+    car({ on: 'ring.west', metres: 20, kmh: 35 }),
+  );
+  assert.deepEqual(blamed, ['rowH']);
+});
+
+test('a mistake: a car brakes hard at a junction just after the learner has left it', () => {
+  let spawned = null;
+  let hardInside = null;
+  const act = () => {
+    if (!spawned && !P.jx && EX.lastExit) spawned = car({ on: 'yield.west', to: 'yield.east', metres: 8, kmh: 48 });
+    if (spawned?.forced && hardInside == null) hardInside = !!P.jx;
+  };
+  const { blamed } = meet({ from: 'yield.south', to: 'yield.east', back: 20, act }, () => onPriorityRoad(10), {
+    kmh: 8,
+  });
+  assert.equal(hardInside, false, 'the hard braking happened after the learner left the junction');
+  assert.deepEqual(blamed, ['rowH']);
 });
 
 test('a mistake: a car that rolls slowly must stop for a learner who takes its way', () => {
@@ -290,7 +376,9 @@ test('no mistake: a car waits because a standing car fills its exit, not the lea
 
 test('a hard braking counts as long as the other one still slows down for the learner', () => {
   const kept = { veh: TR.veh, time: TR.time };
-  const learner = { v: 4, jx: {} };
+  const first = { id: 'A' };
+  const second = { id: 'B' };
+  const learner = { v: 4, jx: { node: first } };
   const other = Object.assign(mkVeh('car'), { v: 8, acc: -7, brakesFor: learner });
   const after = (seconds, change) => {
     Object.assign(other, change);
@@ -304,7 +392,12 @@ test('a hard braking counts as long as the other one still slows down for the le
   try {
     assert.equal(after(0.1, { waitsForLearner: true }), false, 'a very short braking at the line is not a mistake');
     assert.equal(after(0.5, { waitsForLearner: false }), true);
+    assert.equal(other.forced.node, first);
+    learner.jx = { node: second };
     assert.equal(after(5, { v: 4, acc: -1 }), true, 'it still slows down for the learner');
+    assert.equal(other.forced.node, first, 'ongoing soft braking keeps the junction where it began');
+    assert.equal(after(0.5, { v: 8, acc: -7, brakesFor: learner }), true);
+    assert.equal(other.forced.node, second, 'a new hard brake at the next junction gets the new junction');
     assert.equal(after(3, { acc: 1, brakesFor: null }), false, 'it drives on');
     assert.equal(after(0.5, { v: 8, acc: -7, brakesFor: learner }), true);
     learner.v = 0;

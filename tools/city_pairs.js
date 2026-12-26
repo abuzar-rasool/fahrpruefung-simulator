@@ -1,4 +1,7 @@
+import { boxOf, overlap } from '../js/render/river.js';
+
 const PAIR = { step: 4, touch: 1.5, least: 8, apart: 3.8, against: -0.7, reach: 8, taper: 6, most: 3 };
+const MOTORWAY = { lane: 3.75, median: 0.8, reach: 25, taper: 60, most: 1.5 };
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const forward = (e) => (e.ow < 0 ? e.pts.toReversed() : e.pts);
@@ -19,9 +22,9 @@ function samples(pts) {
   return { list: out, len: s };
 }
 
-function toTheRight(p, lines) {
+function toTheRight(p, others, reach) {
   let best = null;
-  for (const line of lines)
+  for (const { line, room } of others)
     for (let k = 1; k < line.length; k++) {
       const [a, b] = [line[k - 1], line[k]];
       const len = gap(a, b);
@@ -31,45 +34,59 @@ function toTheRight(p, lines) {
       const t = Math.max(0, Math.min(len, (p.x - a.x) * d.x + (p.z - a.z) * d.z));
       const q = { x: a.x + d.x * t, z: a.z + d.z * t };
       const away = gap(p, q);
-      if (away < PAIR.reach && (!best || away < best.away)) best = { away, q };
+      if (away < reach && (!best || away < best.away)) best = { away, q, room };
     }
-  return best && -p.d.z * (p.x - best.q.x) + p.d.x * (p.z - best.q.z);
+  if (!best) return null;
+  const right = -p.d.z * (p.x - best.q.x) + p.d.x * (p.z - best.q.z);
+  return { right, missing: best.room - right };
 }
 
-const shiftOf = (right) => (right == null ? 0 : Math.min(PAIR.most, Math.max(0, (PAIR.apart - right) / 2)));
+const shiftOf = (beside) => (beside ? Math.min(PAIR.most, Math.max(0, beside.missing / 2)) : 0);
 const moved = (p, by) => ({ x: p.x - p.d.z * by, z: p.z + p.d.x * by });
 
-export function spreadPairs(net) {
+const isMotorway = (e) => e.kind === 'motorway';
+
+export function spreadPairs(net, lanesLeft = (_e) => 1) {
   const byName = new Map();
-  for (const e of net.edges)
-    if (e.ow && e.name && !e.fixA && !e.fixB && e.a !== e.b)
-      (byName.get(e.name) || byName.set(e.name, []).get(e.name)).push(e);
+  for (const e of net.edges) {
+    const key = isMotorway(e) ? isMotorway : e.name;
+    if (e.ow && key && !e.fixA && !e.fixB && e.a !== e.b) (byName.get(key) || byName.set(key, []).get(key)).push(e);
+  }
+  const roomFor = (e, o) =>
+    isMotorway(e) ? (lanesLeft(e) + lanesLeft(o)) * MOTORWAY.lane + MOTORWAY.median : PAIR.apart;
+  const tooClose = (e, beside) => beside && (isMotorway(e) ? beside.missing > 0 : beside.right < PAIR.touch);
+  const crosses = (e, besides) => isMotorway(e) && besides.some((beside) => beside?.missing > 2 * MOTORWAY.most);
   const arms = net.incidence();
   const wanted = new Map();
   for (const list of byName.values()) {
     if (list.length < 2) continue;
     const lines = new Map(list.map((e) => [e, forward(e)]));
+    const boxes = new Map(list.map((e) => [e, boxOf(e.pts.map(({ x, z }) => [x, z]))]));
     const checked = list.map((e) => {
       const { list: points, len } = samples(lines.get(e));
-      const others = list.filter((o) => o !== e).map((o) => lines.get(o));
-      const right = points.map((p) => toTheRight(p, others));
-      const close = right.filter((r) => r != null && r < PAIR.touch).length * PAIR.step;
-      return { e, points, len, right, close };
+      const { reach } = isMotorway(e) ? MOTORWAY : PAIR;
+      const others = list
+        .filter((o) => o !== e && overlap(boxes.get(e), boxes.get(o), reach))
+        .map((o) => ({ line: lines.get(o), room: roomFor(e, o) }));
+      const besides = points.map((p) => toTheRight(p, others, reach));
+      const close = besides.filter((beside) => tooClose(e, beside)).length * PAIR.step;
+      return { e, points, len, besides, close };
     });
-    for (const { e, points, len, right, close } of checked)
-      if (close >= PAIR.least) wanted.set(e, { points, len, right });
+    for (const { e, points, len, besides, close } of checked)
+      if (close >= PAIR.least && !crosses(e, besides)) wanted.set(e, { points, len, besides });
   }
   const joined = (id) => {
-    const list = arms.get(id);
+    const list = arms.get(id).filter((e) => e.kind !== 'ramp');
     return list.length === 2 && list.every((e) => wanted.has(e)) && !net.nodes.get(id).sig;
   };
   const nodes = new Map();
-  for (const [e, { points, len, right }] of wanted) {
+  for (const [e, { points, len, besides }] of wanted) {
+    const { taper } = isMotorway(e) ? MOTORWAY : PAIR;
     const [from, to] = e.ow < 0 ? [e.b, e.a] : [e.a, e.b];
     const [open, close] = [joined(from), joined(to)];
     const made = points.map((p, i) => {
-      const ease = Math.min(1, open ? 1 : p.s / PAIR.taper, close ? 1 : (len - p.s) / PAIR.taper);
-      return moved(p, shiftOf(right[i]) * ease);
+      const ease = Math.min(1, open ? 1 : p.s / taper, close ? 1 : (len - p.s) / taper);
+      return moved(p, shiftOf(besides[i]) * ease);
     });
     for (const [id, free, at] of [
       [from, open, 0],
@@ -81,6 +98,9 @@ export function spreadPairs(net) {
     }
     e.pts = e.ow < 0 ? made.reverse() : made;
   }
-  for (const [id, p] of nodes) Object.assign(net.nodes.get(id), p);
+  for (const [id, { x, z }] of nodes) {
+    Object.assign(net.nodes.get(id), { x, z });
+    for (const e of arms.get(id)) if (!wanted.has(e)) e.pts[e.a === id ? 0 : e.pts.length - 1] = { x, z };
+  }
   return wanted.size;
 }

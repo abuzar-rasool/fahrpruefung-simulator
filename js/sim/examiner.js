@@ -876,7 +876,7 @@ function nextAction(st, current, passed, reach = null) {
       const fork = forkSide(n, edge, c);
       const mistaken = ([at, from, way]) => (fork ? forksFurther(at, from, way, fork) : offers(at, from, turn));
       const early = turn ? passed.filter(mistaken) : [];
-      const clear = turn && !fork && passed.length && !early.length ? nextPossibleTurn(turn) : direction;
+      const clear = turn && !fork && passed.length && !mistaken(passed.at(-1)) ? nextPossibleTurn(turn) : direction;
       const shut = !!turn && !fork && passed.some(([at, from]) => showsRoad(at, from, turn));
       return { k, metres, after, lead, conn: c, direction: clear, early, shut, both: false };
     }
@@ -1629,7 +1629,8 @@ function onExit(ev) {
     jx.ind !== 0 &&
     EX.t - EX.indSince > 2 &&
     jx.ind !== forkSide(n, ev.inEdge, c) &&
-    jx.ind !== jx.asked
+    jx.ind !== jx.asked &&
+    !(EX.plan[0]?.out === c.out.id && fitsCall(jx.ind, ev.inEdge))
   ) {
     if (n.id === MAP.role.abExit && jx.ind === 1 && EX.ab.pastExit) EX.ab.signalled = true;
     else wrongSignalFault();
@@ -3000,7 +3001,8 @@ function takesWayOf(its, own) {
   return front + P.v * LATEST_STOP.reacts + (P.v * P.v) / (2 * LATEST_STOP.brake) > way[0];
 }
 const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W.forced.inside;
-export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
+export const forcedByLearner = (W, its, own) =>
+  hadToBrake(W) && W.forced.node === own.node && !onlyBehind(W, its, own) && takesWayOf(its, own);
 const letsLearnerGo = (W) =>
   !!EX.rowStill?.since.has(W.id) || waitsForOthers(W) || (!W.waitsForLearner && TR.time - (W.stillAt ?? -9) < 2.5);
 function comesFromOtherStreet(P, W) {
@@ -3044,6 +3046,16 @@ function cutBack(W) {
     8,
   );
 }
+function forcedNode(P, W, left) {
+  if (P.jx) return P.jx.node;
+  if (turnsInFrontOf(W)) return P.apNode;
+  if (
+    left &&
+    (W.jn === left.node || W.apNode === left.node || (W.lastConn?.node === left.node && W.e === P.e && W.idx === P.dir))
+  )
+    return left.node;
+  return P.apNode;
+}
 function forcedBrakes() {
   const P = EX.P;
   if (TR.events.some(({ type }) => type === 'forcedBrake') && (EX.t - EX.ab.moveT < 3 || EX.t - EX.ab.lcT < 4))
@@ -3056,7 +3068,12 @@ function forcedBrakes() {
       8,
     );
   const hazard = onTheRoadAhead(P);
-  noteForced(P, (W) => hazard || letsLearnerGo(W) || stopsForPriority(P, W));
+  const left = justLeft();
+  noteForced(
+    P,
+    (W) => hazard || letsLearnerGo(W) || stopsForPriority(P, W),
+    (W) => forcedNode(P, W, left),
+  );
   for (const W of TR.veh) {
     if (!P.jx && W.e === P.e && ridesAgainstOneWay(W)) continue;
     if ((brakesHardFor(W, P) && cutIn(W)) || !hadToBrake(W)) continue;
@@ -3065,7 +3082,7 @@ function forcedBrakes() {
       continue;
     }
     const at = priorityOver(W);
-    if (!at || !(forcedByLearner(W, at.its, at.conn) || passedBeforeTurn(W))) {
+    if (!at || !(forcedByLearner(W, at.its, at.conn) || (W.forced.node === at.n && passedBeforeTurn(W)))) {
       const slight = cutBack(W);
       if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
       continue;
@@ -3467,7 +3484,7 @@ function abCheck(dt) {
       10,
     );
   const join = CW.joins.some(([s0, s1]) => F.s > s0 && F.s < s1);
-  if (F.d - 0.9 < CW.dMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
+  if (F.d - 0.9 < CW.dMedE - CW.barrierAt(F.s)) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
   else if (!join && F.d + 0.9 > (zone === 'aux' ? CW.dAuxOuter : CW.dOuterE - (CW.dEdgeE - rightEdge(F.s))) + 1.1)
     exCrash('rail', 'Leitplanke berührt', 'Hit the crash barrier');
   if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
