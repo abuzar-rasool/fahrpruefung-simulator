@@ -112,10 +112,10 @@ test('on a long road the examiner says that we carry on, never soon after a sent
   let count = 0;
   for (const { name, heard } of drives)
     for (const [k, { said, t }] of heard.entries()) {
-      if (said.de !== KEEP_ON) continue;
+      if (!said.keepsOn) continue;
       count++;
       const [before, next] = [heard[k - 1], heard[k + 1]];
-      const least = before.said.de === KEEP_ON ? 150 : 75;
+      const least = before.said.keepsOn ? 150 : 75;
       assert.ok(t - before.t >= least - DT, `${name}: ${t - before.t} s of silence before`);
       const spoken = recordedSeconds(wordsOf({ said }));
       if (next) assert.ok(next.t - t > spoken + 5, `${name}: ${next.t - t} s to ${next.said.de}`);

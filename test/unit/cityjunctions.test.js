@@ -112,7 +112,7 @@ test('the demo car indicates, checks the mirror and looks over the shoulder wher
   SIM.opt.townStyle = 'auto';
   const soonThere = (seed) => {
     useCity(seed, 'exam');
-    return MAP.route.slice(0, 40).some((st) => st.out === 'q3124');
+    return MAP.route.slice(0, 40).some((st) => st.node === 'Q94' && st.out === 'q3124');
   };
   assert.ok([1, 2, 3, 4, 5, 6, 7, 8].some(soonThere), 'a route that soon takes Waldstraße');
   ready = false;

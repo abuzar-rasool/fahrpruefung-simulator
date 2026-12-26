@@ -1017,6 +1017,11 @@ function redBeyond(c) {
 }
 const RESTS = { below: 6, brakes: -0.3 };
 const comesToRest = (W, v) => MAP.info.city && !!v?.isGhost && W.v < RESTS.below && W.acc < RESTS.brakes;
+function cannotDriveOn(W, v, { out, outIdx }) {
+  if (!MAP.info.city || !v?.isGhost || out.lane[outIdx].len > SHORT_EXIT || W.type === 'bike') return false;
+  const next = W.conn ? W.conn.out === out && W.after?.c : W.e === out && W.idx === outIdx && W.next;
+  return !!next && next.in === out && exitFull(W, next);
+}
 const inOrInto = (U, e) =>
   U.conn ? U.conn.out === e && U.after?.e === e && [U.after.idx, U.after.c] : U.e === e && [U.idx, U.next];
 function turnsLeftAtPair(W, c) {
@@ -1029,7 +1034,7 @@ const turnsLeftOutOf = ({ conn }, { out, outIdx }) =>
 function exitRoom(c, v, learner) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
-  const mayStop = (W) => comesToRest(W, v) || (!v?.isPlayer && turnsLeftAtPair(W, c));
+  const mayStop = (W) => comesToRest(W, v) || cannotDriveOn(W, v, c) || (!v?.isPlayer && turnsLeftAtPair(W, c));
   const P = learner === v || v.isGhost ? null : learner;
   const others = TR.veh.filter((W) => W !== v && ((W.conn ? W.conn.out : W.e) === c.out || turnsLeftOutOf(W, c)));
   let room = P ? exitRoomFrom(c, P, ln, held) : 1e9;

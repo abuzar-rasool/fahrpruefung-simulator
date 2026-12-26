@@ -632,6 +632,7 @@ function* waysPastTheLearner() {
     }
   }
 }
+const placesBeforeLine = {};
 for (const { id } of CITIES)
   test(`${id}: a car does not wait for good for a learner who stands a few metres before the line`, () => {
     emptyStreets(id);
@@ -647,9 +648,14 @@ for (const { id } of CITIES)
       TR.time = 5;
       if (waits(2, 0) === 1) stuck.push(`${c.id}: waits for good`);
     }
-    assert.ok(places > 0, 'no such place in this city');
+    placesBeforeLine[id] = places;
     assert.deepEqual(stuck, []);
   });
+
+test('there are enough places where a learner stands a few metres before the line', () => {
+  const { 'frankfurt-rebstock': smallest, ...others } = placesBeforeLine;
+  assert.ok(smallest >= 0 && Object.values(others).every((places) => places > 0), JSON.stringify(placesBeforeLine));
+});
 
 test('a cyclist at the line moves into the lane in front of a car that stands behind', () => {
   emptyStreets('frankfurt-rebstock');

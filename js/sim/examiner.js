@@ -995,7 +995,7 @@ function clearAhead(st, current) {
     if (!step || step.ab || step.uturn || step.task || trapWaits(step, edge.id)) return false;
     const n = MAP.nodes[step.node];
     c = k ? connFor(n, edge, step.out) : c;
-    if (!c || c.closed || directionFor(k, n, edge)) return false;
+    if (!c || c.closed || directionFor(k, n, edge) || laneTask(edge, c.inIdx, c)) return false;
     edge = c.out;
     metres += c.poly.len + edge.core.len;
   }
