@@ -1190,6 +1190,7 @@ function sampleMesh(kind, material) {
 function wholeMesh(kind, batch, material) {
   const { flat, worn, sign } = ROAD_LAYERS[kind];
   const mesh = batch.mesh(material, flat);
+  mesh.name = kind;
   if (worn) mesh.geometry.setAttribute('color', wearColours(batch));
   mesh.receiveShadow = !sign;
   return mesh;
