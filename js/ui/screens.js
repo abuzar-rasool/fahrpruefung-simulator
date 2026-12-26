@@ -14,6 +14,7 @@ import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
 import { keepSeedOnce, routeMeta } from './seedui.js';
 import { KEPT_NAME, driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
+import { bindFullscreen } from './fullscreen.js';
 import { mountIcons } from './icons.js';
 import { bindPractice, closePractice, openPractice } from './practice-list.js';
 import { bindStart, closeStart, driveFrom, openStart, startWithHints } from './start-screen.js';
@@ -449,6 +450,7 @@ export function bindScreens() {
   });
   $('helpJudgeT').innerHTML = bi(JUDGE_TITLE[0], JUDGE_TITLE[1]);
   $('helpJudge').innerHTML = bi(JUDGE_RULE[0], JUDGE_RULE[1]);
+  bindFullscreen();
   bindDialogs();
   bindTabs();
   bindKeys();
