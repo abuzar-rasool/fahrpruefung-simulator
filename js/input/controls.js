@@ -1,6 +1,6 @@
-import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { P, playerAction } from '../sim/player.js';
+import { connectedPads, isWheel, readPedals, wheelOf } from './pedals.js';
 
 export const ACTIONS = [
   { id: 'gas', de: 'Gas', en: 'Accelerate', keys: ['ArrowUp', 'KeyW'] },
@@ -65,11 +65,8 @@ export function padSettle() {
 function padRead() {
   const settling = padSettling;
   padSettling = false;
-  const pads = navigator.getGamepads
-    ? [...navigator.getGamepads()].filter((g) => g && g.connected && g.axes.length >= 1)
-    : [];
-  const pad =
-    pads.find((g) => g.mapping !== 'standard' && g.axes.length >= 3) || pads.find((g) => g.axes.length >= 2) || null;
+  const pads = connectedPads();
+  const pad = wheelOf(pads) || pads.find((g) => g.axes.length >= 2) || null;
   if (!pad) {
     INPUT.pad = null;
     return null;
@@ -81,32 +78,15 @@ function padRead() {
           id: pad.id,
           rest: pad.axes.slice(),
           was: {},
-          wheel: pad.mapping !== 'standard' && pad.axes.length >= 3,
+          wheel: isWheel(pad),
         });
   const out = { steer: null, gas: null, brake: null, clutch: null, wheel: st.wheel, look: null };
-  const map = SIM.opt && SIM.opt.padMap && SIM.opt.padMap.id === pad.id ? SIM.opt.padMap : null;
-  const pedal = (i) =>
-    i == null || i >= pad.axes.length
-      ? null
-      : clamp(
-          Math.abs(pad.axes[i] - (map && map.rest ? map.rest[i] : st.rest[i])) /
-            (Math.abs(map && map.rest ? map.rest[i] : st.rest[i]) > 0.5 ? 2 : 1),
-          0,
-          1,
-        );
   const btn = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
   const H = INPUT.held;
   const hold = (act, on) => (on ? H.add('Pad:' + act) : H.delete('Pad:' + act));
   if (st.wheel) {
     out.steer = pad.axes[0];
-    const cand = [];
-    for (let i = 1; i < pad.axes.length; i++) if (Math.abs(st.rest[i]) > 0.85) cand.push(i);
-    const gi = map ? map.gas : cand[0];
-    const bi = map ? map.brake : cand[1];
-    const ci = map ? map.clutch : cand[2];
-    out.gas = pedal(gi);
-    out.brake = pedal(bi);
-    out.clutch = pedal(ci);
+    Object.assign(out, readPedals(pad, st));
     st.clutchPedal = out.clutch != null;
     const pr = [
       { button: 4, act: P.manual ? 'gearUp' : 'indR' },
@@ -117,6 +97,8 @@ function padRead() {
       { button: 3, act: 'gear' },
       { button: 6, act: 'shR' },
       { button: 7, act: 'shL' },
+      { button: 8, act: 'indL' },
+      { button: 9, act: 'indR' },
       { button: 10, act: 'horn' },
     ];
     for (const { button: i, act } of pr) {

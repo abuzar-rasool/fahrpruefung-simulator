@@ -171,6 +171,8 @@ There is one car (`js/sim/player.js`). Only the way from the input to the angle 
 | Stick, touch, mouse | a target angle: full deflection is 5.5 m/s² sideways up to 50 km/h, then less (4.0 at 90 km/h, 2.8 at 130 km/h) |
 | Keys | a held key turns the wheel, slower at speed, up to 4.0 m/s². That is below the 4.2 m/s² of the examiner's `lat` fault |
 
+- **Which axis is which pedal** is decided only in `pedalsOf` (`js/input/pedals.js`). The player's own set-up (`SIM.opt.pedals`, one per wheel) comes
+  first, then the list `KNOWN_WHEELS`, then the order gas, brake, clutch. `js/input/pedal-setup.js` is the set-up without a screen.
 - **Keys need help to drive straight.** A real driver corrects all the time; a key cannot. So a released wheel comes to rest parallel to the lane
   (`laneHeadingForKeySteering`), with at most 0.6 m/s². It uses only the heading, never the position in the lane. It is off below 14 km/h, at more
   than 0.1 rad from the lane, in junctions, bays and basic tasks, on slip roads, beside the road and for all other devices.

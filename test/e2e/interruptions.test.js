@@ -125,6 +125,67 @@ test('a gamepad pauses the drive and goes on without pulling the handbrake', ONE
   assert.deepEqual(g.errors, []);
 });
 
+test('a steering wheel is set up in the settings and then drives with the right pedals', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute', () => {
+    const axes = [0, 0, 1, 1, 0, 0, 1, 0, 0, 1.2857];
+    const buttons = Array.from({ length: 25 }, () => ({ pressed: false, value: 0 }));
+    window.wheel = {
+      id: 'Wheel <b>X</b> (Vendor: 1234 Product: 5678)',
+      index: 0,
+      connected: false,
+      mapping: '',
+      axes,
+      buttons,
+    };
+    navigator.getGamepads = () => [window.wheel];
+  });
+  await g.page.click('#consentNo');
+  await g.page.click('#bSettings');
+  await twoFrames(g.page);
+  assert.equal(await g.page.locator('#wheelRow').isVisible(), false, 'no wheel, no set-up');
+  await g.page.evaluate(() => (window.wheel.connected = true));
+  await twoFrames(g.page);
+  assert.equal(await g.page.locator('#wheelName').innerText(), 'Wheel <b>X</b>');
+  await g.page.selectOption('#oTrans', 'manual');
+  await g.page.click('#bWheel');
+  const says = (text) =>
+    g.page.waitForFunction((t) => document.getElementById('wheelSay').textContent.includes(t), text, POLL);
+  const pedal = (axis, value) => g.page.evaluate(([i, v]) => (window.wheel.axes[i] = v), [axis, value]);
+  const shown = (name) => g.page.evaluate((n) => document.querySelector(`[data-pedal="${n}"] progress`).value, name);
+  for (const [name, text, axis] of [
+    ['gas', 'Press the gas', 6],
+    ['brake', 'Press the brake', 2],
+    ['clutch', 'Press the clutch', 3],
+  ]) {
+    await says(text);
+    await pedal(axis, -1);
+    await says('Now let go');
+    assert.equal(await shown(name), 1);
+    await pedal(axis, 1);
+  }
+  await says('Done');
+  assert.ok(await g.page.evaluate(() => JSON.parse(localStorage.getItem('fahrsim')).pedals[window.wheel.id].clutch));
+  await g.page.click('#bWheelClose');
+  await g.page.evaluate(() => startDrive('free', true));
+  const car = (expected) =>
+    g.page.waitForFunction(
+      (e) => [P.throttle, P.brakeIn, P.clutch].map((v) => Math.round(v)).join() === e,
+      expected,
+      POLL,
+    );
+  for (const [axis, expected] of [
+    [3, '0,0,1'],
+    [6, '1,0,0'],
+    [2, '0,1,0'],
+  ]) {
+    await pedal(axis, -1);
+    await car(expected);
+    await pedal(axis, 1);
+    await car('0,0,0');
+  }
+  assert.deepEqual(g.errors, []);
+});
+
 test(
   'the pause draws the standing picture only a few times a second and the result page not at all',
   ONE_TEST,

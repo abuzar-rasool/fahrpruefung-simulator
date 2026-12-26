@@ -1,11 +1,13 @@
 import { HELP_LEVELS, SIM } from '../core/state.js';
 import { ACTIONS, INPUT, inputLoadMap, keyUnused, keyWorks } from '../input/controls.js';
+import { checkedPedals } from '../input/pedals.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
 import { escHtml } from '../core/util.js';
 import { camInUse } from './camrules.js';
 import { camViewShow } from './camview.js';
+import { bindWheelSetup } from './wheel-setup.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
 import { driverView } from '../render/driver-view.js';
@@ -57,6 +59,7 @@ export function loadOpt() {
   }
   if (!['auto', 'high', 'low'].includes(SIM.opt.gfx)) SIM.opt.gfx = 'auto';
   if (!camInUse(SIM.opt)) SIM.opt.cam = false;
+  SIM.opt.pedals = checkedPedals(SIM.opt.pedals);
   inputLoadMap(SIM.opt.keys);
 }
 export function saveOpt() {
@@ -283,6 +286,7 @@ export function bindOptions() {
   };
   langCls();
   bindKeyList();
+  bindWheelSetup(saveOpt);
   for (const [id, k] of sel) {
     const el = $(id);
     if (!el) continue;

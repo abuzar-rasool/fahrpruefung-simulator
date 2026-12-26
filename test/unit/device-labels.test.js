@@ -94,7 +94,11 @@ test('the same two wheel buttons signal in an automatic car, so gears there keep
   press(pad, 4);
   assert.equal(P.ind, 1);
   P.manual = true;
-  assert.deepEqual(caps(['indL', 'indR'], 'wheel'), ['Q', 'E'], 'in a manual car they change gears');
+  assert.deepEqual(caps(['indL', 'indR'], 'wheel'), ['B9', 'B10'], 'in a manual car they change gears');
+  press(pad, 8);
+  assert.equal(P.ind, -1);
+  press(pad, 9);
+  assert.equal(P.ind, 1);
 });
 
 test('the gear switch and the headlights carry the name of the button that works them', () => {

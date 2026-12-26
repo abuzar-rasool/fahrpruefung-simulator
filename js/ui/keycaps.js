@@ -40,6 +40,7 @@ const WHEEL = {
   shL: 'B8',
   shR: 'B7',
 };
+const WHEEL_MANUAL = { indL: 'B9', indR: 'B10' };
 const SEEN = { frame: 0, padT: 0, keyT: 0, kind: 'keys' };
 
 export const onTouch = () => document.documentElement.classList.contains('touch');
@@ -79,8 +80,8 @@ export function capsKey(actions, kind) {
 
 function wheelCap(action) {
   if (action === 'clutch' && !INPUT.pad?.clutchPedal) return null;
-  if (P.manual ? /^ind/.test(action) : /^gear(Up|Dn)$/.test(action)) return null;
-  return WHEEL[action];
+  if (!P.manual && /^gear(Up|Dn)$/.test(action)) return null;
+  return (P.manual && WHEEL_MANUAL[action]) || WHEEL[action];
 }
 
 function capText(action, kind) {
