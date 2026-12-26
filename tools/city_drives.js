@@ -29,9 +29,7 @@ for (const seed of list) {
   startSimDrive('demo');
   const edge = [];
   EX.onSay = (de) => {
-    if (
-      /^(Bitte wenden Sie, sobald es möglich ist|An der nächsten Ausfahrt bitte raus|Wir fahren hier weiter)\./.test(de)
-    )
+    if (EX.fade || /^(Bitte wenden Sie, sobald es möglich ist|An der nächsten Ausfahrt bitte raus)\./.test(de))
       edge.push(`${de.split(',')[0].split('.')[0]}@${Math.round(EX.t)}`);
   };
   const stops = watchStops();
