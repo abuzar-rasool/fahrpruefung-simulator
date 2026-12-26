@@ -6,7 +6,6 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Buses and cars no longer vanish in front of you.** A bus drives on at the end of its street and turns like other cars. Before, it was suddenly gone. Buses, trams and cars down your street come and go only from 300 m away. A parked car that pulls out keeps its shape and colour. On a slow computer you see parked cars from 260 m, not from 150 m.
-- **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
 
 ### Kurz auf Deutsch
