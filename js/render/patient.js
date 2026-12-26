@@ -1,33 +1,72 @@
 const STEP_MS = 8;
 const SHADER_STEP_MS = 24;
 
-export function patientPipelines(backend) {
+export function patientPipelines(renderer) {
+  const { backend, _nodes: nodes } = renderer;
   const create = backend.createRenderPipeline;
+  const drawObject = renderer._renderObjectDirect;
   const waiting = new Set();
   let patient = false;
+  let left = Infinity;
+  let made = 0;
+  let missing = 0;
   backend.createRenderPipeline = function (renderObject, promises = null) {
     if (promises || !patient) return create.call(this, renderObject, promises);
     const compiling = [];
     create.call(this, renderObject, compiling);
     for (const done of compiling) {
       waiting.add(done);
-      done.then(() => waiting.delete(done));
+      done.then(() => {
+        waiting.delete(done);
+        made++;
+      });
     }
   };
+  renderer._renderObjectDirect = function (object, material, scene, camera, lights, group, clipping, pass) {
+    if (left === Infinity) return drawObject.apply(this, arguments);
+    const wanted = this._objects.get(
+      object,
+      material,
+      scene,
+      camera,
+      lights,
+      this._currentRenderContext,
+      clipping,
+      pass,
+    );
+    if (nodes.get(wanted).nodeBuilderState) return drawObject.apply(this, arguments);
+    if (left <= 0) {
+      missing++;
+      return;
+    }
+    const from = performance.now();
+    drawObject.apply(this, arguments);
+    left -= performance.now() - from;
+  };
   return {
-    draw(picture) {
+    draw(picture, longest = SHADER_STEP_MS) {
       patient = true;
+      left = longest;
+      missing = 0;
       try {
         picture();
       } finally {
         patient = false;
+        left = Infinity;
       }
     },
-    async drawUntilReady(picture, most = 6) {
-      for (let round = 0; round < most; round++) {
-        this.draw(picture);
-        if (!waiting.size) return true;
-        await Promise.all(waiting);
+    async drawUntilReady(picture, longest, tell, most = 6) {
+      const before = made;
+      for (let round = 0; round < most;) {
+        this.draw(picture, longest());
+        const all = made - before + waiting.size + missing;
+        tell(made - before, all);
+        if (missing) await rest();
+        else if (waiting.size) {
+          round++;
+          for (const done of waiting) done.then(() => tell(made - before, all));
+          await Promise.all(waiting);
+        } else return true;
       }
       return false;
     },
@@ -43,19 +82,6 @@ export function wholeShaders(nodes, mayPause = () => false) {
       await pause();
       from = performance.now();
     });
-  };
-}
-export function drawnInShares(renderer) {
-  const whole = renderer.renderObject;
-  return (share, shares, picture) => {
-    renderer.renderObject = function (object, ...how) {
-      if (object.id % shares === share) whole.call(this, object, ...how);
-    };
-    try {
-      picture();
-    } finally {
-      renderer.renderObject = whole;
-    }
   };
 }
 export const rest = () => new Promise((ok) => setTimeout(ok, 0));
@@ -78,4 +104,4 @@ export function* measuring(scene) {
     yield;
   }
 }
-export const impatient = { draw: (picture) => picture() };
+export const impatient = { draw: (picture, longest = Infinity) => longest && picture() };

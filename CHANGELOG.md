@@ -10,6 +10,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Hazard lights.** Press `B`.
 
 ### Better
+- **Drive sooner.** On computers with WebGPU, the first drive starts much earlier. The game prepares what you see from the car first, and the rest while you drive. Trees and people far away get their details a few seconds later. One bar shows the way from the page to the drive.
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
 
 ### Fixed
@@ -19,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pfeiltasten oder WASD.** Eine Hand fährt, die andere schaut: Pfeiltasten und `A` `W` `D`, oder WASD und die Pfeiltasten. Dein erster Tastendruck entscheidet. Unter *Einstellungen → Tasten* kannst du wechseln, jede Taste ändern und alles zurücksetzen. Eigene Tasten bleiben.
 - **Rückwärts mit der Bremse.** Halte an, drücke die Bremse neu und halte sie: Das Auto fährt rückwärts. Lässt du los, hält es an. Mit Gas geht es wieder vorwärts. An Kreuzungen, am Zebrastreifen, im Stau und wenn jemand dicht hinter dir ist, passiert das nicht. Die Taste für den Rückwärtsgang bleibt. Abschalten: *Einstellungen → Fahren*.
 - **Warnblinker.** Drücke `B`.
+- **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
 

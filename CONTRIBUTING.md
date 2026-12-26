@@ -128,7 +128,8 @@ cannot be followed, or no notes from `main`. New packages and changes of CI or o
 - Pull requests and usual pushes to `main` do not draw the 3D picture in tests that only check menus, texts and rules. The full runs do.
 - If exactly the same files already passed on a pull request or with `npm run test:online`, nothing runs again. The summary links to that
   run.
-- A tag goes live only after a full run of its commit. If there is none, start CI by hand for the tag (**Actions**, **CI**, **Run
+- A tag goes live only after a full run of exactly the same files. The run of the release pull request counts when `main` has the same
+  files after the merge. If there is none, start CI by hand for the tag (**Actions**, **CI**, **Run
   workflow**).
 - To run every test before you merge a risky change, start CI by hand for your branch.
 
