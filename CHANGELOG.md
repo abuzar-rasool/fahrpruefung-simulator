@@ -6,12 +6,18 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
+- **Set up your steering wheel.** Does a pedal do the wrong thing? Open the settings with your wheel plugged in and choose "Set up steering wheel". You press each pedal once, and the game remembers it for this wheel.
+- **Indicators on the wheel with manual gears.** They have two buttons of their own now, because the gears use the usual ones.
 
 ### Fixed
+- **Pedals of more steering wheels.** On many wheels from Logitech and Thrustmaster the clutch gave gas, or the gas braked. The game now knows the pedal order of the Logitech G25, G27, G29 and G923 (PlayStation) and the Thrustmaster T150, T248 and TMX.
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
 
 ### Kurz auf Deutsch
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
+- **Lenkrad einrichten.** Macht ein Pedal das Falsche? Schließ dein Lenkrad an, öffne die Einstellungen und wähle „Lenkrad einrichten“. Du trittst jedes Pedal einmal, und das Spiel merkt es sich für dieses Lenkrad.
+- **Blinker am Lenkrad mit Schaltgetriebe.** Sie haben jetzt zwei eigene Tasten, weil die üblichen die Gänge schalten.
+- **Pedale von mehr Lenkrädern.** Bei vielen Lenkrädern von Logitech und Thrustmaster gab die Kupplung Gas, oder das Gas bremste. Das Spiel kennt jetzt die Reihenfolge der Pedale von Logitech G25, G27, G29 und G923 (PlayStation) und von Thrustmaster T150, T248 und TMX.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
 
 ## 2.8.0 (2026-12-26)

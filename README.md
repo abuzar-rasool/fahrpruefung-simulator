@@ -60,6 +60,8 @@ You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV
 | Hear the direction again / pause | `I` / Esc |
 | Camera: set the middle again | Look straight ahead and press `K` |
 
+**Steering wheel with pedals:** plug it in and drive. If a pedal does the wrong thing, open **Settings** and choose **Set up steering wheel**. You press each pedal once, and the game remembers it for this wheel.
+
 With the camera on, turn your head instead of pressing `M`, `Z` or `X`.
 
 While you drive, a short look over your shoulder is enough: the view comes back by itself. When you are slow, it stays as long as you look.

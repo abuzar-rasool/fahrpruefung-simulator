@@ -34,6 +34,7 @@ export const SIM = {
     htCal: null,
     htMode: 'direct',
     steer: 'keys',
+    pedals: {},
     dens: 'zufall',
     time: 'zufall',
     weather: 'zufall',

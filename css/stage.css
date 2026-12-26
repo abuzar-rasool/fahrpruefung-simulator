@@ -1906,6 +1906,49 @@ label.setRow {
 .setNote a {
   color: var(--brand);
 }
+#wheelSetup {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+#wheelSay {
+  margin: 0 0 12px;
+  font: 650 var(--fs-md) / 1.4 var(--font);
+}
+#wheelSetup label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 32px;
+  color: var(--dim);
+}
+#wheelSetup label[hidden] {
+  display: none;
+}
+#wheelSetup label.now {
+  color: var(--ink);
+}
+#wheelSetup label > span {
+  width: 90px;
+}
+#wheelSetup progress {
+  flex: 1;
+  appearance: none;
+  height: 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--brand);
+}
+#wheelSetup progress::-webkit-progress-bar {
+  background: var(--surface-3);
+}
+#wheelSetup progress::-webkit-progress-value {
+  background: var(--brand);
+}
+#wheelSetup progress::-moz-progress-bar {
+  background: var(--brand);
+}
 .keyBtn {
   display: flex;
   align-items: center;
