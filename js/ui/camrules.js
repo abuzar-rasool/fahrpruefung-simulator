@@ -9,12 +9,6 @@ export const CAM_FREE =
 
 export const camInUse = (opt) => opt.cam === true && opt.htSetup === 'done';
 
-export const camOffered = ({ camFree, device, there, opt }) =>
-  !camFree && device === 'desktop' && there && !camInUse(opt);
-
-const opensDrive = (search) => /[?&](go|lesson)=/.test(search);
-export const camAsked = ({ offered, opt, search }) => offered && !opt.cam && !opt.htSetup && !opensDrive(search);
-
 export function faceSeen(ht, now) {
   if (ht.on && ht.face) return 'ok';
   if (ht.on) {

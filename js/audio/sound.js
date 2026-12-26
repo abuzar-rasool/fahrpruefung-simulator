@@ -5,6 +5,7 @@ import { sirenAudible, sirenHorn, sirenLevel } from './siren.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
+import { waitsForPlayer } from '../sim/ready.js';
 import { VOICE } from '../data/voice.js';
 import { MUTED, uiAudioContext } from './uisfx.js';
 import { driveClips, loopClip } from './clips.js';
@@ -367,7 +368,7 @@ export function audioUpdate(dt) {
   if (voiceRoute) voiceRoute.update();
   if (!audio) return;
   const a = audio;
-  const run = SIM.state === 'drive' && !!SIM.opt.sound;
+  const run = SIM.state === 'drive' && !waitsForPlayer() && !!SIM.opt.sound;
   if (run && !a.asked) loadCarSound(a);
   ownEngine(a, run, dt);
   signalsAndRumble(a, run);

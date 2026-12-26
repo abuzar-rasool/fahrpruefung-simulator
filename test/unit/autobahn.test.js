@@ -163,6 +163,7 @@ test('a car that keeps its lane on the slanting A 3 moves straight ahead for the
       startSimDrive('free', true, spot);
       assert.ok(Math.abs(Math.sin(spot.h)) > 0.02, `${id} does not run along the map axis`);
       driveStep(1 / 60, { keySteer: true }, null);
+      driveStep(1 / 60, { keySteer: true, gas: true }, null);
       const heading = laneHeadingForKeySteering({ keySteer: true });
       assert.ok(Math.abs(Math.sin(heading - spot.h)) < 0.01, `${id}: ${heading} for a lane at ${spot.h}`);
       P.ind = 1;

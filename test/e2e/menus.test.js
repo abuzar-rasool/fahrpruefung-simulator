@@ -69,7 +69,6 @@ test('the home screen fits the windows of small laptops in both languages, camer
   const g = await game('?onboard=1&mute', () => {
     localStorage.setItem('fahrsimConsent', 'no');
     localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', htSetup: 'skip' }));
-    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
   });
   await g.page.locator('#bHomeCam').waitFor();
   const home = (learned, lang) =>
@@ -79,17 +78,15 @@ test('the home screen fits the windows of small laptops in both languages, camer
         document.querySelector(`#menu [data-lang-pick="${language}"]`).click();
         busEmit('menu');
         const menu = document.getElementById('menu');
-        const camera = document.getElementById('bHomeCam');
         return {
-          camera: !camera.hidden,
-          icon: camera.querySelector('.ic').getBBox().width > 0,
+          camera: document.getElementById('bHomeCam').checkVisibility(),
           cutOff: menu.scrollHeight - menu.clientHeight,
         };
       },
       [learned, lang],
     );
   const last = { v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' };
-  const good = { camera: true, icon: true, cutOff: 0 };
+  const good = { camera: true, cutOff: 0 };
   for (const [width, height] of [
     [1366, 650],
     [1280, 600],

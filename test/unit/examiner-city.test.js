@@ -253,7 +253,8 @@ test('a fork is announced when the way leaves the street the car is on', () => {
   ]) {
     const c = connOf(node, id);
     assert.equal(c.turn, 'straight');
-    assert.equal(announced(c), `Bitte halten Sie sich an der nächsten Gabelung ${side}.`, node);
+    const [fork] = announced(c).split(/ (?=Danach )/);
+    assert.equal(fork, `Bitte halten Sie sich an der nächsten Gabelung ${side}.`, node);
   }
 });
 

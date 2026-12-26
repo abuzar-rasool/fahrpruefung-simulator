@@ -115,14 +115,6 @@ function bindWheel() {
   zone.addEventListener('lostpointercapture', end);
 }
 
-function landscapeLock() {
-  const el = document.documentElement;
-  if (!touchOn() || document.fullscreenElement || !el.requestFullscreen) return;
-  el.requestFullscreen({ navigationUI: 'hide' })
-    .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
-    .catch(() => {});
-}
-
 export function bindTouch() {
   if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) useTouch();
   window.addEventListener('touchstart', useTouch, { passive: true, capture: true });
@@ -143,7 +135,6 @@ export function bindTouch() {
   $('tRepeat').addEventListener('click', () => {
     if (SIM.state === 'drive') repeatInstruction();
   });
-  for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', landscapeLock);
   window.addEventListener('blur', () => {
     INPUT.touchSteer = null;
   });

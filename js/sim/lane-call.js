@@ -12,15 +12,13 @@ import {
 import { onRing, ringPart } from '../core/roundabouts.js';
 
 export const CALL = {
-  seconds: 7.5,
+  after: 7.5,
   fast: ms(50),
   perFast: 0.1,
   floor: 40,
-  pocket: 5,
   autobahn: 260,
   settle: 1,
   urgent: 5,
-  apart: 3.5,
   longest: 60,
 };
 export const LANE_CALL = { near: 15, help: 4.5, easy: 6.5, withTurn: 5, afterTurn: 2, together: 130, fair: 5 };
@@ -52,15 +50,23 @@ export function secondsTo(metres, pace, limit) {
   return late;
 }
 
-export function callDistance(edge, dir, step, pace) {
-  const seconds = CALL.seconds + Math.max(0, pace.v - CALL.fast) * CALL.perFast;
+const SPEECH = { de: { start: -0.3, letter: 0.056 }, en: { start: 0.5, letter: 0.062 } };
+export const spokenSeconds = (words) =>
+  Math.max(SPEECH.de.start + SPEECH.de.letter * words[0].length, SPEECH.en.start + SPEECH.en.letter * words[1].length);
+
+export const usualMetres = (edge, seconds) => ms(edge.limit) * PACE.top * seconds;
+
+export function callDistance(edge, dir, step, words, pace = { v: usualMetres(edge, 1), gain: 0 }) {
+  const seconds = spokenSeconds(words) + CALL.after + Math.max(0, pace.v - CALL.fast) * CALL.perFast;
   const pocket = edge.tl?.[dir];
   return Math.max(
     step.out === 'r1' ? CALL.autobahn : CALL.floor,
-    metresIn(seconds, pace, edge.limit),
-    pocket ? pocket.len + pocket.taper + metresIn(CALL.pocket, pace, edge.limit) : 0,
+    metresIn(seconds, pace, edge.limit) + (pocket ? pocket.len + pocket.taper : 0),
   );
 }
+
+export const urgentAfterJunction = (metres, limit, words) =>
+  pullAwaySeconds(metres, limit) < CALL.settle + spokenSeconds(words) + CALL.urgent;
 
 const SHORTEST = CHANGE.least + CHANGE.finish;
 export function laneNeed(car, way) {

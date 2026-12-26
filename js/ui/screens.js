@@ -4,16 +4,16 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
 import { busEmit, busOn } from '../core/events.js';
-import { isOnboardingDone, loadProgress, saveProgress } from '../core/learning.js';
+import { loadProgress, saveProgress } from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, biPair, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, remapCancel, renderKeys, saveOpt } from './settings.js';
 import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
-import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
 import { keepSeedOnce, routeMeta } from './seedui.js';
 import { KEPT_NAME, driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
+import { bindFullscreen } from './fullscreen.js';
 import { mountIcons } from './icons.js';
 import { bindPractice, closePractice, openPractice } from './practice-list.js';
 import { bindStart, closeStart, driveFrom, openStart, startWithHints } from './start-screen.js';
@@ -196,14 +196,6 @@ function setLang(v) {
   busEmit('settingChanged', 'lang', v);
 }
 
-const recommendCamera = () => lookForCamera().then(refreshHome);
-async function askForCamera() {
-  await cameraKnown();
-  const { classList } = root();
-  if (!menuOpen() || classList.contains('booting') || classList.contains('consent-open')) return;
-  if (cameraAsked() && isOnboardingDone(loadProgress())) obOpen({ first: true });
-}
-
 function reloadStaleReturn() {
   window.addEventListener('pageshow', (ev) => {
     if (ev.persisted && root().classList.contains('booting')) location.reload();
@@ -256,10 +248,8 @@ function bindProgress() {
   busOn('menu', () => {
     for (const s of SUBS) $(s).hidden = true;
     refreshHome();
-    recommendCamera();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
     focusMenuSoon();
-    askForCamera();
   });
   busOn('pause', (on) => {
     uiSfx(on ? 'whoosh' : 'back');
@@ -278,9 +268,7 @@ function bindProgress() {
   busOn('consentDone', () => {
     refreshHome();
     focusMenuSoon();
-    askForCamera();
   });
-  busOn('bootDone', askForCamera);
 }
 
 function pauseFaults(practice) {
@@ -402,7 +390,6 @@ export function bindScreens() {
   bindUiSounds(document);
   requestAnimationFrame(padPoll);
   refreshHome();
-  recommendCamera();
   applyLangText();
   bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
@@ -440,7 +427,7 @@ export function bindScreens() {
   for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
     b.addEventListener('click', () => setLang(b.dataset.langPick));
   $('bHelpHt').addEventListener('click', () => leaveSubFor(obOpen));
-  $('bHomeCam').addEventListener('click', () => obOpen());
+  $('bHomeCam').addEventListener('click', obOpen);
   $('bHelpKeys').addEventListener('click', () => {
     $('help').hidden = true;
     openSub('settings');
@@ -449,6 +436,7 @@ export function bindScreens() {
   });
   $('helpJudgeT').innerHTML = bi(JUDGE_TITLE[0], JUDGE_TITLE[1]);
   $('helpJudge').innerHTML = bi(JUDGE_RULE[0], JUDGE_RULE[1]);
+  bindFullscreen();
   bindDialogs();
   bindTabs();
   bindKeys();

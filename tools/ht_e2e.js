@@ -137,7 +137,7 @@ const check = (n, ok, info) => {
     await openPage();
     await p.waitForTimeout(1000);
     check(
-      'second visit: no setup and no recommendation, the menu is open',
+      'second visit: no setup and no line about it, the menu is open',
       await p.evaluate(
         () => !OB.open && !document.getElementById('menu').hidden && document.getElementById('bHomeCam').hidden,
       ),
