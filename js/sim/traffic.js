@@ -154,7 +154,7 @@ export function chooseNext(v) {
 function preChoose(v, c) {
   if (v.isGhost) return;
   v.after = null;
-  if (!MAP.info.city || v.type === 'bike') return;
+  if (v.type === 'bike') return;
   const next = pickNext(v, c.out, c.outIdx, c);
   v.after = { e: c.out, idx: c.outIdx, c: next };
   v.ahead = (next && (next.appr || next.lead)) || null;
@@ -385,7 +385,7 @@ function connLevel(c, s) {
 }
 function secondTurn(v, e, idx) {
   const c = v.isGhost ? v.yc : v.after?.c;
-  return MAP.info.city && c?.in === e && c.inIdx === idx ? c : null;
+  return c?.in === e && c.inIdx === idx ? c : null;
 }
 function sideAhead({ lo, rollUp }, d) {
   return rollUp?.on ? lo + (rollUp.lo - lo) * Math.min(1, d / ROLL_UP.swing) : lo || 0;
@@ -3290,11 +3290,14 @@ function abPlayer() {
   if (CW.chain && P.e && !P.jx && F.s > CW.decel[0] && !CW.chain.includes(P.e.id)) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
+const CALM_FOLLOWING = 2;
+const brakesCalmlyBehind = (c, { s, v, len }) => idm(c.v, c.v, s - c.s - (len + c.len) / 2, v, 2.5) > -CALM_FOLLOWING;
 function abLaneFree(c, L, P) {
   const lz = CW.laneE[L];
   const blocked = (o) => {
     if (Math.abs(o.d - lz) > 2.6) return false;
     const dx = o.s - c.s;
+    if (o.isPlayer && dx > 0 && !brakesCalmlyBehind(c, o)) return true;
     const back = o.isPlayer
       ? kmh(o.v) * 0.5 + 18 + Math.max(0, o.v - c.v) * 3.5
       : 14 + o.v + Math.max(0, o.v - c.v) * 3.5;
