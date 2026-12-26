@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Better
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
+- **No camera question any more.** You look around with the keys. A small line in the menu opens the camera set-up. If you use the camera, it stays on.
 - **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
 ### Fixed
@@ -22,6 +23,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Kurz auf Deutsch
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Ruhiger Start auf der Autobahn.** Die Übung wartet, bis du Gas gibst, und der Weg vor dir ist frei. Auf einer Auffahrt startest du im Stand.
+- **Keine Frage nach der Kamera mehr.** Du schaust dich mit den Tasten um. Eine kleine Zeile im Menü öffnet die Einrichtung der Kamera. Nutzt du die Kamera, bleibt sie an.
 - **Schilder stehen rechts.** Verkehrsschilder stehen jetzt wie in echt am rechten Straßenrand. Weniger Schilder verdecken einander oder eine Ampel.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.

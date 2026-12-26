@@ -28,20 +28,19 @@ test('camera blocked: the setup explains how to allow it and offers to drive wit
   assert.deepEqual(g.errors, []);
 });
 
-test('no camera: the home screen stays quiet, and the setup goes on with the look keys', ONE_TEST, async () => {
-  const g = await game('?onboard=1&mute', () => {
-    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput' }];
-  });
+test('no camera: the setup says so and goes on with the look keys', ONE_TEST, async () => {
+  const g = await game('?onboard=1&mute');
   await g.page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
   await g.page.locator('#consentNo').click();
   await g.page.waitForFunction(() => document.activeElement.id === 'bContinue', null, POLL);
-  assert.deepEqual(await visibleIds(g.page, '#bHomeCam, #ob'), []);
+  assert.deepEqual(await visibleIds(g.page, '#bHomeCam, #ob'), ['bHomeCam']);
   await g.page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
-    document.getElementById('bHelpHt').click();
   });
+  await g.page.locator('#bHomeCam').click();
   await g.page.locator('#bObAllow').click();
   await g.page.waitForFunction(() => OB.pg === 'err', null, POLL);
+  assert.match(await g.page.locator('#obErrB').innerText(), /keine Kamera gefunden/);
   await g.page.locator('#bObNoCam2').click();
   const menu = await g.page.evaluate(() => ({
     state: SIM.state,

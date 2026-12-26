@@ -22,7 +22,7 @@ You need a computer and nothing else. New here? Your first drive takes two minut
 - **Drive freely.** Choose a street on the city map. Situations that went wrong come again.
 - **Practise one topic,** for example roundabouts, left turns or the Autobahn.
 - **Train at real junctions** where official statistics record many accidents.
-- **Turn your head to look.** A webcam sees when you check your mirrors and blind spots.
+- **Look around with the keys.** Check your mirrors and blind spots. With a webcam you can also turn your head.
 - **Learn from the report.** It shows each mistake and what to practise next. After a failed test you can keep driving on the same route.
 
 You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV Kalbach, Rebstock, Innenstadt), **Paderborn** (TÜV Paderborn) and **Bamberg** (TÜV Bamberg).
@@ -87,7 +87,7 @@ If a drive is slow:
 <details>
 <summary><b>Questions: camera, video, data</b></summary>
 
-**Do I need a camera?** No, but we recommend it. You can use the keys at any time.
+**Do I need a camera?** No. You look around with the keys. A webcam is an extra: you set it up in the settings, then you turn your head instead.
 
 **Is my video recorded?** No. Your browser reads the head movement on your device. It never saves or sends the video.
 

@@ -132,13 +132,12 @@ function obShow(pg) {
   if (trying) $('bObRecenter').focus({ preventScroll: true });
   else (go || title)?.focus({ preventScroll: true });
 }
-export function obOpen({ first = false } = {}) {
+export function obOpen() {
   OB.open = true;
   SIM.state = 'onboard';
   OB.auto = HT.auto;
   for (const id of ['menu', 'report', 'drive', 'pause', 'settings', 'help']) $(id).hidden = true;
   $('ob').hidden = false;
-  $('bObBack').hidden = first;
   syncDialogs();
   $('obGain').value = SIM.opt.htGain;
   P.lookYaw = 0;
