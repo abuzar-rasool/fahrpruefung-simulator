@@ -8,6 +8,7 @@ import { contactTime } from '../../js/sim/contact.js';
 import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, navInfo, placeOnLane, setPose, stepVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
+import { carComing, evenly, isOpen, laneInto, laneOut, metresApart, pairsOfWays } from '../helpers/narrow-junctions.js';
 
 const PLACES = 24;
 const NARROW = 8;
@@ -23,56 +24,29 @@ const ALWAYS = { bamberg: ['q575>q581', 'q581>q575'] };
 const SHORT = { street: 20, later: [5, 10], brake: 3, seconds: 0.1 };
 const FOLLOWS = { pace: 6, apart: [8, 10, 12], before: 2, seconds: 2, lane: 50 };
 
-const laneInto = (c) => c.appr || c.lead || c.in.lane[c.inIdx];
-const isOpen = (c) => !c.bike && !c.closed && !c.far && !c.in.noAI && !c.out.noAI && laneInto(c).len > 14;
-const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
 const oneStreet = (car, own) => own.in === car.out && own.in !== car.in;
 const besideEachOther = (car, own) => {
   const [a, b] = [car.poly.at(car.poly.len), own.poly.at(0)];
   return Math.hypot(a.x - b.x, a.z - b.z) < 4;
 };
 
-const metresApart = ({ car, own }) => {
-  let nearest = Infinity;
-  for (let s = 0; s <= car.poly.len; s += 1) {
-    const q = car.poly.at(s);
-    nearest = Math.min(nearest, own.poly.project(q.x, q.z).dist);
-  }
-  return nearest;
-};
 const narrowest = (places) =>
   places
-    .map((place) => ({ ...place, apart: metresApart(place) }))
+    .map((place) => ({ ...place, apart: metresApart(place.car, place.own) }))
     .sort((a, b) => a.apart - b.apart)
     .slice(0, NARROW);
 
-function meetings() {
-  return MAP.nodeList
-    .filter(({ type }) => ['prio', 'rvl', 'stop'].includes(type))
-    .flatMap(({ conns }) => {
-      const ways = conns.filter(isOpen);
-      return ways.flatMap((car) => ways.filter((own) => oneStreet(car, own)).map((own) => ({ car, own })));
-    });
-}
+const meetings = () => pairsOfWays(oneStreet).map(([car, own]) => ({ car, own }));
 
 function throughShortStreets() {
   const ways = MAP.nodeList.flatMap(({ conns }) => conns.filter((c) => isOpen(c) && c.turn === 'straight'));
-  const isShort = ({ out, outIdx }) => out.lane[outIdx]?.len < SHORT.street;
+  const isShort = (c) => laneOut(c)?.len < SHORT.street;
   const fromOtherEnd = (own) => (car) => car.out === own.out && car.outIdx !== own.outIdx && car.node !== own.node;
   return ways.filter(isShort).flatMap((own) => ways.filter(fromOtherEnd(own)).map((car) => ({ car, own })));
 }
 
-function carComing(way, metres) {
-  const lane = laneInto(way);
-  const w = Object.assign(mkVeh('car'), { aggr: false, v0f: 0.9 });
-  placeOnLane(w, way.in, way.inIdx, Math.max(1, lane.len - metres));
-  Object.assign(w, { next: way, after: null, poly: lane, v: Math.min(6, lane.len / 4) });
-  setPose(w);
-  return w;
-}
-
 function placeOn(own, way) {
-  const [lane, exit] = [laneInto(own), own.out.lane[own.outIdx]];
+  const [lane, exit] = [laneInto(own), laneOut(own)];
   if (way <= 0) return lane.at(Math.max(0, lane.len + way));
   return way <= own.poly.len ? own.poly.at(way) : exit.at(Math.min(way - own.poly.len, exit.len));
 }
@@ -99,7 +73,7 @@ function meet({ car, own }, { left = 0, later = 0, stops = false, passes = false
   const start = Math.min(START, laneInto(own).len - 2);
   putCar(own.in, own.inIdx, start, PACE.street);
   P.ind = signalSide(own);
-  const w = carComing(car, start + later);
+  const w = carComing(car, start + later, Math.min(6, laneInto(car).len / 4));
   Object.assign(TR, { density: 0, veh: [w] });
   const seen = { waited: 0, early: 0, emergency: 0, firm: 0, stood: 0, touched: null, through: false };
   const free = { met: false, at: null, curve: 0, stands: 0 };
@@ -219,7 +193,7 @@ function comeTheOtherWay(id, places) {
 }
 
 function followSomebody(id) {
-  const long = ({ out, outIdx }) => out.lane[outIdx]?.len > FOLLOWS.lane;
+  const long = (c) => laneOut(c)?.len > FOLLOWS.lane;
   const ways = MAP.nodeList.flatMap(({ conns }) => conns.filter((own) => isOpen(own) && long(own)));
   for (const own of evenly(ways, PLACES))
     for (const apart of FOLLOWS.apart) {

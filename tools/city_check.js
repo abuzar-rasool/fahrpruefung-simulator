@@ -32,7 +32,7 @@ import { cityLook, describeLook } from './city_look.js';
 import { STATES, cityRecord, packDir, sourcesOf } from './city_sources.js';
 import { checkApart } from './check_apart.js';
 import { compareHand, frontsWithoutWall, handLayers } from './kept_data.js';
-import { closeOncoming, waysToGiveWay } from './lane_room.js';
+import { closeOncoming, meetingsInJunctions, waysToGiveWay } from './lane_room.js';
 import { streetIndex } from './street_index.js';
 
 export const DRIVE_SEEDS = [1, 2, 3];
@@ -55,6 +55,7 @@ const SHARE = {
   veryShort: 0.015,
   short: 0.08,
   touch: 0.003,
+  meetings: 0.015,
 };
 
 const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -314,6 +315,17 @@ export function checkOncoming(M, out) {
   );
   const narrow = close.length - touch.length;
   if (narrow) out.note(`${narrow} more places leave less than ${ROOM_BESIDE} m between oncoming cars`);
+}
+
+export function checkMeetings(M, out) {
+  const { count, noRoom } = meetingsInJunctions(M);
+  out.share(
+    noRoom.length,
+    count,
+    SHARE.meetings,
+    `meetings in a junction have no room for two oncoming cars, and no place to wait: ${some([...new Set(noRoom.map(place))])}`,
+    'Look at the lines of these streets in OpenStreetMap, or check js/sim/side-room.js',
+  );
 }
 
 export function checkLimits(M, out) {
@@ -734,6 +746,7 @@ export function checkPack(dir, record) {
   checkConflicts(M, out);
   checkShortWays(M, out);
   checkOncoming(M, out);
+  checkMeetings(M, out);
   checkLimits(M, out);
   checkSigns(signNames(M, record.cities ? WINDOW.drop : 0), out);
   checkSurroundings(M, pack, out);

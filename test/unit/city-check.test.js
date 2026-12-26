@@ -11,6 +11,7 @@ import {
   checkConflicts,
   checkJunctions,
   checkLimits,
+  checkMeetings,
   checkOncoming,
   checkOneLine,
   checkPack,
@@ -301,6 +302,14 @@ test('ways that are too short before a give-way line and oncoming lanes that lie
   assert.equal(pairs.length, 4);
   for (const [a, b] of [pairs.slice(0, 2), pairs.slice(2)]) b.lane = [a.lane[0].reversed(), null];
   assert.match(problemsFrom(checkOncoming, M), /streets where oncoming cars can touch: .*-1\.85 m/);
+});
+
+test('junctions where two oncoming cars have no room and no place to wait are named', () => {
+  assert.equal(problemsFrom(checkMeetings, smallMap()), '');
+  const M = smallMap();
+  const lastMetres = (lane) => lane && lane.slice(Math.max(0, lane.len - 5), lane.len);
+  for (const e of M.edgeList) e.lane = e.lane?.map(lastMetres);
+  assert.match(problemsFrom(checkMeetings, M), /\d+ of \d+ meetings in a junction have no room .*: Q\d+ \(/);
 });
 
 test('two directions of a street on one line are named, two that lie side by side are not', () => {

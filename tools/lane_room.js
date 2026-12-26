@@ -1,5 +1,7 @@
 import { CAR, ROOM_BESIDE, carAt, roomBetween } from '../js/core/forks.js';
 import { levelAt } from '../js/core/levels.js';
+import { TAIL_ROOM } from '../js/core/map.js';
+import { OUTLINE, clearBefore, laneInto, noRoomUntil, oneYields } from '../js/sim/side-room.js';
 
 const STEP = 0.5;
 const CELL = 8;
@@ -52,4 +54,22 @@ export function closeOncoming(M) {
       for (let j = -1; j <= 1; j++)
         for (const other of cells.get(at(car.x) + i + ',' + (at(car.z) + j)) || []) compare(car, other);
   return [...closest.values()].sort((a, b) => a.room - b.room);
+}
+
+const pass = (a, b) => a.in !== b.in && a.out !== b.out && (a.in === b.out || a.out === b.in) && !oneYields(a, b);
+const canWait = (car, other) => clearBefore(car, other) <= laneInto(car).len - OUTLINE.len - TAIL_ROOM;
+
+export function meetingsInJunctions(M) {
+  const noRoom = [];
+  let count = 0;
+  for (const n of M.nodeList) {
+    if (n.type === 'roundabout') continue;
+    const ways = (n.conns || []).filter((c) => !c.bike && !c.closed && used(c.in) && used(c.out));
+    for (const car of ways)
+      for (const other of ways.filter((c) => pass(car, c))) {
+        count++;
+        if (noRoomUntil(car, other) >= 0 && !canWait(car, other)) noRoom.push(n);
+      }
+  }
+  return { count, noRoom };
 }

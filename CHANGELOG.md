@@ -11,6 +11,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Fixed
 - **The drive waits for your answer.** While the question about statistics or "Please turn your device sideways" is on the screen, time, traffic and examiner stand still. Before, you could get a mistake before you could drive.
 - **Streets that split in two.** Oncoming cars now have more room where a street splits into two one-way streets. Before, they could touch there.
+- **Oncoming cars in narrow junctions.** They keep to the right, or they wait until you are through. Before, they could touch you although you drove correctly.
 - **Very short streets.** There is more room to stop between two junctions that lie close together.
 - **Demo drive before a short street.** It waits before the junction when the car in front cannot drive on. Before, it could stop in the middle of the junction.
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
@@ -21,6 +22,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Straßen, die sich teilen.** Entgegenkommende Autos haben jetzt mehr Platz, wo sich eine Straße in zwei Einbahnstraßen teilt. Vorher konnten sie sich dort berühren.
+- **Gegenverkehr in engen Kreuzungen.** Autos halten sich rechts, oder sie warten, bis du durch bist. Vorher konnten sie dich berühren, obwohl du richtig gefahren bist.
 - **Sehr kurze Straßen.** Zwischen zwei Kreuzungen, die nah beieinanderliegen, ist mehr Platz zum Halten.
 - **Demofahrt vor einer kurzen Straße.** Sie wartet vor der Kreuzung, wenn das Auto davor nicht weiterfahren kann. Vorher konnte sie mitten auf der Kreuzung stehen bleiben.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.

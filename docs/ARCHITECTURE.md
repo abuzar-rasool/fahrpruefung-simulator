@@ -312,10 +312,13 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
 - **A car in a junction that meets the learner** follows both ways with the outline of both cars (`metresToLearner` in `js/sim/traffic.js`).
-  It follows the learner for 20 m, but not past the next line. Where both fit, it drives on. If not, it waits where the learner can pass. A
-  car that turns into the street of the learner waits before the junction (`learnerComesOut`). `learnerStopsIn` says whether the learner
-  stops first. A car that goes straight on and can no longer stop in time brakes only when the learner is close in front of it
-  (`learnerInFront`): otherwise it would stand in the way of the learner.
+  It follows the learner for 20 m, but not past the next line. Where both fit, it drives on. If not, it waits where the learner can pass.
+  `learnerStopsIn` says whether the learner stops first. A car that goes straight on and can no longer stop in time brakes only when the
+  learner is close in front of it (`learnerInFront`): otherwise it would stand in the way of the learner.
+- **Oncoming cars in a narrow junction** (`js/sim/side-room.js`). A car that would pass somebody too closely moves to the right (`keepsRight`):
+  at most 60 cm, with all wheels 20 cm from the kerb. If this is not enough for a turn of the learner, it waits before the junction
+  (`letsLearnerTurn`), where the learner does not touch it (`clearBefore`). If it cannot stop calmly any more, it drives on. Two cars that
+  both turn left stay on their lines.
 - **Cyclists on the road.** A car overtakes them only when the whole way is clear (`js/sim/overtaking.js`). `rehearse` works out how long the pass
   takes and how far it goes. `mayPass` then checks the room, the lines, the view and everybody who comes. The demo drive uses the same rules.
 - **Cyclists on a dashed cycle lane** (advisory lane, `js/sim/cyclist-room.js`) need the same distance as on the road. Cars move aside in their own
