@@ -59,6 +59,8 @@ export function slowSide({ tick, script, graphics, unreliable = false }, budget 
   return graphics >= script ? 'graphics' : 'script';
 }
 
+const emptyUsual = () => ({ script: [], graphics: [], changes: 0 });
+
 export function pictureLadder({ graphics = 6, script = 3, current = FULL, start = null, remembered = false } = {}) {
   const most = { graphics, script };
   const useless = { free: { graphics: 0, script: 0 }, held: { graphics: 0, script: 0 } };
@@ -76,6 +78,7 @@ export function pictureLadder({ graphics = 6, script = 3, current = FULL, start 
   let climb = null;
   let screenLimited = false;
   let slow = { ms: 0, side: null };
+  let usual = emptyUsual();
 
   const open = (now) => (span = { from: now, gaps: [], ticks: [], script: [], graphics: [], invalid: false });
   const budget = () => (level.hold ? 1000 / 30 : 1000 / 60);
@@ -87,6 +90,7 @@ export function pictureLadder({ graphics = 6, script = 3, current = FULL, start 
   }
   function change(next) {
     level = Object.freeze({ ...level, ...next });
+    usual.changes++;
     calmSince = null;
     lateWindows = 0;
   }
@@ -159,6 +163,8 @@ export function pictureLadder({ graphics = 6, script = 3, current = FULL, start 
   }
   function decide(now) {
     const m = measure(span, level.hold);
+    usual.script.push(m.script);
+    if (m.graphics != null) usual.graphics.push(m.graphics);
     watchScreen(now, m);
     if (m.late || level.hold) slow = { ms: slow.ms + now - span.from, side: screenLimited ? 'screen' : slowSide(m) };
     const side = slowSide(m, budget());
@@ -193,8 +199,12 @@ export function pictureLadder({ graphics = 6, script = 3, current = FULL, start 
     get slow() {
       return slow;
     },
+    get usual() {
+      return { script: median([...usual.script]), graphics: median([...usual.graphics]), changes: usual.changes };
+    },
     forgetSlow() {
       slow = { ms: 0, side: null };
+      usual = emptyUsual();
     },
     settled(now) {
       if (descent || screenLimited) return null;
