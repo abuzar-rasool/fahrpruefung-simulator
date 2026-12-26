@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.8.0 (2026-12-26)
+
+[FaazAbidi](https://github.com/FaazAbidi) made the two sides of the Autobahn, the wider view, the brighter pavement and fairer rules for signals and brakes. Thank you!
+
 ### Better
 - **Side streets are easier to see.** The pavement is brighter than the road now, also in rain, and the kerb stands out. You see earlier where a street begins.
 - **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
@@ -26,6 +30,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Signal for a lane or fork behind a junction.** Oncoming cars no longer brake hard because they think that you turn at this junction. You get no mistake for this signal when the examiner asked for it.
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
+### Known faults
+- **Streets that split, and very short streets.** Two cars can touch there. The repair is in work.
+- **Autobahn exit in the demo drive.** The car jumps about 10 metres ahead there. When you drive yourself, this does not happen.
+
 ### Kurz auf Deutsch
 - **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
@@ -44,6 +52,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Autos hinter einer kurzen Straße.** In der Übungsstadt sehen dich andere Autos hinter einer sehr kurzen Straße rechtzeitig. Sie bremsen dort nicht mehr stark, und du bekommst dafür keinen Vorfahrtsfehler mehr.
 - **Auffahren auf die Autobahn.** Bist du nach dem Einfädeln noch langsam, bleiben schnelle Autos links. Sie wechseln nicht mehr hinter dich und bremsen dann stark. Die Demofahrt findet eine Lücke, wenn sie am Ende des Beschleunigungsstreifens halten musste.
 - **Blinken für Fahrstreifen oder Gabelung hinter einer Kreuzung.** Der Gegenverkehr bremst nicht mehr stark, weil er denkt, dass du an dieser Kreuzung abbiegst. Hat der Prüfer es angesagt, ist dieses Blinken kein Fehler.
+- **Startseite auf dem Handy.** Ein schneller Tipp auf eine Antwort zählt immer. Vorher bewegte sich die Seite noch, und der Tipp ging daneben oder traf die andere Antwort.
+- **Bekannte Fehler.** Wo sich eine Straße teilt und in sehr kurzen Straßen können sich zwei Autos berühren. In der Demofahrt springt das Auto an der Autobahnausfahrt etwa 10 Meter nach vorn. Fährst du selbst, passiert das nicht.
 
 ## 2.7.0 (2026-12-26)
 
