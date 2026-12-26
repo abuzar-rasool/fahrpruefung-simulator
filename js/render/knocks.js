@@ -124,7 +124,7 @@ function platesNear(x, z) {
     for (let i = 0; i < position.count; i++)
       if (hyp(position.getX(i) - x, position.getZ(i) - z) < PLATE)
         rows.push([i, position.getX(i), position.getY(i), position.getZ(i)]);
-    if (rows.length) found.push({ position, rows });
+    if (rows.length) found.push({ mesh, position, rows });
   };
   if (!W3.signMaterials) return found;
   for (const mesh of STREAM.on ? squaresNear(x, z, PLATE) : (W3.signMeshes ?? [])) look(mesh);
@@ -134,13 +134,14 @@ function platesNear(x, z) {
 function moveSign(item, move) {
   item.plates ??= platesNear(item.x, item.z);
   item.post.set(move);
-  for (const { position, rows } of item.plates) {
+  for (const { mesh, position, rows } of item.plates) {
     for (const [i, x, y, z] of rows) {
       point.set(x, y, z);
       if (move) point.applyMatrix4(move);
       position.setXYZ(i, point.x, point.y, point.z);
     }
     position.needsUpdate = true;
+    STREAM.sheets?.moved(mesh);
   }
 }
 

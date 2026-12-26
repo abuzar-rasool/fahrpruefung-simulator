@@ -18,6 +18,7 @@ import { trackLines, tramways } from '../core/tramways.js';
 import { busPassengers, pavementWalkers } from './walkers.js';
 import { signAtlas } from './sign-atlas.js';
 import { heightAt } from '../core/levels.js';
+import { namePlate } from '../core/world-format.js';
 import { junctionHeight, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { TRAFFIC_META } from '../data/traffic_meta.js';
@@ -29,7 +30,7 @@ import { CW } from '../core/carriageway.js';
 import { WALK_Y, GeomBatch, rectXZ } from './road-geom.js';
 import { roadBatches, roadWorks } from './road-works.js';
 import { ROAD_LAYERS, facingUp, roadBuilder, sampleGeometry } from './road-tiles.js';
-import { plateBuilder } from './sign-tiles.js';
+import { NAME_BACK, backOnly, nameBuilder, plateBuilder } from './sign-tiles.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { walkerNear } from '../sim/accident.js';
@@ -1221,19 +1222,25 @@ function meadow(material) {
 export function plateAt(q, u0, v0, u1, v1) {
   return {
     box: [Math.min(q[0], q[3]), Math.min(q[2], q[4]), Math.max(q[0], q[3]), Math.max(q[2], q[4])],
+    front(batch) {
+      batch.quad(
+        batch.v(q[0], q[1], q[2], u0, v0),
+        batch.v(q[3], q[1], q[4], u1, v0),
+        batch.v(q[3], q[5], q[4], u1, v1),
+        batch.v(q[0], q[5], q[2], u0, v1),
+      );
+    },
+    back(batch) {
+      batch.quad(
+        batch.v(q[3] + q[6], q[1], q[4] + q[7], u0, v0),
+        batch.v(q[0] + q[6], q[1], q[2] + q[7], u1, v0),
+        batch.v(q[0] + q[6], q[5], q[2] + q[7], u1, v1),
+        batch.v(q[3] + q[6], q[5], q[4] + q[7], u0, v1),
+      );
+    },
     lay(front, back) {
-      front.quad(
-        front.v(q[0], q[1], q[2], u0, v0),
-        front.v(q[3], q[1], q[4], u1, v0),
-        front.v(q[3], q[5], q[4], u1, v1),
-        front.v(q[0], q[5], q[2], u0, v1),
-      );
-      back.quad(
-        back.v(q[3] + q[6], q[1], q[4] + q[7], u0, v0),
-        back.v(q[0] + q[6], q[1], q[2] + q[7], u1, v0),
-        back.v(q[0] + q[6], q[5], q[2] + q[7], u1, v1),
-        back.v(q[3] + q[6], q[5], q[4] + q[7], u0, v1),
-      );
+      this.front(front);
+      this.back(back);
     },
   };
 }
@@ -1275,9 +1282,14 @@ export function buildWorld(scene) {
   W3.signStats = SP.stats;
   W3.realSigns = SP.real;
   if (M.world) for (const type of M.world.manifest.kinds) signs[type] = { art: signCanvas(type), q: [] };
+  const names = [];
+  const firsts = new Map();
+  if (city) signs[NAME_BACK] = { art: signCanvas(NAME_BACK), q: [] };
   for (const q of SP.signs) {
-    const sg = signs[q.type] || (signs[q.type] = { art: signCanvas(q.type), q: [] });
-    sg.q.push(signQuad(q));
+    const quad = signQuad(q);
+    if (!firsts.has(q.type)) firsts.set(q.type, quad);
+    if (city && namePlate(q.type)) names.push({ type: q.type, quad });
+    else (signs[q.type] ||= { art: signCanvas(q.type), q: [] }).q.push(quad);
     W3.signLog.push({ type: q.type, x: q.x, z: q.z, h: q.h, height: q.height, w: q.w, pole: q.pole, y: q.baseY });
   }
   addAll(poles, SP.poles);
@@ -1378,40 +1390,32 @@ export function buildWorld(scene) {
   }
   add('rail', B.rail, lam(0xaab0b6));
   {
-    const names = Object.keys(signs);
-    const { cells, small, packed, width, height, top } = signAtlas(names);
+    const faces = Object.keys(signs);
+    const large = !!M.world || firsts.size > 128;
+    const { cells, width, height } = signAtlas(faces);
     const ac = document.createElement('canvas');
     ac.width = width;
     ac.height = height;
     const ag = ac.getContext('2d');
     const plates = [];
     const uv = new Map();
-    names.forEach((t) => {
-      const sg = signs[t];
-      const [cx, cy, cw, ch] = cells.get(t);
-      if (small(t)) {
-        const S = sg.art.canvas.width;
-        const sy = (S * (1 - sg.art.ratio)) / 2;
-        ag.drawImage(sg.art.canvas, 0, sy, S, S * sg.art.ratio, cx, cy, cw, ch);
-      } else ag.drawImage(sg.art.canvas, cx, cy, cw, ch);
-      const u0 = cx / width;
-      const u1 = (cx + cw) / width;
-      const v1 = 1 - cy / ac.height;
-      const v0 = 1 - (cy + ch) / ac.height;
-      const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
-      const w0 = v0 + (v1 - v0) * va;
-      const w1 = v1 - (v1 - v0) * va;
-      uv.set(t, [u0, w0, u1, w1]);
-      for (const q of sg.q) plates.push(plateAt(q, u0, w0, u1, w1));
-    });
+    for (const t of faces) {
+      const { art, q: quads } = signs[t];
+      const [x, y, size] = cells.get(t);
+      ag.drawImage(art.canvas, x, y, size, size);
+      const edge = art.plate ? (size * (1 - art.ratio)) / 2 : 0;
+      const at = [x / width, 1 - (y + size - edge) / height, (x + size) / width, 1 - (y + edge) / height];
+      uv.set(t, at);
+      for (const q of quads) plates.push(plateAt(q, ...at));
+    }
+    for (const { quad } of names) plates.push(backOnly(plateAt(quad, ...uv.get(NAME_BACK))));
     const tex = new THREE.CanvasTexture(ac);
     tex.anisotropy = 16;
-    W3.signAtlas = ac;
-    W3.signStats.real = names.filter((t) => signs[t].art.real).length;
-    W3.signStats.kinds = names.length;
-    W3.signAt = signFinder(names.map((t) => [t, signs[t].q[0]]));
+    W3.signStats.real = faces.filter((t) => signs[t].art.real).length;
+    W3.signStats.kinds = firsts.size;
+    W3.signAt = signFinder([...firsts]);
     const bc = document.createElement('canvas');
-    const half = packed ? 2 : 1;
+    const half = large ? 2 : 1;
     bc.width = ac.width / half;
     bc.height = ac.height / half;
     const bg = bc.getContext('2d');
@@ -1420,29 +1424,36 @@ export function buildWorld(scene) {
     bg.fillStyle = '#8b9096';
     bg.fillRect(0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-atop';
-    for (let cy = 0; cy < top / half; cy += 256 / half) {
+    for (const [t, [x, y, size]] of cells) {
+      if (large && t === NAME_BACK) continue;
+      const bar = (from, tall) => bg.fillRect(x / half, (y + from) / half, size / half, tall / half);
       bg.fillStyle = '#6f747a';
-      bg.fillRect(0, cy + 96 / half, bc.width, 9 / half);
-      bg.fillRect(0, cy + 150 / half, bc.width, 9 / half);
+      bar(92, 9);
+      bar(146, 9);
       bg.fillStyle = 'rgba(255,255,255,0.10)';
-      bg.fillRect(0, cy + 4 / half, bc.width, 60 / half);
+      bar(0, 60);
     }
     const btex = new THREE.CanvasTexture(bc);
     btex.anisotropy = 8;
-    const faces = {
+    const materials = {
       front: new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide }),
       back: new THREE.MeshLambertMaterial({ map: btex, alphaTest: 0.5, side: THREE.FrontSide }),
     };
-    W3.signMaterials = Object.values(faces);
+    W3.signMaterials = Object.values(materials);
     W3.signMeshes = [];
     if (M.world) W3.squares = [worldSquares(M, { art: signCanvas, plateAt, uv })];
-    else if (city) W3.squares = [roadBuilder(works), plateBuilder(plates)];
+    else if (city)
+      W3.squares = [
+        roadBuilder(works),
+        plateBuilder(plates),
+        nameBuilder(names, { art: signCanvas, plateAt, width: large ? 128 : 256 }),
+      ];
     const batch = { front: new Batch(), back: new Batch() };
     if (!city) for (const plate of plates) plate.lay(batch.front, batch.back);
     if (plates.length || M.world)
       for (const side of ['front', 'back']) {
-        if (city) samples.add(sampleMesh(side, faces[side]));
-        else W3.signMeshes.push(wholeMesh(side, batch[side], faces[side]));
+        if (city) samples.add(sampleMesh(side, materials[side]));
+        else W3.signMeshes.push(wholeMesh(side, batch[side], materials[side]));
       }
     if (!city && plates.length) scene.add(...W3.signMeshes);
   }

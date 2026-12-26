@@ -242,9 +242,9 @@ published. `npm test` checks every city in `js/data/cities.js`.
 - **junctions:** every light turns green, crossing streets are not green together, signs do not contradict each other,
   crossing ways know about each other;
 - **surroundings:** zebras and stops at a road, no trees or buildings on the carriageway;
-- **signs:** the number of different signs and street name plates and the size of the picture that holds them. Above
-  8,192 in either direction many graphics cards refuse it and the game stays black. Above 4,096 some old phones may
-  refuse it too; Offenbach is already 6,272 high, so this is an open question;
+- **signs:** the number of different signs and street name plates, and the size of the picture that holds all signs but the
+  street names. Above 8,192 in either direction many graphics cards refuse it and the game stays black. Above 4,096 some
+  old phones may refuse it too. Only the joined map is higher, with 5,120, so this is still an open question there;
 - **what the data names is on the map:** every sign on its street, every light, exit and place at a street, every front at a building;
 - **what a joined map must keep:** every sign, front, tree and place of the published packs of its starts, at the same place
   (0.15 m, and for a sign half a step of its position along the street). A shift with a known reason is a note;

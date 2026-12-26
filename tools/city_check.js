@@ -14,7 +14,9 @@ import { WINDOW } from '../js/core/world-window.js';
 import { CITIES, CITY_BY_ID } from '../js/data/cities.js';
 import { PLACES } from '../js/data/places.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
+import { namePlate } from '../js/core/world-format.js';
 import { SIGN_ATLAS_MAX, signAtlas } from '../js/render/sign-atlas.js';
+import { NAME_BACK } from '../js/render/sign-tiles.js';
 import { SIGN_IMG } from '../js/data/signs.js';
 import { PIC_ONLY, streetProps } from '../js/render/streetprops.js';
 import { AP } from '../js/sim/autopilot.js';
@@ -393,12 +395,14 @@ export function describeSurfaces(M) {
 }
 
 export function checkSigns(names, out) {
-  const { width, height, plates } = signAtlas(names);
-  const size = `${names.length} different signs, ${plates} of them street names, need a picture of ${width} x ${height}`;
+  const faces = names.filter((type) => !namePlate(type));
+  const { width, height } = signAtlas([...faces, NAME_BACK]);
+  const count = `${names.length} different signs, ${names.length - faces.length} of them street names`;
+  const size = `${count}. The other signs need a picture of ${width} x ${height}`;
   if (Math.max(width, height) > SIGN_ATLAS_MAX)
     out.bad(
       `${size}, and graphics cards allow ${SIGN_ATLAS_MAX}: the game would stay black`,
-      'Load the street names in parts',
+      'Look for signs that are made for one place only, and load them in parts like the street names',
     );
   else out.note(size);
 }

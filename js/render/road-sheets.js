@@ -107,6 +107,14 @@ function roadSheet(name, sample, layer) {
     mesh,
     places,
     release,
+    moved(road) {
+      const place = places.get(road);
+      if (!place) return;
+      const { position } = mesh.geometry.attributes;
+      const { array } = road.geometry.attributes.position;
+      position.array.set(array, place.point * 3);
+      changed(position, place.point * 3, array.length);
+    },
     show(roads) {
       const wanted = new Set(roads);
       for (const [road, place] of places) if (!wanted.has(road)) remove(road, place);
@@ -127,6 +135,7 @@ export function roadSheets(parent, layer) {
   const sheets = new Map();
   return {
     sheets,
+    moved: (road) => sheets.get(road.name)?.moved(road),
     show(roads) {
       const kinds = new Map([...sheets.keys()].map((name) => [name, []]));
       for (const road of roads) {
