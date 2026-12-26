@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
+
+### Kurz auf Deutsch
+- **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
+
 ## 2.8.0 (2026-12-26)
 
 [FaazAbidi](https://github.com/FaazAbidi) made the two sides of the Autobahn, the wider view, the brighter pavement and fairer rules for signals and brakes. Thank you!
