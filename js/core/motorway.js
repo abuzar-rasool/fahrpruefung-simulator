@@ -1,6 +1,10 @@
 import { clamp } from './util.js';
 
 export const VERGE = 3;
+const CLOSE = [
+  [0.4, 1],
+  [0.4, 1],
+];
 const EASE = 60;
 const STEP = 10;
 const REACH = 30;
@@ -76,7 +80,7 @@ export function placeBarriers(edges) {
   }
 }
 
-export function barrierAt({ barrier, len }, s) {
+export function barrierAt({ barrier = CLOSE, len }, s) {
   const t = clamp(s / len, 0, 1) * (barrier.length - 1);
   const k = Math.min(Math.floor(t), barrier.length - 2);
   const [[from, one], [to, two]] = [barrier[k], barrier[k + 1]];

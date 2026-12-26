@@ -90,7 +90,7 @@ function middleOfLeftLanes(chain, n) {
   for (const e of chain) {
     startOf.set(e, s);
     at.set(e.na, s);
-    const line = e.poly.offset(((n - lanes(e)) * LANES.lw) / 2);
+    const line = e.poly.offset(e.leftEdge ? ((n - lanes(e)) * LANES.lw) / 2 : 0);
     for (const q of pts.length ? line.p.slice(1) : line.p) {
       const last = pts[pts.length - 1];
       if (last) s += hyp(q.x - last.x, q.z - last.z);
