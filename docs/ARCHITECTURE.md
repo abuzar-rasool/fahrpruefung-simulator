@@ -449,7 +449,9 @@ part. Unclear matches stay without data. Everything else on a front is an estima
 - **Two renderers.** WebGPU ignores `onBeforeCompile`. Change these pairs together: `ENV_GLSL` in `js/render/env.js` and `js/render/gpu-light.js`;
   `facade-material.js` and `gpu-facades.js`. WebGPU tone-maps the finished picture, so display colours pass through `untone` (`js/render/tone.js`).
 - **Ground and skyline.** `ground-cover.js` keeps a window of 2.56 km in one texture. `skyline.js` draws the towers beyond the tiles at their true angle.
-- **Signs** are placed once for the whole city (`streetprops.js`), because they make room for each other.
+- **Signs** are placed once for the whole city (`streetprops.js`), because they make room for each other. Traffic lights and mapped signs come
+  first. A sign stands on the right of its driver; `left` is only for the second sign of a pair. The end of a town, 30 zone, traffic-calmed
+  area or cycle street hangs on the back of its start sign (`back`). `sign-side.test.js` checks this in every city.
 - **Pictures of the signs.** All traffic signs of a map share one picture (`sign-atlas.js`), so no sign can come too late. Street names and names of
   stops do not: `nameBuilder` (`sign-tiles.js`) draws the names of one square into a small picture, together with their plates. It goes away with the
   square. The grey backs of all names use one place in the shared picture.
