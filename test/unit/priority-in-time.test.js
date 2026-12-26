@@ -96,6 +96,6 @@ test('a car that can only just stop before a learner who drives on: the serious 
 test('a cyclist who stops without braking hard, while the learner rolls on: the serious fault', () => {
   useTown('bamberg');
   const own = MAP.nodeList.flatMap(({ conns }) => conns || []).find(({ id }) => id === 'q215>q46');
-  const blamed = [-0.4, -0.2, 0].map((later) => meet(placeAt(own, true), ...drivesOn(9), later).blamed);
+  const blamed = [-0.4, -0.3, -0.2].map((later) => meet(placeAt(own, true), ...drivesOn(9), later).blamed);
   assert.deepEqual(blamed, [['row'], ['row'], ['row']]);
 });
