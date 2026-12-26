@@ -12,6 +12,9 @@ const FEW = 2;
 const AUX = /^(zz|sn:|hs:)/;
 const SIDE = /^(zz|sn:|hs:|ow_)/;
 const SOLO = /^(kinder|wild|bumps|slip|danger|peds|bikewarn|narrowR|works|signals|railwarn|zebra)$/;
+const WAIT = /^(stop|yield)$/;
+const PRIO = /^(prio|vorfahrt)$/;
+const STILL = /^(nostop|nopark|park|halt)$/;
 const SKIP_LOOK = /^(sn:|hs:|zz|ow_|dir|exit|bake)/;
 const LOOKS = [12, 20, 30, 40];
 const SIGHT = 45;
@@ -72,10 +75,16 @@ function badPostRules(signs) {
     for (const a of list) {
       const same = list.filter((b) => Math.cos(a.h - b.h) > 0.5);
       if (same.length > POST.maxSigns) bad.push(`too many (${same.length}) at ${a.x.toFixed(1)},${a.z.toFixed(1)}`);
+      if (same.length === POST.maxSigns && same.filter((b) => !STILL.test(b.type)).length > 1)
+        bad.push(`three with >1 moving (${same.map((b) => b.type).join('+')}) at ${a.x.toFixed(1)},${a.z.toFixed(1)}`);
       if (same.length > 1 && SOLO.test(a.type)) bad.push(`${a.type} shared at ${a.x.toFixed(1)},${a.z.toFixed(1)}`);
-      for (const b of list)
-        if (b !== a && !SIDE.test(a.type) && !SIDE.test(b.type) && Math.abs(Math.cos(a.h - b.h)) < 0.85)
+      for (const b of list) {
+        if (b === a) continue;
+        if (Math.cos(a.h - b.h) > 0.5 && WAIT.test(a.type) && PRIO.test(b.type))
+          bad.push(`${a.type} and ${b.type} together at ${a.x.toFixed(1)},${a.z.toFixed(1)}`);
+        if (!SIDE.test(a.type) && !SIDE.test(b.type) && Math.abs(Math.cos(a.h - b.h)) < 0.85)
           bad.push(`${a.type} and ${b.type} across streets at ${a.x.toFixed(1)},${a.z.toFixed(1)}`);
+      }
     }
   }
   return bad;
@@ -205,14 +214,19 @@ test('a town sign gets its own place, signs on a bridge and below it stay apart'
   assert.equal(put(post(0, 0, ['yield', 0]), above).poles.length, 2);
 });
 
-test('at most three main signs face the same way on one post, while warning, zebra and cross-street signs stay apart', () => {
+test('at most three main signs face the same way on one post, while warning, zebra, opposite priority and cross-street signs stay apart', () => {
   const four = put(
-    post(0, 0, ['yield', 0]),
-    post(0.1, 0, ['l30', 0]),
-    post(0.2, 0, ['nostop', 0]),
+    post(0, 0, ['l30', 0]),
+    post(0.1, 0, ['nostop', 0]),
+    post(0.2, 0, ['nopark', 0]),
     post(0.3, 0, ['park', 0]),
   );
   assert.equal(four.poles.length, 2);
+  assert.equal(put(post(0, 0, ['l30', 0]), post(0.1, 0, ['nostop', 0]), post(0.2, 0, ['nopark', 0])).poles.length, 1);
+  assert.equal(put(post(0, 0, ['l30', 0]), post(0.1, 0, ['mustR', 0]), post(0.2, 0, ['nostop', 0])).poles.length, 2);
+  assert.equal(put(post(0, 0, ['yield', 0]), post(0.3, 0, ['prio', 0])).poles.length, 2);
+  assert.equal(put(post(0, 0, ['stop', 0]), post(0.3, 0, ['vorfahrt', 0])).poles.length, 2);
+  assert.equal(put(post(0, 0, ['yield', 0]), post(0.3, 0, ['prio', Math.PI])).poles.length, 1);
   for (const solo of ['kinder', 'zebra']) {
     assert.equal(put(post(0, 0, [solo, 0]), post(0.3, 0, ['l30', 0])).poles.length, 2);
     assert.equal(put(post(0, 0, [solo, 0]), post(0.3, 0, ['noentry', Math.PI])).poles.length, 1);

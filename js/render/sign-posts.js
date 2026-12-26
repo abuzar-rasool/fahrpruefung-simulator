@@ -19,6 +19,9 @@ const NAME = /^sn:/;
 const PLATE = /^zz/;
 const AUX = /^(zz|sn:|hs:)/;
 const SIDE = /^(zz|sn:|hs:|ow_)/;
+const WAIT = /^(stop|yield)$/;
+const PRIO = /^(prio|vorfahrt)$/;
+const STILL = /^(nostop|nopark|park|halt)$/;
 const FIRST = /^(stop|yield|prio|vorfahrt)/;
 
 const rank = (signs) => (signs.some((s) => FIRST.test(s.type)) ? 0 : NAME.test(signs[0].type) ? 2 : 1);
@@ -61,6 +64,7 @@ export const canShare = (a, b) => {
   if (c <= POST.opposite) return true;
   if (TOWN.test(a.type) || TOWN.test(b.type)) return false;
   if (!SIDE.test(a.type) && !SIDE.test(b.type) && c < 0.85) return false;
+  if ((WAIT.test(a.type) && PRIO.test(b.type)) || (PRIO.test(a.type) && WAIT.test(b.type))) return false;
   return AUX.test(a.type) || AUX.test(b.type) || (!SOLO.test(a.type) && !SOLO.test(b.type)) || sameSign(a, b);
 };
 
@@ -70,7 +74,11 @@ export function joinPost(existing, added, limit = POST.top) {
   const fresh = extra.length && added.some((sign) => PLATE.test(sign.type)) ? added : extra;
   if (fresh.some((a) => known.some((b) => !canShare(a, b)))) return null;
   const main = [...known, ...fresh].filter((s) => !AUX.test(s.type));
-  if (main.some((a) => main.filter((b) => facing(a, b) > 0.5).length > POST.maxSigns)) return null;
+  for (const a of main) {
+    const same = main.filter((b) => facing(a, b) > 0.5);
+    if (same.length > POST.maxSigns) return null;
+    if (same.length === POST.maxSigns && same.filter((b) => !STILL.test(b.type)).length > 1) return null;
+  }
   const groups = fresh.length ? [...existing, fresh] : existing;
   const signs = stacked(groups);
   return postTop(signs) > limit ? null : { fresh, groups, signs };

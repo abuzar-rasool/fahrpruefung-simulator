@@ -137,7 +137,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       posts.push({ pole, signs: [] });
     }
     posts.at(-1)?.signs.push(sign);
-    const plate = { type, x, z, h, lo: height - hh, hi: height + hh, w, baseY, eyes };
+    const plate = { type, x, z, h, lo: height - hh, hi: height + hh, w, baseY, eyes, post: posts.at(-1) };
     plates.push(plate);
     keepInView(plate);
     return hh * 2;
@@ -256,9 +256,19 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     });
   }
   function groupStretch() {
+    const waits = new Map();
+    for (const q of queue)
+      if (/^(yield|stop)$/.test(q.list[0])) {
+        const k = `${q.e.id}|${q.idx}`;
+        (waits.get(k) || waits.set(k, []).get(k)).push(q.s);
+      }
+    const active = queue.filter((q) => {
+      if (q.real || q.fromEnd || q.list[0] !== 'prio') return true;
+      return !(waits.get(`${q.e.id}|${q.idx}`) || []).some((s) => Math.abs(s - q.s) < 15);
+    });
     const byKerb = new Map();
     const groups = [];
-    for (const spec of [...queue].sort((a, b) => a.rank - b.rank)) {
+    for (const spec of [...active].sort((a, b) => a.rank - b.rank)) {
       const key = `${spec.e.id}|${spec.kerb}|${spec.extra}`;
       const bucket = byKerb.get(key) || [];
       let merged = false;
@@ -339,9 +349,20 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     const conflicts = (at) => {
       const mine = buildMine(at);
       const count = (list, test) => list.reduce((sum, item) => sum + (test(item) ? 1 : 0), 0);
+      const near = platesNear(at.x, at.z);
+      const fitCache = new Map();
+      const canMerge = (post) => {
+        if (!post) return false;
+        if (!fitCache.has(post)) fitCache.set(post, !!joinPost([post.signs], mine));
+        return fitCache.get(post);
+      };
       return (
         count(posters, (B) => Math.hypot(B.x - at.x, B.z - at.z) < 1.5 || mine.some((A) => !signView(A, B))) +
-        count(platesNear(at.x, at.z), (B) => mine.some((A) => !signView(A, B) || !signView(B, A)))
+        count(near, (B) => {
+          if (Math.abs((B.baseY || 0) - at.y) <= POST.level && Math.hypot(B.x - at.x, B.z - at.z) < POST.apart)
+            return !canMerge(B.post);
+          return mine.some((A) => !signView(A, B) || !signView(B, A));
+        })
       );
     };
     const reach = !e.oneway && left ? PAIR_REACH : SEARCH_REACH;
