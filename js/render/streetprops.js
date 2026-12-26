@@ -3,6 +3,7 @@ import { clamp, mulberry32 } from '../core/util.js';
 import { bayDepth } from '../core/bays.js';
 import { heightAt } from '../core/levels.js';
 import { RB, cityFacts, groupOf, leftArrow } from '../core/map.js';
+import { barrierAt, motorwaysOf } from '../core/motorway.js';
 import { TRAM, nearTrack, tramways } from '../core/tramways.js';
 import { CW } from '../core/carriageway.js';
 import { closureSigns } from '../core/closures.js';
@@ -105,7 +106,21 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   const lost = new Map();
   const roads = roadIndex(M);
   const tracks = tramways(M, cityFacts());
-  const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR && !nearTrack(tracks, at.x, at.z, TRAM_CLEAR);
+  const motorways = motorwaysOf(M.edgeList).map((e) => ({ e, boxes: e.poly.boxes(), profile: profiles?.get(e) }));
+  const nearBarrier = (at) => {
+    for (const { e, boxes, profile } of motorways) {
+      if (at.x < e.bb[0] - 4 || at.x > e.bb[1] + 4 || at.z < e.bb[2] - 4 || at.z > e.bb[3] + 4) continue;
+      const pr = e.poly.project(at.x, at.z, boxes, e.hw + 4);
+      if (pr.s <= 0 || pr.s >= e.len || pr.d > -e.hw) continue;
+      const y = profile ? heightAt(profile, pr.s) : 0;
+      if (Math.abs((at.y || 0) - y) > 1.8) continue;
+      const b = barrierAt(e, pr.s);
+      if (b.stands && Math.abs(pr.d + e.hw + b.room) < 0.5) return true;
+    }
+    return false;
+  };
+  const clear = (at) =>
+    roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR && !nearTrack(tracks, at.x, at.z, TRAM_CLEAR) && !nearBarrier(at);
   const real = { drawn: 0, hidden: 0 };
   const plateGrid = new Map();
   let tag = {};
@@ -365,40 +380,48 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         })
       );
     };
-    const reach = !e.oneway && left ? PAIR_REACH : SEARCH_REACH;
-    const distWeight = anchor.real ? 4 : 1;
-    const spots = [];
-    for (let k = 0; k * SEARCH_STEP <= reach; k++)
-      for (const way of k ? [1, -1] : [1]) {
-        const d = dist + way * k * SEARCH_STEP;
-        if (d < 0 && k) continue;
-        for (const more of [0, 0.5, 1, 1.5, 2, 2.5])
-          spots.push([k * SEARCH_STEP * distWeight + more * 6, d, more, false]);
-        if (e.oneway) spots.push([k * SEARCH_STEP * distWeight + 30, d, 0, true]);
-      }
-    spots.sort((a, b) => a[0] - b[0]);
+    const crowdAt = (q) =>
+      CROWD_COST *
+      platesNear(q.x, q.z).filter((B) => {
+        if (B.type === 'signal' || Math.abs((B.baseY || 0) - q.y) > 1.5) return false;
+        const g = Math.hypot(B.x - q.x, B.z - q.z);
+        return g > POST.apart && g < GROUP_GAP;
+      }).length;
+    const first = spot(dist, 0);
     let best = Infinity;
     let bestHidden = 0;
     let bestShift = 0;
     let at = null;
-    for (const [cost, d, more, flip] of spots) {
-      if (cost >= best) break;
-      const q = spot(d, more, flip);
-      if (!clear(q)) continue;
-      const crowd =
-        CROWD_COST *
-        platesNear(q.x, q.z).filter((B) => {
-          if (B.type === 'signal' || Math.abs((B.baseY || 0) - q.y) > 1.5) return false;
-          const g = Math.hypot(B.x - q.x, B.z - q.z);
-          return g > POST.apart && g < GROUP_GAP;
-        }).length;
-      const hidden = conflicts(q);
-      const total = cost + CONFLICT_COST * hidden + crowd;
-      if (total < best) {
-        best = total;
-        bestHidden = hidden;
-        bestShift = cost;
-        at = q;
+    if (clear(first)) {
+      bestHidden = conflicts(first);
+      best = CONFLICT_COST * bestHidden + crowdAt(first);
+      at = first;
+    }
+    if (best > 0) {
+      const reach = !e.oneway && left ? PAIR_REACH : SEARCH_REACH;
+      const distWeight = anchor.real ? 4 : 1;
+      const spots = [];
+      for (let k = 0; k * SEARCH_STEP <= reach; k++)
+        for (const way of k ? [1, -1] : [1]) {
+          const d = dist + way * k * SEARCH_STEP;
+          if (d < 0 && k) continue;
+          for (const more of [0, 0.5, 1, 1.5, 2, 2.5])
+            if (k || more) spots.push([k * SEARCH_STEP * distWeight + more * 6, d, more, false]);
+          if (e.oneway) spots.push([k * SEARCH_STEP * distWeight + 30, d, 0, true]);
+        }
+      spots.sort((a, b) => a[0] - b[0]);
+      for (const [cost, d, more, flip] of spots) {
+        if (cost >= best) break;
+        const q = spot(d, more, flip);
+        if (!clear(q)) continue;
+        const hidden = conflicts(q);
+        const total = cost + CONFLICT_COST * hidden + crowdAt(q);
+        if (total < best) {
+          best = total;
+          bestHidden = hidden;
+          bestShift = cost;
+          at = q;
+        }
       }
     }
     if (at) {

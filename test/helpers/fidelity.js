@@ -378,6 +378,11 @@ export const CITY_METRICS = {
     better: 'higher',
     what: 'length of advisory cycle lanes, told apart from the lanes that are for cyclists only',
   },
+  'lanes.placed': {
+    unit: 'm',
+    better: 'higher',
+    what: 'length of the Autobahn whose lanes do not lie in the middle of the mapped line, as OSM says',
+  },
   'lamps.lit': { unit: 'm', better: 'higher', what: 'length of the streets that are lit at night by OSM' },
   'lamps.dark': { unit: 'm', better: 'higher', what: 'length of the streets that have no lamps by OSM' },
   'turns.banned': {
@@ -488,10 +493,16 @@ const pointsAtStreet = (C, kind, nearestGame, reach) =>
   (C.streetPoints || []).filter(([k, x, z]) => k === kind && nearestGame(x, z, reach)).length;
 
 const metres = (e) => samples(e.p).reduce((sum, s) => sum + s.len, 0);
-const litMetres = (C, edges, name) => {
-  const on = new Set(C.lit?.[name]);
+const metresOn = (edges, indices) => {
+  const on = new Set(indices);
   return edges.filter((e) => on.has(e.i)).reduce((sum, e) => sum + metres(e), 0);
 };
+const litMetres = (C, edges, name) => metresOn(edges, C.lit?.[name]);
+const placedMetres = (C, edges) =>
+  metresOn(
+    edges,
+    (C.placements || []).map(([i]) => i),
+  );
 const advisoryMetres = (C, edges) => {
   const byIndex = new Map(edges.map((e) => [e.i, e]));
   return (C.advisory || []).reduce(
@@ -570,6 +581,7 @@ export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
       'crossings.signals': (C.signalCrossings || []).filter(([x, z]) => nearestGame(x, z, 3)).length,
       'stops.atStreet': pointsAtStreet(C, 'bus', nearestGame, 12),
       'lanes.advisory': advisoryMetres(C, edges),
+      'lanes.placed': placedMetres(C, edges),
       'lamps.lit': litMetres(C, edges, 'yes'),
       'lamps.dark': litMetres(C, edges, 'no'),
       'turns.banned': (C.bans || []).length,

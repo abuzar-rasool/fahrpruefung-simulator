@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = path.join(import.meta.dirname, '..');
-const E2E = path.join(ROOT, 'test', 'e2e');
-export const TIMES_FILE = path.join(E2E, 'durations.json');
+const E2E = path.join(import.meta.dirname, '..', 'test', 'e2e');
+const LONG_FILE = 90;
 
 export function e2eFiles() {
   return fs
@@ -12,45 +11,33 @@ export function e2eFiles() {
     .sort();
 }
 
-export function readTimes() {
-  return JSON.parse(fs.readFileSync(TIMES_FILE, 'utf8'));
-}
+const readJson = (name) => JSON.parse(fs.readFileSync(path.join(E2E, name), 'utf8'));
+export const timesFile = (name, plain) => `${plain ? '' : 'drawn-'}${name}.json`;
+export const readTimes = (plain = true) => readJson(timesFile('durations', plain));
+export const titleTimes = (plain = true) => readJson(timesFile('title-durations', plain));
 
-export function planShards(files, times, count, unknown = null) {
-  const known = files.filter((f) => f in times).map((f) => times[f]);
-  const guess = unknown ?? (known.length ? Math.max(...known) : 60);
-  const cost = (f) => (f in times ? times[f] : guess);
-  const shards = Array.from({ length: count }, () => ({ seconds: 0, files: [] }));
-  const byCost = [...files].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
-  for (const f of byCost) {
+export function planShards(parts, count) {
+  const shards = Array.from({ length: count }, () => ({ seconds: 0, parts: [] }));
+  for (const part of parts.toSorted((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))) {
     const lightest = shards.reduce((a, b) => (b.seconds < a.seconds ? b : a));
-    lightest.files.push(f);
-    lightest.seconds += cost(f);
+    lightest.parts.push(part);
+    lightest.seconds += part.seconds;
   }
-  for (const s of shards) s.files.sort();
   return shards;
 }
 
-function main() {
-  const [arg = ''] = process.argv.slice(2);
-  const m = arg.match(/^(\d+)\/(\d+)$/);
-  const count = m ? Number(m[2]) : Number(arg);
-  if (!(count >= 1)) {
-    console.error('usage: node tools/e2e_shards.js <index>/<count>   (files of one shard)');
-    console.error('       node tools/e2e_shards.js <count>           (the whole plan)');
-    process.exit(2);
-  }
-  const shards = planShards(e2eFiles(), readTimes(), count);
-  if (!m) {
-    shards.forEach((s, i) => console.log(`${i + 1}/${count}  ~${Math.round(s.seconds)} s  ${s.files.join(' ')}`));
-    return;
-  }
-  const index = Number(m[1]);
-  if (index < 1 || index > count) {
-    console.error(`shard ${index} is not between 1 and ${count}`);
-    process.exit(2);
-  }
-  console.log(shards[index - 1].files.map((f) => path.join('test', 'e2e', f)).join(' '));
+export function splitFiles(files, times, titles, guess) {
+  return files.flatMap((file) => {
+    const seconds = times[file] ?? guess;
+    const known = Object.entries(titles[file] ?? {}).map(([title, time]) => ({ name: title, seconds: time }));
+    const sum = known.reduce((total, title) => total + title.seconds, 0);
+    const count = Math.min(known.length, Math.ceil(sum / LONG_FILE));
+    if (count < 2) return [{ name: file, seconds, skip: [] }];
+    const shards = planShards(known, count);
+    return shards.map((shard) => ({
+      name: file,
+      seconds: shard.seconds,
+      skip: shards.filter((other) => other !== shard).flatMap((other) => other.parts.map((part) => part.name)),
+    }));
+  });
 }
-
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) main();

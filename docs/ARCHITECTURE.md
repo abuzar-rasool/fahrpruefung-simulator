@@ -297,6 +297,9 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
   drives on when the learner stands at least 1.2 m from the middle of its way there (`ROLL.beside`), which is 0.3 m beside a car. Else it
   brakes. Roundabouts have their own rule. `node tools/priority_meetings.js [town]` counts how often the others brake, and whether they still
   brake when the learner takes their way.
+- **The others guess the way of the learner** from the signal (`updatePlayerNav`). A signal for a lane or fork that the examiner asked for behind
+  the junction does not count (`P.asked`, from `askedAhead` in `js/sim/examiner.js`): then the others expect the learner to go straight on until
+  the car really turns.
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
 - **A car in a junction that meets the learner** follows both ways with the outline of both cars (`metresToLearner` in `js/sim/traffic.js`).

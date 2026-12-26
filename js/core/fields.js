@@ -7,7 +7,7 @@ export const STREET_FIELDS = blank(
     'nb poly len band hw tl bb vcap trimA trimB core lanes lane blane isl lowered drives msigns perDay levels short',
     'pk turns markings zebra zebraNear median slip bus dead realAt mid cut sign30 ring vb carSlots fstr private',
     'riders cond noThrough closure narrow res laneEnd bay inJx exit lot centre bikeStreet cf school temp rail walkBlocks dbl',
-    'advisory solids gaps outside maybeOutside lit surface bumps counterLane',
+    'advisory solids gaps leftEdge barrier outside maybeOutside lit surface bumps counterLane',
   ].join(' '),
 );
 
@@ -49,7 +49,7 @@ export const PLAYER_FIELDS = blank(
     'apNode apConn conn jn horn indArm indTurn rpm gearNo shiftT shiftDuration driveForce acc thrEff steerT steerDir steerAhead',
     'lookYaw lookPitch lookT lookKey lookKeyT lookBack clutch clEng mg stalled stallN restartT abs brakeDec pitch',
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook demo gearDenied movedAt lv apDist inTL dir lat ln es',
-    'fwd s wantOut lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
+    'fwd s wantOut asked lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
     'lookEvLast lookHeld lookShown lookLasts lookSlow lookShort lookAgain steadyT steadyLeft haz wreck pairT pairIdle',
   ].join(' '),
 );

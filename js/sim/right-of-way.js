@@ -18,14 +18,18 @@ export function brakesHardFor(W, P) {
   return W.v > MOVES && W.acc < -hardFor(W);
 }
 
-export function noteForced(P, isExcused) {
+export function noteForced(P, isExcused, nodeOf = null) {
   for (const W of TR.veh) {
     if (P.v < 1) Object.assign(W, { forced: null, hardFrom: null });
-    if (brakesHardFor(W, P) && !isExcused(W)) W.hardFrom ??= TR.time;
+    const brakes = brakesHardFor(W, P) && !isExcused(W);
+    if (brakes) W.hardFrom ??= TR.time;
     else if (W.brakesFor !== P) W.hardFrom = null;
     const hard = W.hardFrom != null && TR.time - W.hardFrom >= (W.waitsForLearner ? LASTS.atLine : LASTS.ahead);
-    if (hard) W.forced = { t: TR.time, atLine: W.waitsForLearner, inside: !!P.jx };
-    else if (hadToBrake(W) && W.brakesFor === P) W.forced.t = TR.time;
+    if (hard && (brakes || !hadToBrake(W))) {
+      const node = nodeOf ? nodeOf(W) : P.jx ? P.jx.node : P.apNode;
+      const same = hadToBrake(W) && W.forced.node === node;
+      W.forced = { t: TR.time, atLine: W.waitsForLearner, inside: !!P.jx || (same && W.forced.inside), node };
+    } else if (hadToBrake(W) && W.brakesFor === P) W.forced.t = TR.time;
   }
 }
 

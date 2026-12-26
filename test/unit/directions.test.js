@@ -14,12 +14,14 @@ const wordsOf = ({ said }) => [said.de, said.en];
 
 after(closeCity);
 
-const drives = CITIES.filter((city) => city.mockTest).flatMap((city) =>
-  [1, 2].flatMap((seed) => {
-    useRoute(city, seed);
-    return listenToRoute().map((drive) => ({ ...drive, name: `${city.id} ${seed}` }));
-  }),
-);
+const listen = (options) =>
+  CITIES.filter((city) => city.mockTest).flatMap((city) =>
+    [1, 2].flatMap((seed) => {
+      useRoute(city, seed);
+      return listenToRoute(options).map((drive) => ({ ...drive, name: `${city.id} ${seed}` }));
+    }),
+  );
+const drives = listen();
 
 function secondsLeft(turns, turn) {
   const words = wordsOf(turn.call);
@@ -88,4 +90,11 @@ test('the examiner knows how long a direction takes to say', () => {
     const wrong = spokenSeconds(words) - recordedSeconds(words);
     assert.ok(wrong > -0.5 && wrong < 1.2, `${words[0]}: ${wrong.toFixed(1)} s`);
   }
+});
+
+test('a learner who signals as soon as the direction is over gets no fault for it', () => {
+  const wrong = listen({ signalsAtOnce: true }).flatMap(({ name, faults }) =>
+    faults.filter((f) => /^ind/.test(f.code)).map((f) => `${name} ${f.road}: ${f.en}`),
+  );
+  assert.deepEqual(wrong, []);
 });
