@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **No map in practice.** The screen in the car now shows the time and the radio, as in the mock test. Listen and find the street yourself.
+- **Free roam map without a blue line.** The line looked like a route, but it was only the street you were on.
+
 ### Fixed
 - **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
 - **Brake at the junction before.** You no longer get a right-of-way mistake at one junction because a car braked for you at the junction before.
@@ -14,6 +18,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Clear direction behind two junctions.** The examiner no longer says "at the next junction" when you cannot turn that way there. They now say "the next available turn".
 
 ### Kurz auf Deutsch
+- **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
+- **Karte beim freien Fahren ohne blaue Linie.** Sie sah wie eine Route aus, war aber nur die Straße, auf der du gerade fährst.
 - **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
 - **Bremsen an der Kreuzung davor.** Du bekommst an einer Kreuzung keinen Vorfahrtsfehler mehr, weil ein Auto an der Kreuzung davor für dich bremsen musste.
 - **Rechtzeitig anhalten.** Es ist kein schwerer Fehler mehr, wenn du kurz vor dem Weg von jemandem anhältst, der Vorfahrt hat, zum Beispiel nach einer Kurve oder beim Linksabbiegen. Vor ihm zu fahren, zählt weiterhin.
