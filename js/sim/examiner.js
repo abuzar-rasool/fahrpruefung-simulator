@@ -826,6 +826,20 @@ const together = (first, then) => {
   return [first[0] + ' ' + de, first[1] + ' ' + en, first[2]];
 };
 const offers = (n, e, turn) => n.connMap[e.id].some((q) => !q.closed && !q.bike && q.turn === turn);
+function fitsCall(side, from) {
+  if (side === EX.laneWish?.side) return true;
+  let e = from;
+  for (const [k, st] of EX.plan.entries()) {
+    const n = MAP.nodes[st.node];
+    const c = n && connFor(n, e, st.out, EX.plan[k + 1]?.out);
+    if (!c) return false;
+    const turn = signalSide(c) || forkSide(n, e, c);
+    if (turn) return turn === side && st.calledAt != null;
+    if (ringPart(c) || n.type === 'roundabout' || offers(n, e, sideEn(side))) return false;
+    e = c.out;
+  }
+  return false;
+}
 const showsRoad = (n, e, turn) => {
   const { d } = n.armOf[e.id];
   const side = turn === 'right' ? 1 : -1;
@@ -4576,6 +4590,7 @@ export function exStep(dt, frame) {
     EX.indDistSide = P.ind;
   }
   if (P.jx || (P.e && P.e.narrow && abz == null) || EX.task || !EX.started || EX.t - EX.ab.lcT < 1) EX.indDist = 0;
+  if (P.ind && P.e && fitsCall(P.ind, P.e)) EX.indDist = 0;
   if (P.ind && P.v > 3 && EX.indDist > (abz != null ? 450 : 170) && !(P.apNode && P.apDist < 70)) {
     EX.indDist = 0;
     exFault(

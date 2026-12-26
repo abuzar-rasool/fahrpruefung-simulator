@@ -354,3 +354,24 @@ test('the way to the Autobahn is called before a bend of the road when the stree
   const calls = listen('q2681', 'Q868', 'q2410', { lane: 1, speed: 60, to: 5, next });
   assert.ok(calls.some((q) => /Autobahn/.test(q.de)));
 });
+
+test('a signal for the called turn is a forgotten indicator only after the turn, one on the wrong side always', () => {
+  useTown('paderborn');
+  const c = wayTo('q2823', 'Q1791', 'q2821');
+  const forgotten = () => EX.faults.filter((f) => f.code === 'indon').length;
+  const approach = (ind) => {
+    const [call] = listen('q2823', 'Q1791', 'q2821', { speed: 100, from: 340, to: 1, ind });
+    assert.equal(call.en, 'At the next junction, turn left.');
+    return forgotten();
+  };
+  assert.equal(approach(1), 1);
+  assert.equal(approach(-1), 0);
+  for (const line of [c.poly, c.out.lane[c.outIdx]])
+    for (let s = 0; s < Math.min(line.len, 220); s += ms(30) * DT) {
+      moveTo(line, s, ms(30));
+      updatePlayerNav(P);
+      exStep(DT);
+    }
+  assert.equal(P.e, c.out);
+  assert.equal(forgotten(), 1);
+});
