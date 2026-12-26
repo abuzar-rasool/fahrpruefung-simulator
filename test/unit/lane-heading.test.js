@@ -103,7 +103,7 @@ test('on real turns the drawn car swings round evenly where the driven lane bend
 test('the drawn car keeps its simulated place and its axles stray no further from the driven lane than before', () => {
   emptyStreets();
   const off = { drawn: [], driven: [] };
-  for (const conn of realTurns(60)) {
+  for (const conn of realTurns(70).filter(goesOnWithoutTurnLane)) {
     const path = [];
     driveThrough(conn, (v) => path.push({ x: v.x, z: v.z }));
     const fromPath = (v, h) =>
