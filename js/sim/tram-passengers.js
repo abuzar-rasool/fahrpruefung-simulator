@@ -62,6 +62,7 @@ export function callPassengers(t, q, rng) {
     const at = s + (rng() - 0.5) * 2 * PLAN.spread;
     if (at < q.e.trimA + 1 || at > q.e.len - q.e.trimB - 1) continue;
     const p = person(q.e, at, rng, side);
+    if (!unseen(TR.player, p.x, p.z)) continue;
     t.passengers.push(p);
     TR.peds.push(p);
   }

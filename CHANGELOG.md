@@ -28,6 +28,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars behind a short street.** In the practice town, other cars see you in time behind a very short street. They no longer brake hard there, and you no longer get a give-way mistake for it.
 - **Joining the Autobahn.** While you are still slow after joining, fast cars stay in the left lane. They no longer move in behind you and brake hard. The demo drive finds a gap when it had to stop at the end of the acceleration lane.
 - **Signal for a lane or fork behind a junction.** Oncoming cars no longer brake hard because they think that you turn at this junction. You get no mistake for this signal when the examiner asked for it.
+- **People at tram stops.** Waiting passengers no longer appear out of nowhere at the edge of your view.
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Known faults
@@ -53,6 +54,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Autos hinter einer kurzen Straße.** In der Übungsstadt sehen dich andere Autos hinter einer sehr kurzen Straße rechtzeitig. Sie bremsen dort nicht mehr stark, und du bekommst dafür keinen Vorfahrtsfehler mehr.
 - **Auffahren auf die Autobahn.** Bist du nach dem Einfädeln noch langsam, bleiben schnelle Autos links. Sie wechseln nicht mehr hinter dich und bremsen dann stark. Die Demofahrt findet eine Lücke, wenn sie am Ende des Beschleunigungsstreifens halten musste.
 - **Blinken für Fahrstreifen oder Gabelung hinter einer Kreuzung.** Der Gegenverkehr bremst nicht mehr stark, weil er denkt, dass du an dieser Kreuzung abbiegst. Hat der Prüfer es angesagt, ist dieses Blinken kein Fehler.
+- **Leute an der Straßenbahnhaltestelle.** Wartende Fahrgäste tauchen nicht mehr plötzlich am Rand deines Blickfelds auf.
 - **Startseite auf dem Handy.** Ein schneller Tipp auf eine Antwort zählt immer. Vorher bewegte sich die Seite noch, und der Tipp ging daneben oder traf die andere Antwort.
 - **Bekannte Fehler.** Auf der Autobahn in Offenbach und Frankfurt steht an manchen Stellen noch eine Leitplanke im linken Fahrstreifen. Wo sich eine Straße teilt und in sehr kurzen Straßen können sich zwei Autos berühren. In der Demofahrt springt das Auto an der Autobahnausfahrt etwa 10 Meter nach vorn. Fährst du selbst, passiert das nicht.
 
