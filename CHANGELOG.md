@@ -10,11 +10,15 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Hazard lights at the last moment.** If a bus switches them on when it is too late for you to brake, you no longer get a mistake.
+- **Houses come after a bad connection.** When a download failed once, some streets stayed without houses, lamps and trees. Now the game asks again.
+- **Road at the end of the map.** When the game puts you back on a street far away, the road is there as soon as its map is loaded.
 
 ### Kurz auf Deutsch
 - **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
 - **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
 - **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
+- **Häuser kommen auch bei schlechter Verbindung.** Schlug ein Download einmal fehl, blieben manche Straßen ohne Häuser, Laternen und Bäume. Jetzt fragt das Spiel noch einmal.
+- **Straße am Ende der Karte.** Setzt dich das Spiel auf eine weit entfernte Straße zurück, ist die Fahrbahn da, sobald ihre Karte geladen ist.
 
 ## 2.7.0 (2026-12-26)
 
