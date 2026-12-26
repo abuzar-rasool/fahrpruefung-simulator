@@ -494,6 +494,12 @@ Small real towns use `scenery.js`. The rules for where scenery may stand are in 
 - `fahrsimQuality` stores the level for a week for this renderer, chip and window size.
 - **Never use `DynamicDrawUsage`:** WebGPU then uploads the whole buffer in every render. Set the update range and `needsUpdate` once per frame.
 
+## Driver's view
+
+`driverView` (`js/render/driver-view.js`) gives seat height, seat position and angle. The angle follows the shape of the window. In `SIM.opt`
+these three are `null` until the player moves the slider, so a new default reaches everybody who never chose a value. A shoulder check always
+looks from `CAR.eye`: with the seat further back, the door pillar would hide a cyclist.
+
 ## Loading screen, first visit and menus
 
 - **Loading screen.** `public/boot.js` is a classic script, so it runs before any module. It keeps its own list of names (`REAL`). The picture

@@ -49,6 +49,30 @@ test('the demonstration shows its looks: the view turns for mirror and shoulder 
   await g.page.context().close();
 });
 
+test('a shoulder check shows the cyclist beside the car on both sides, wherever the seat is', ONE_TEST, async () => {
+  const g = await game();
+  const looks = await g.page.evaluate(() => {
+    startDrive('free');
+    SIM.state = 'frozen';
+    const from = (seatX, side) => {
+      Object.assign(SIM.opt, { seatX, seatH: null });
+      P.lookYaw = side === 'left' ? 1.45 : -1.9;
+      render();
+      camera.updateMatrixWorld(true);
+      const head = camera.position.clone().set(-0.6, 1.6, side === 'left' ? -2.2 : 2.2);
+      const { x, y, z } = carGroup.localToWorld(head).project(camera);
+      return { eye: camera.position.toArray(), seen: Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1 };
+    };
+    return ['left', 'right'].map((side) => [0, null, -0.18].map((seatX) => from(seatX, side)));
+  });
+  for (const [today, normal, farBack] of looks) {
+    assert.ok(today.seen && normal.seen && farBack.seen, 'the cyclist is in the picture');
+    for (const { eye } of [normal, farBack])
+      for (const k of [0, 1, 2]) assert.ok(Math.abs(eye[k] - today.eye[k]) < 0.002, 'the pillar comes no nearer');
+  }
+  await g.page.context().close();
+});
+
 test('after a crash, "continue" keeps the weather and the examiner announces the way again', ONE_TEST, async () => {
   const g = await game();
   const r = await g.page.evaluate(() => {

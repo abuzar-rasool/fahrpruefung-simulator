@@ -10,6 +10,7 @@ import { makeTestMark } from './test-mark.js';
 import { reachTrees } from './trees.js';
 import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
+import { driverView } from './driver-view.js';
 import { adapterName, detectGraphicsTier, warmStandIns, trafficVisibility } from './visibility.js';
 import {
   FULL,
@@ -757,21 +758,22 @@ function driverCamera(now) {
     },
     dt,
   );
-  const ex = CAR.eye[0] + o.seatX;
-  const ey = CAR.eye[1] + o.seatH;
+  const own = driverView(o, camera.aspect);
   const sR = smooth01((-lookYaw - 1.25) / 0.55);
   const sL = smooth01((lookYaw - 1.15) / 0.45);
   const sBack = smooth01((-lookYaw - 1.9) / 0.8);
-  const leanK = 1 - 0.7 * Math.max(sR, sL);
+  const turned = Math.max(sR, sL);
+  const seated = 1 - turned;
+  const leanK = 1 - 0.7 * turned;
   SIM.shPose = sR || sL ? (sR > sL ? -sR : sL) : 0;
   camera.position.set(
-    ex + (lean ? HT.leanF * leanK : 0) + sR * 0.12 + sL * 0.11,
-    ey + sR * 0.06 + sL * 0.015,
+    CAR.eye[0] + own.seatX * seated + (lean ? HT.leanF * leanK : 0) + sR * 0.12 + sL * 0.11,
+    CAR.eye[1] + own.seatH * seated + sR * 0.06 + sL * 0.015,
     CAR.eye[2] - (lean ? HT.leanX * leanK : 0) + sR * 0.28 - sL * 0.1,
   );
   camera.position.lerp(BACK_VIEW.eye, sBack);
   {
-    const ahead = o.fov + (reducedMotion() ? 0 : sR * 6 + sL * 4) + gaze.fov;
+    const ahead = own.fov + (reducedMotion() ? 0 : sR * 6 + sL * 4) + gaze.fov;
     const f = ahead + (BACK_VIEW.fov - ahead) * sBack;
     if (Math.abs(camera.fov - f) > 0.01) {
       camera.fov = f;
@@ -781,7 +783,7 @@ function driverCamera(now) {
   if (SIM.aim !== false) {
     SIM.aim = false;
     carGroup.updateMatrixWorld(true);
-    const w = carGroup.localToWorld(new THREE.Vector3(ex, ey, CAR.eye[2]));
+    const w = carGroup.localToWorld(new THREE.Vector3(CAR.eye[0] + own.seatX, CAR.eye[1] + own.seatH, CAR.eye[2]));
     for (const m of cockpit.mirrors) {
       m.pl.lookAt(w);
       m.hs.lookAt(w);
