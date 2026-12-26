@@ -17,6 +17,7 @@ const PACE = { street: 5, turn: 4.2, slows: 3.5, gains: 1.5 };
 const EMERGENCY = { brake: 6, seconds: 0.1 };
 const FIRM = { brake: 4, seconds: 0.1 };
 const LATER = [-5, 0, 5];
+const SHORT = { street: 20, later: [5, 10], brake: 3, seconds: 0.1 };
 const FOLLOWS = { pace: 6, apart: [8, 10, 12], before: 2, seconds: 2, lane: 50 };
 
 const laneInto = (c) => c.appr || c.lead || c.in.lane[c.inIdx];
@@ -51,6 +52,13 @@ function meetings() {
     });
 }
 
+function throughShortStreets() {
+  const ways = MAP.nodeList.flatMap(({ conns }) => conns.filter((c) => isOpen(c) && c.turn === 'straight'));
+  const isShort = ({ out, outIdx }) => out.lane[outIdx]?.len < SHORT.street;
+  const fromOtherEnd = (own) => (car) => car.out === own.out && car.outIdx !== own.outIdx && car.node !== own.node;
+  return ways.filter(isShort).flatMap((own) => ways.filter(fromOtherEnd(own)).map((car) => ({ car, own })));
+}
+
 function carComing(way, metres) {
   const lane = laneInto(way);
   const w = Object.assign(mkVeh('car'), { aggr: false, v0f: 0.9 });
@@ -79,7 +87,7 @@ function meet({ car, own }, { left = 0, later = 0, stops = false }) {
   P.ind = signalSide(own);
   const w = carComing(car, start + later);
   Object.assign(TR, { density: 0, veh: [w] });
-  const seen = { waited: 0, emergency: 0, firm: 0, stood: 0, touched: null, through: false };
+  const seen = { waited: 0, early: 0, emergency: 0, firm: 0, stood: 0, touched: null, through: false };
   let way = -start;
   let v = PACE.street;
   const wanted = () => {
@@ -95,6 +103,7 @@ function meet({ car, own }, { left = 0, later = 0, stops = false }) {
     stepVeh(w, DT);
     if (contactTime(P, w) < Infinity) seen.touched ??= w.v;
     if (w.next && w.v < 0.5) seen.waited += DT;
+    if (P.jx?.node === own.node && w.conn === car && w.acc < -SHORT.brake) seen.early += DT;
     if (w.conn && w.v > 0.3) {
       if (w.acc < -EMERGENCY.brake) seen.emergency += DT;
       if (w.acc < -FIRM.brake) seen.firm += DT;
@@ -141,6 +150,8 @@ const found = {
   nervous: [],
   followed: 0,
   looksBack: [],
+  oncoming: 0,
+  alarmed: [],
 };
 const at = (id, { car, own }, more) => `${id}: car ${car.id}, learner ${own.id}, ${more}`;
 
@@ -178,6 +189,14 @@ function crossTheWay(id, places) {
     }
 }
 
+function comeTheOtherWay(id, places) {
+  for (const place of places)
+    for (const later of SHORT.later) {
+      found.oncoming++;
+      if (meet(place, { later }).early > SHORT.seconds) found.alarmed.push(at(id, place, `${later} m later`));
+    }
+}
+
 function followSomebody(id) {
   const long = ({ out, outIdx }) => out.lane[outIdx]?.len > FOLLOWS.lane;
   const ways = MAP.nodeList.flatMap(({ conns }) => conns.filter((own) => isOpen(own) && long(own)));
@@ -198,6 +217,7 @@ test.before(() => {
     passInTheMouth(id, [...evenly(beside, PLACES), ...narrow]);
     stopAtTheLine(id, narrow);
     crossTheWay(id, evenly(all.filter(crosses), PLACES / 2));
+    comeTheOtherWay(id, evenly(throughShortStreets(), PLACES));
     followSomebody(id);
   }
 });
@@ -230,6 +250,11 @@ test('a car stops for a learner who pulls out in front of it, and seldom stands 
 test('a car drives on calmly while the learner rolls up to the line and stops there', () => {
   assert.deepEqual(found.nervous, []);
   assert.ok(found.stopped > 100, `only ${found.stopped} meetings`);
+});
+
+test('a car drives on calmly when the learner enters a very short street from its other end', () => {
+  assert.deepEqual(found.alarmed, []);
+  assert.ok(found.oncoming > 200, `only ${found.oncoming} meetings`);
 });
 
 test('a car does not brake at the end of a junction for the learner who follows it', () => {

@@ -476,9 +476,10 @@ function learnerMoving(P, seconds) {
 }
 const LEARNER_WAY = { off: 0.5, step: 0.5, seconds: 3, metres: 20, brake: 3.5, late: 3, stands: 0.3, axle: 1 };
 const learnerAt = (P) => (P.conn ? Math.max(0, P.s) : -P.apDist - P.len / 2);
+const exitLane = (c) => c.out.lane[c.outIdx] || counterLane(c.out);
 function alongWay(c, s) {
   const lane = c.appr || c.lead || c.in.lane[c.inIdx];
-  const exit = c.out.lane[c.outIdx] || counterLane(c.out);
+  const exit = exitLane(c);
   const { len } = c.poly;
   const at = (m) => {
     if (m < 0) return lane.at(Math.max(0, lane.len + m));
@@ -496,7 +497,10 @@ function learnerWay(P) {
 function learnerAfter(P, metres, way = P.conn) {
   const { x, z, h, len, wid } = P;
   if (!way) return { x: x + Math.cos(h) * metres, z: z + Math.sin(h) * metres, h, len, wid };
-  const [now, then] = [0, metres].map((far) => alongWay(way, learnerAt(P) + far));
+  const from = learnerAt(P);
+  const nextLine = way.poly.len + exitLane(way).len - len / 2;
+  const to = Math.min(from + metres, Math.max(from, nextLine));
+  const [now, then] = [from, to].map((s) => alongWay(way, s));
   const [dx, dz] = [x - now.x, z - now.z];
   const left = dx * now.dz - dz * now.dx;
   const on = dx * now.dx + dz * now.dz;
