@@ -204,8 +204,8 @@ const readPictures = () => {
   };
 };
 
-const lightOfTheRoad = async ([id, weather]) => {
-  setWeather('tag', weather);
+const lightOfTheRoad = async ([id, weather, time = 'tag']) => {
+  setWeather(time, weather);
   const lightAt = await drawOnly((o) => o.name.startsWith('sheet_'));
   const { poly, hw } = MAP.edges[id];
   const from = poly.project(P.x, P.z).s;
@@ -290,6 +290,21 @@ for (const [name, option] of [
       assert.deepEqual(g.errors, []);
     },
   );
+
+  test(`${name}: at night the street lamps light the pavement`, { timeout: 300000 }, async (t) => {
+    if (!option && !(await game.hasWebGPU())) return t.skip('No WebGPU adapter on this device');
+    const g = await game('?town=offenbach&city=1&route=exam&time=nacht&weather=klar&nointro&seed=7&mute' + option);
+    await g.page.evaluate(readPictures);
+    const street = await g.page.evaluate(standOnAStraightStreet);
+    await g.page.waitForFunction((from) => SIM.frame > from + 120, await g.page.evaluate(() => SIM.frame));
+    const lit = await g.page.evaluate(lightOfTheRoad, [street, 'klar', 'nacht']);
+    await g.page.evaluate(() => envStreamLamps([]));
+    await g.page.waitForFunction((from) => SIM.frame > from + 120, await g.page.evaluate(() => SIM.frame));
+    const dark = await g.page.evaluate(lightOfTheRoad, [street, 'klar', 'nacht']);
+    const seen = JSON.stringify({ lit: lit.pavement, dark: dark.pavement });
+    assert.ok(lit.pavement > 2 * dark.pavement, `the lamps do not light the pavement, ${seen}`);
+    assert.deepEqual(g.errors, []);
+  });
 
   test(
     `${name}: a pale sign under a lamp and in the headlights is as easy to read as by day`,

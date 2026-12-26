@@ -6,6 +6,7 @@ export function patientPipelines(renderer) {
   const create = backend.createRenderPipeline;
   const drawObject = renderer._renderObjectDirect;
   const waiting = new Set();
+  let open = false;
   let patient = false;
   let left = Infinity;
   let made = 0;
@@ -23,7 +24,7 @@ export function patientPipelines(renderer) {
     }
   };
   renderer._renderObjectDirect = function (object, material, scene, camera, lights, group, clipping, pass) {
-    if (left === Infinity) return drawObject.apply(this, arguments);
+    if (!patient || left === Infinity) return drawObject.apply(this, arguments);
     const wanted = this._objects.get(
       object,
       material,
@@ -45,14 +46,23 @@ export function patientPipelines(renderer) {
   };
   return {
     draw(picture, longest = SHADER_STEP_MS) {
-      patient = true;
+      open = true;
       left = longest;
       missing = 0;
       try {
         picture();
       } finally {
-        patient = false;
+        open = false;
         left = Infinity;
+      }
+    },
+    everyPicture(paint) {
+      const before = patient;
+      patient = open;
+      try {
+        paint();
+      } finally {
+        patient = before;
       }
     },
     async drawUntilReady(picture, longest, tell, most = 6) {
@@ -104,4 +114,7 @@ export function* measuring(scene) {
     yield;
   }
 }
-export const impatient = { draw: (picture, longest = Infinity) => longest && picture() };
+export const impatient = {
+  draw: (picture, longest = Infinity) => longest && picture(),
+  everyPicture: (paint) => paint(),
+};
