@@ -3,6 +3,7 @@ import { addAll } from '../core/util.js';
 
 export const POST = {
   apart: 1,
+  maxSigns: 3,
   top: 4.3,
   tight: 5.2,
   gap: 0.03,
@@ -11,10 +12,13 @@ export const POST = {
   opposite: -0.9,
   steps: [1.5, 3, 4.5, 6, 8, 10, 12, 15],
 };
-const ALONE = /^(exit|ab|bake|dir|andreas)/;
+const ALONE = /^(exit|ab|bake|dir|andreas|signal)/;
 const TOWN = /^ort/;
+const SOLO = /^(kinder|wild|bumps|slip|danger|peds|bikewarn|narrowR|works|signals|railwarn|zebra)$/;
 const NAME = /^sn:/;
 const PLATE = /^zz/;
+const AUX = /^(zz|sn:|hs:)/;
+const SIDE = /^(zz|sn:|hs:|ow_)/;
 const FIRST = /^(stop|yield|prio|vorfahrt)/;
 
 const rank = (signs) => (signs.some((s) => FIRST.test(s.type)) ? 0 : NAME.test(signs[0].type) ? 2 : 1);
@@ -48,22 +52,34 @@ function stacked(groups) {
   return done;
 }
 
-const top = (signs) => Math.max(...signs.map((s) => s.height + s.hh));
+const postTop = (signs) => Math.max(...signs.map((s) => s.height + s.hh));
 const sameSign = (a, b) => a.type === b.type && facing(a, b) > -POST.opposite;
 
-export const canShare = (a, b) =>
-  ![a, b].some(({ type }) => ALONE.test(type)) &&
-  (![a, b].some(({ type }) => TOWN.test(type)) || facing(a, b) <= POST.opposite);
-const apart = (known, fresh) => fresh.some((a) => known.some((b) => !canShare(a, b)));
+export const canShare = (a, b) => {
+  if (ALONE.test(a.type) || ALONE.test(b.type)) return false;
+  const c = facing(a, b);
+  if (c <= POST.opposite) return true;
+  if (TOWN.test(a.type) || TOWN.test(b.type)) return false;
+  if (!SIDE.test(a.type) && !SIDE.test(b.type) && c < 0.85) return false;
+  return AUX.test(a.type) || AUX.test(b.type) || (!SOLO.test(a.type) && !SOLO.test(b.type)) || sameSign(a, b);
+};
+
+export function joinPost(existing, added, limit = POST.top) {
+  const known = existing.flat();
+  const extra = added.filter((sign) => !known.some((other) => sameSign(sign, other)));
+  const fresh = extra.length && added.some((sign) => PLATE.test(sign.type)) ? added : extra;
+  if (fresh.some((a) => known.some((b) => !canShare(a, b)))) return null;
+  const main = [...known, ...fresh].filter((s) => !AUX.test(s.type));
+  if (main.some((a) => main.filter((b) => facing(a, b) > 0.5).length > POST.maxSigns)) return null;
+  const groups = fresh.length ? [...existing, fresh] : existing;
+  const signs = stacked(groups);
+  return postTop(signs) > limit ? null : { fresh, groups, signs };
+}
 
 function share(post, more, dropped, limit) {
-  const known = post.groups.flat();
-  const extra = more.signs.filter((sign) => !known.some((other) => sameSign(sign, other)));
-  const fresh = extra.length && more.signs.some((sign) => PLATE.test(sign.type)) ? more.signs : extra;
-  if (apart(known, fresh)) return false;
-  const groups = fresh.length ? [...post.groups, fresh] : post.groups;
-  const signs = stacked(groups);
-  if (top(signs) > limit) return false;
+  const joined = joinPost(post.groups, more.signs, limit);
+  if (!joined) return false;
+  const { fresh, groups, signs } = joined;
   for (const sign of more.signs) if (!fresh.includes(sign)) dropped.add(sign);
   const { pole } = post;
   for (const { sign, height } of signs) {
