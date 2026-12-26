@@ -143,5 +143,6 @@
   "integration/topic-drives-frankfurt.test.js": 51,
   "integration/topic-drives-offenbach.test.js": 46,
   "integration/trams.test.js": 32,
-  "integration/world-exam.test.js": 28
+  "integration/world-exam.test.js": 28,
+  "unit/turning-in.test.js": 20
 }
