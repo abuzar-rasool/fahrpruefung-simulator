@@ -728,3 +728,22 @@ test('a signal shown for less than a second before pulling out is late, only one
   assert.equal(card(2.5, 1), undefined, 'on for 1.5 s, off a second before leaving');
   assert.deepEqual(card(6, 4.5), missing, 'off for so long that it no longer counts');
 });
+
+test('at night the examiner names the dark when the dipped headlights stay off, and says nothing when they are on', () => {
+  const env = SIM.env;
+  try {
+    for (const lights of [false, true]) {
+      exam();
+      onTheRoad();
+      SIM.env = { dark: true };
+      EX.started = true;
+      EX.P.lights = lights;
+      for (let i = 0; i < 13 / DT; i++) exStep(DT);
+      const faults = EX.faults.filter((f) => f.code === 'lights');
+      assert.equal(faults.length, lights ? 0 : 1);
+      if (!lights) assert.match(faults[0].de + faults[0].en, /Dunkelheit.*in the dark/);
+    }
+  } finally {
+    SIM.env = env;
+  }
+});

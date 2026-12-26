@@ -93,21 +93,23 @@ test('random weather is always clear or cloudy, never rain or fog', () => {
   SIM.opt.weather = 'zufall';
 });
 
-test('clampMoodOpt resets undrivable moods like rain, fog, dusk and night back to random', () => {
-  assert.deepEqual(UI_TIMES, ['zufall', 'tag', 'abend']);
+test('a player can choose night; rain, fog and dusk go back to random', () => {
+  assert.deepEqual(UI_TIMES, ['zufall', 'tag', 'abend', 'nacht']);
   assert.deepEqual(UI_WEATHER, ['zufall', 'klar', 'bewoelkt']);
   for (const [time, weather] of [
     ['daemmerung', 'regen'],
-    ['nacht', 'nebel'],
+    ['daemmerung', 'nebel'],
     ['unknown', 'storm'],
   ]) {
     const opt = { time, weather };
     clampMoodOpt(opt);
     assert.deepEqual(opt, { time: 'zufall', weather: 'zufall' });
   }
-  const keep = { time: 'abend', weather: 'bewoelkt' };
-  clampMoodOpt(keep);
-  assert.deepEqual(keep, { time: 'abend', weather: 'bewoelkt' });
+  for (const time of ['abend', 'nacht']) {
+    const keep = { time, weather: 'bewoelkt' };
+    clampMoodOpt(keep);
+    assert.deepEqual(keep, { time, weather: 'bewoelkt' });
+  }
 });
 
 const accidents = (change = {}) => ({ count: 8, from: 9, to: 18, dusk: 1, dark: 1, ...change });
