@@ -63,6 +63,8 @@ function coachPrompt(step) {
 export function promptFor(s) {
   if (s.demo) return key('demo', ['pause'], 'info', 'Vorführung anhalten', 'Pause the demo');
   if (s.paused) return null;
+  if (s.startsAt)
+    return key('ready', ['gas'], 'speed', `Mit ${s.startsAt} km/h losfahren`, `Start at ${s.startsAt} km/h`);
   if (s.speedWarning) return key('speed', ['brake'], 'speed', 'Tempo reduzieren', 'Slow down');
   const test = testPrompt(s);
   if (test && s.test.arrived && !s.stalled) return test;
