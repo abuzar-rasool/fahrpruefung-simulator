@@ -6,7 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### New
 - **Arrow keys or WASD.** One hand drives, the other hand looks around: arrow keys and `A` `W` `D`, or WASD and the arrow keys. Your first press chooses. *Settings → Keys* shows both ways, and you can change or reset every key. Keys that you changed before stay.
-- **Reverse with the brake.** Stop, press the brake again and hold it: the car drives back. Let go and it stops. Press the accelerator to drive forward. It does not start at a junction or in a queue. The key for reverse still works. You can turn this off in *Settings → Driving*.
+- **Reverse with the brake.** Stop, press the brake again and hold it: the car drives back. Let go and it stops. Press the accelerator to drive forward. It does not start at a junction, at a crossing, in a queue or when somebody is close behind you. The key for reverse still works. You can turn this off in *Settings → Driving*.
 - **Hazard lights.** Press `B`.
 
 ### Better
@@ -17,7 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Kurz auf Deutsch
 - **Pfeiltasten oder WASD.** Eine Hand fährt, die andere schaut: Pfeiltasten und `A` `W` `D`, oder WASD und die Pfeiltasten. Dein erster Tastendruck entscheidet. Unter *Einstellungen → Tasten* kannst du wechseln, jede Taste ändern und alles zurücksetzen. Eigene Tasten bleiben.
-- **Rückwärts mit der Bremse.** Halte an, drücke die Bremse neu und halte sie: Das Auto fährt rückwärts. Lässt du los, hält es an. Mit Gas geht es wieder vorwärts. An Kreuzungen und im Stau passiert das nicht. Die Taste für den Rückwärtsgang bleibt. Abschalten: *Einstellungen → Fahren*.
+- **Rückwärts mit der Bremse.** Halte an, drücke die Bremse neu und halte sie: Das Auto fährt rückwärts. Lässt du los, hält es an. Mit Gas geht es wieder vorwärts. An Kreuzungen, am Zebrastreifen, im Stau und wenn jemand dicht hinter dir ist, passiert das nicht. Die Taste für den Rückwärtsgang bleibt. Abschalten: *Einstellungen → Fahren*.
 - **Warnblinker.** Drücke `B`.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
