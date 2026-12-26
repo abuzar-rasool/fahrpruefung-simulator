@@ -298,6 +298,7 @@ async function startWorkers(opts, init) {
   }
 }
 
+const RETRY = { first: 2000, last: 60000 };
 function onWorker(k, data) {
   if (data.type === 'ready') return;
   const job = STREAM.jobs.get(data.id);
@@ -309,6 +310,7 @@ function onWorker(k, data) {
     if (tile) {
       tile.pending = false;
       tile.failed = data.message;
+      tile.retryAt = performance.now() + Math.min(RETRY.last, RETRY.first * 2 ** tile.failures++);
     }
     return;
   }
@@ -556,6 +558,8 @@ function layRoads() {
       .flatMap(({ roads }) => roads.filter((mesh) => mesh.userData.sheet)),
   );
 }
+
+export const streamMapGrew = () => STREAM.squares?.mapGrew();
 
 export function streamSquares(builders, samples, eye) {
   for (const sample of samples.children) sample.layers.set(STREAM_LAYER.far);
@@ -853,10 +857,12 @@ function geometryBytes(g) {
   return n;
 }
 
+const NEVER_FAILED = { failed: null, failures: 0, retryAt: 0 };
 function place(key, result) {
   const tile = STREAM.tiles.get(key);
   if (!tile) return 0;
   tile.pending = false;
+  Object.assign(tile, NEVER_FAILED);
   tile.hasShell = true;
   if (result.detail) tile.hasDetail = true;
   let bytes = 0;
@@ -1030,6 +1036,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
           hasDetail: false,
           hasShell: false,
           pending: false,
+          ...NEVER_FAILED,
           tris: 0,
           shellTris: 0,
           bytes: 0,
@@ -1050,7 +1057,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
       STREAM.tiles.delete(tile.key);
       continue;
     }
-    if (tile.pending || tile.failed) continue;
+    if (tile.pending || performance.now() < tile.retryAt) continue;
     const aheadDistance = rectDistance(tile.i, tile.j, x, z);
     if ((tile.d < R.build || aheadDistance < R.build) && !tile.hasDetail)
       want.push({ tile, detail: true, d: tilePriority(tile.d, aheadDistance, true) });
