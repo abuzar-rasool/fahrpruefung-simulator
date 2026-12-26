@@ -29,9 +29,11 @@ function levelSegments(ways) {
   return g;
 }
 
-function levelHere(g, q, near, family, edge) {
+function levelHere(g, q, near, reach, e) {
+  const family = edgeFamily(e);
+  const edge = +e.id.slice(1);
   let best = null;
-  for (const i of gridNear(g, q.x, q.z, LEVEL.match, near)) {
+  for (const i of gridNear(g, q.x, q.z, reach, near)) {
     const { a, b, level, on } = g.items[i];
     if (g.items[i].family !== family || (on && !on.includes(edge))) continue;
     const ex = b.x - a.x;
@@ -40,7 +42,7 @@ function levelHere(g, q, near, family, edge) {
     if (Math.abs((ex * q.dx + ez * q.dz) / L) < LEVEL.along) continue;
     const t = clamp(((q.x - a.x) * ex + (q.z - a.z) * ez) / (L * L), 0, 1);
     const d = hyp(q.x - a.x - ex * t, q.z - a.z - ez * t);
-    if (d <= LEVEL.match && (!best || d < best.d)) best = { d, level };
+    if (d <= reach && (!best || d < best.d)) best = { d, level };
   }
   return best ? best.level : 0;
 }
@@ -51,8 +53,9 @@ export function levelProfiles(edges, ways) {
   const near = [];
   for (const e of edges) {
     const runs = [];
+    const reach = hyp(LEVEL.match, e.leftEdge ? e.hw - e.leftEdge[1] : 0);
     for (let s = 0; s <= e.poly.len; s += LEVEL.step) {
-      const level = levelHere(g, e.poly.at(s), near, edgeFamily(e), +e.id.slice(1));
+      const level = levelHere(g, e.poly.at(s), near, reach, e);
       const last = runs[runs.length - 1];
       if (last && last[2] === level) last[1] = s;
       else runs.push([s, s, level]);

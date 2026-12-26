@@ -143,7 +143,7 @@ function roadRails(road, allDecks, allWater, square, roads, allHouses) {
   const usual = road.hw + road.sw + BRIDGE.beside;
   const runs = [];
   for (const [a, b] of road.flat)
-    for (const side of road.kind === 'motorway' && road.oneway ? [1] : [-1, 1]) {
+    for (const side of road.barrier ? [1] : [-1, 1]) {
       const parts = Math.ceil((b - a) / BRIDGE.piece);
       const across = Array.from({ length: parts + 1 }, (_, k) => {
         const q = line.at(a + ((b - a) * k) / parts);

@@ -1,6 +1,7 @@
 import { Poly, TAU, addAll, hyp, mulberry32 } from '../core/util.js';
 import { STOP_POLE } from '../core/activities.js';
 import { GROUND } from '../core/tiles.js';
+import { VERGE, barrierAt } from '../core/motorway.js';
 import { FROM_PHOTO, measuredTree, rowModel, treeKey } from '../core/cover.js';
 import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
 import { GeoB, groundAreas, groundLines, wallSeed } from './lod2mesh.js';
@@ -109,6 +110,7 @@ export function streetOf(roads, ri) {
     bus: r.bus,
     zebra: r.zebra,
     flat: r.flat,
+    barrier: r.barrier,
   };
   streetCache.set(r, e);
   return e;
@@ -119,8 +121,10 @@ function nearRoadOf(streets) {
     for (const e of streets) {
       const b = e.bb;
       const m = e.hw + (e.sw || 0) + r;
-      if (x < b[0] - m || x > b[1] + m || z < b[2] - m || z > b[3] + m) continue;
-      if (e.poly.project(x, z).dist < m) return true;
+      const far = m + (e.barrier ? VERGE : 0);
+      if (x < b[0] - far || x > b[1] + far || z < b[2] - far || z > b[3] + far) continue;
+      const { s, d, dist } = e.poly.project(x, z);
+      if (dist < m || (d < 0 && e.barrier && dist < m + barrierAt(e, s).room)) return true;
     }
     return false;
   };
