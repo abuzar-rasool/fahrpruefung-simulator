@@ -8,7 +8,7 @@ description: Run big Glowlane jobs on GitHub's free computers. Load before a ful
 | Work | Command |
 |---|---|
 | One test file, lint, types, format | on your computer |
-| All tests, stored drives, map fidelity, layout | `npm run test:online` |
+| Every test that your change can reach, stored drives, map fidelity, layout | `npm run test:online` |
 | Bot exams, long drives, routes | `npm run test:online -- deep` |
 | Check of every city | `npm run test:online -- cities` |
 | Build and check cities | `npm run city:online -- <id> <id>` |

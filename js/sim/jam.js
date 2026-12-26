@@ -220,6 +220,11 @@ export const jamLate = (n) => !!n && JAM.lateAt === n;
 
 function release(J) {
   if (J.head.jamHold) J.head.jamHold.until = TR.time;
+  jamOver(J);
+}
+
+function jamOver({ cars }) {
+  for (const car of cars) car.situation = false;
   JAM.on = null;
   JAM.lastT = TR.time;
 }
@@ -244,8 +249,7 @@ function releaseCheck(dt, P, plan) {
   const J = JAM.on;
   const n = J.node;
   if (!J.head.jamHold || J.head.dead) {
-    JAM.on = null;
-    JAM.lastT = TR.time;
+    jamOver(J);
     return;
   }
   noteFirstSight(J, P);

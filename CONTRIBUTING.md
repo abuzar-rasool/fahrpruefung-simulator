@@ -87,7 +87,7 @@ is still true.
 | `npm run test:layout` | the browser tests that find a text that does not fit |
 | `npm run test:bot` | a test bot drives 10 full mock tests (about 15 minutes) |
 | `npm run test:speed` | is the game slower than the last release? (about 3 minutes) |
-| `npm run test:online` | all tests on the computers of GitHub |
+| `npm run test:online` | the same on the computers of GitHub: every test that your change can reach |
 
 1. On your computer, run format, lint, typecheck and `npm run test:quick`. The first quick run takes longer: it skips only tests that
    passed before on this computer.
@@ -110,22 +110,32 @@ Rules for tests:
 | When | What |
 |---|---|
 | Draft pull request, or only Markdown and `docs/` changed | nothing. `docs/PUBLISH.md` and `docs/CREDITS.md` start CI, because they ship with the game |
-| Ready pull request, push to `main` | lint, types, build, all logic tests, city drives, map fidelity, browser tests, layout on Windows |
+| Ready pull request, `npm run test:online` | lint, types and build, and every test that the change can reach |
+| Push to `main` | lint, types and build, and every test, without earlier results |
+| Release pull request, a new version on `main`, and each night | every test, with the 3D picture, without earlier results |
 | Release pull request, and each night if `main` changed (`deep.yml`) | 25 more city drives and mock tests, 50 planned routes, drives that count the traffic situations, 10 bot exams (shown, not blocking) |
 | Each night (`deep.yml`) | 48 new drives that no night had before (not blocking). The summary has the command to repeat a failed one |
 | A city or a city tool changed (`cities.yml`) | one job for each city in `js/data/cities.js` |
 | Version tag | deploys the game after CI has passed ([docs/PUBLISH.md](docs/PUBLISH.md#where-it-is-hosted)) |
 
-`tools/ci_plan.js` chooses the browser tests from the changed files: all for game code, assets, build and unknown files; only the
-file itself in `test/e2e/`; none for documents, logic tests and developer tools. The CI summary gives the reason for each file.
+**Which tests run?** A test runs again when something that it used has changed since it passed: a file that it read, or a function of
+the game that it called. The CI summary gives the reason for each test. When the tool is not sure, the test runs: a new test, a test that
+cannot be followed, or no notes from `main`. New packages and changes of CI or of these tools run every test.
 
-- A pull request does not draw the 3D picture in tests that only check menus, texts and rules. `main` and a release do.
+- In a file of the game, a change inside a function counts only for the tests that called it. Everything outside of functions counts for all
+  tests that load the file. For data, styles, pictures and test helpers the whole file counts.
+- Only runs on `main` note what passed, and pull requests only read these notes. So neither a fork nor a branch can fake a pass.
+- Pull requests and usual pushes to `main` do not draw the 3D picture in tests that only check menus, texts and rules. The full runs do.
 - If exactly the same files already passed on a pull request or with `npm run test:online`, nothing runs again. The summary links to that
-  run. Runs on `main` and of a release never use this.
+  run.
+- A tag goes live only after a full run of its commit. If there is none, start CI by hand for the tag (**Actions**, **CI**, **Run
+  workflow**).
+- To run every test before you merge a risky change, start CI by hand for your branch.
 
 The jobs are balanced with the times in `test/durations.json`, `test/e2e/durations.json` and `test/e2e/title-durations.json`. A long
 browser test file is split between jobs by the titles of its tests, so each test must work alone. A new file without a time gets a guess.
-`node tools/test_times.js <run number> <run number> <run number>` reads new times from finished runs. If a test says that a job is too
+`node tools/test_times.js <run number> <run number> <run number>` reads new times from finished runs. Runs that draw the 3D picture have
+their own browser times (`drawn-…`): put `drawn` before the numbers of runs of a release or of the night. If a test says that a job is too
 long, split the slowest file, or raise the number of jobs in `SIZES` in `tools/ci_plan.js`.
 
 ## Heavy work runs on GitHub
@@ -138,7 +148,7 @@ For map, traffic, examiner or car physics always run `-- deep` too.
 Commit your work, then:
 
 ```bash
-npm run test:online            # all tests
+npm run test:online            # every test that your change can reach
 npm run test:online -- deep    # the long drives and the bot exams
 npm run test:online -- cities  # the check of every city
 npm run test:online -- check   # only show what would go up

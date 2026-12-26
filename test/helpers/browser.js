@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { followPages } from './page-code.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..', 'dist');
 
@@ -104,6 +105,7 @@ export async function browser({ ignoreDefaultArgs = [], picture = true, visible 
       '--mute-audio',
     ],
   });
+  followPages(br);
   const newContext = br.newContext.bind(br);
   br.newContext = (options) => newContext({ serviceWorkers: 'block', ...options });
   const plain = process.env.NO_PICTURE && !LOOK_AT_THE_PICTURE.includes(path.basename(process.argv[1] || ''));
