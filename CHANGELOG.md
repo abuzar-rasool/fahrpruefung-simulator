@@ -22,6 +22,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars behind a short street.** In the practice town, other cars see you in time behind a very short street. They no longer brake hard there, and you no longer get a give-way mistake for it.
 - **Joining the Autobahn.** While you are still slow after joining, fast cars stay in the left lane. They no longer move in behind you and brake hard. The demo drive finds a gap when it had to stop at the end of the acceleration lane.
 - **Signal for a lane or fork behind a junction.** Oncoming cars no longer brake hard because they think that you turn at this junction. You get no mistake for this signal when the examiner asked for it.
+- **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Kurz auf Deutsch
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.
