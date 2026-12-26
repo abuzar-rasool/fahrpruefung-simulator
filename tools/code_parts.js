@@ -15,17 +15,43 @@ const childrenOf = (node) =>
     .filter((value) => typeof value?.type === 'string')
     .sort((a, b) => a.start - b.start);
 
+function isPlainValue(node) {
+  if (!node) return false;
+  if (node.type === 'Literal') return true;
+  if (node.type === 'TemplateLiteral') return node.expressions.length === 0;
+  if (node.type === 'UnaryExpression') return isPlainValue(node.argument);
+  if (node.type === 'BinaryExpression') return isPlainValue(node.left) && isPlainValue(node.right);
+  if (node.type === 'ArrayExpression') return node.elements.every(isPlainValue);
+  if (node.type === 'ObjectExpression')
+    return node.properties.every((p) => p.type === 'Property' && !p.computed && !p.method && isPlainValue(p.value));
+  const collection = node.type === 'NewExpression' && ['Set', 'Map'].includes(node.callee.name);
+  return collection && node.arguments.every(isPlainValue);
+}
+
+function onlyNamedImports(statement) {
+  if (statement.type !== 'ImportDeclaration' || statement.attributes?.length) return null;
+  return statement.specifiers.every(({ type }) => type === 'ImportSpecifier') ? statement : null;
+}
+
 function constantOrFunction(statement) {
   const inner = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
   if (inner?.type === 'FunctionDeclaration') return { name: inner.id.name, node: inner };
-  if (inner?.type !== 'VariableDeclaration' || inner.kind !== 'const' || inner.declarations.length !== 1) return null;
+  if (
+    inner?.type !== 'VariableDeclaration' ||
+    !['const', 'let'].includes(inner.kind) ||
+    inner.declarations.length !== 1
+  )
+    return null;
   const [{ id, init }] = inner.declarations;
-  return id.type === 'Identifier' && FUNCTIONS.has(init?.type) ? { name: id.name, node: init, constant: true } : null;
+  if (id.type !== 'Identifier') return null;
+  if (isPlainValue(init)) return { name: id.name, value: init, constant: true };
+  return inner.kind === 'const' && FUNCTIONS.has(init?.type) ? { name: id.name, node: init, constant: true } : null;
 }
 
 export function functionsIn(source) {
   const functions = [];
   const named = [];
+  const imports = [];
   const add = (id, label, node, value, parent) => {
     const own = { id, label, start: node.start, end: node.end, body: value.body.start, parent, inside: [] };
     functions.push(own);
@@ -47,21 +73,24 @@ export function functionsIn(source) {
   };
   const file = { id: FILE, start: 0, end: source.length, parent: null, inside: [] };
   for (const statement of parseAst(source).body) {
+    if (onlyNamedImports(statement)) {
+      imports.push(statement);
+      continue;
+    }
     const found = constantOrFunction(statement);
     if (!found) {
       collect([statement], file);
       continue;
     }
-    const own = add(found.name, '', found.node, found.node, file);
+    if (found.node) add(found.name, '', found.node, found.node, file);
     named.push({
       ...found,
-      own,
       start: statement.start,
       end: statement.end,
       exported: statement.type.startsWith('Export'),
     });
   }
-  return { file, functions, named };
+  return { file, functions, named, imports };
 }
 
 function textBetween(source, start, end, holes) {
@@ -76,18 +105,28 @@ function textBetween(source, start, end, holes) {
 }
 
 export function partsOf(source) {
-  const { file, functions, named } = functionsIn(source);
+  const { file, functions, named, imports } = functionsIn(source);
   const hidden = ({ inside }) => inside.map(({ start, end, label }) => ({ start, end, text: `§${label}` }));
-  const outside = [...hidden(file), ...named.map(({ start, end }) => ({ start, end, text: '' }))].sort(
-    (a, b) => a.start - b.start,
-  );
+  const outside = [
+    ...hidden(file),
+    ...named.map(({ start, end }) => ({ start, end, text: '' })),
+    ...imports.map(({ start, end, source: from }) => ({ start, end, text: `import ${from.value}` })),
+  ].sort((a, b) => a.start - b.start);
   const plain = (end) =>
     textBetween(source, 0, end, outside)
       .replace(/\s*\n\s*/g, '\n')
       .trim();
-  const covered = named.filter(({ name }) => GLOBAL_NAMES.has(name)).map(({ name }) => name);
+  const imported = imports.flatMap(({ specifiers, source: from }) =>
+    specifiers.map(({ local, start, end }) => ({
+      name: local.name,
+      id: `import ${source.slice(start, end)} from ${from.value}`,
+    })),
+  );
+  const covered = [...named, ...imported].filter(({ name }) => GLOBAL_NAMES.has(name)).map(({ name }) => name);
   const parts = { [FILE]: short(plain(source.length) + covered) };
-  for (const { name, constant, exported, start } of named) {
+  for (const { id } of imported) parts[id] = '1';
+  for (const { name, value, constant, exported, start } of named) {
+    if (value) parts[`value of ${name}`] = short(source.slice(value.start, value.end));
     if (exported) parts[`export ${name}`] = '1';
     if (constant) parts[`place of ${name}`] = short(plain(start));
   }

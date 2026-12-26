@@ -196,9 +196,19 @@ export function track(folder) {
     },
   });
 
+  const unseen = (run) => {
+    const before = looking;
+    looking = true;
+    try {
+      return run();
+    } finally {
+      looking = before;
+    }
+  };
   module.registerHooks({
+    resolve: (name, context, next) => unseen(() => next(name, context)),
     load(url, context, next) {
-      const result = next(url, context);
+      const result = unseen(() => next(url, context));
       if (url.startsWith('file:')) {
         const file = fileURLToPath(url);
         note(isCode(shortPath(file)) ? 'code' : 'content', file, result.source == null ? null : digest(result.source));

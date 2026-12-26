@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHECKS, logicFiles, logicTimes } from './ci_plan.js';
+import { CHECKS, LOGIC_LANES, logicFiles, logicTimes } from './ci_plan.js';
 import { sharedCores } from './shared_cores.js';
 import { inputReader, joinRecords, namedIdle, passStore, setting, whyRun } from './passes.js';
 
@@ -109,7 +109,7 @@ async function main() {
   if (command !== 'all') for (const j of jobs) console.log(`  ${j.test}: ${j.why}`);
   if (command === 'list') return;
 
-  const cores = sharedCores(path.join(folder, 'running'));
+  const cores = sharedCores(path.join(folder, 'running'), online ? LOGIC_LANES : undefined);
   if (cores.others()) console.log(`Sharing the cores with ${cores.others()} other test run(s) on this computer`);
   const slow = [];
   const walls = [];
@@ -125,7 +125,7 @@ async function main() {
     jobs.map(() =>
       cores.run(async () => {
         const { test } = next();
-        const r = await runFile(test);
+        const r = await runFile(test, undefined, !online || !!process.env.GLOWLANE_RECORDS);
         done++;
         const pass = joinRecords(r.records, now);
         walls.push([`\`${test}\``, r.wall]);

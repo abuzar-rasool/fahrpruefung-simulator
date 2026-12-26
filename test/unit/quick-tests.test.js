@@ -154,6 +154,12 @@ test('chosen tests: a change inside a function runs only the tests that called t
   assert.equal(change('return 0', 'return 9'), null);
   assert.equal(change('function unused() {}', 'function unused() {}\nfunction added() {}'), null);
   assert.equal(change('export const rare', 'const more = () => 3;\nexport const rare'), null);
+  assert.equal(
+    change('function unused', "const SLOW = { town: [-3, 'a'], land: new Set([1]) };\nfunction unused"),
+    null,
+  );
+  assert.equal(change('function unused', 'let turns = 0;\nfunction unused'), null);
+  assert.equal(change('{ base }', '{ base, more }'), null);
 });
 
 test('chosen tests: a change outside of functions, or one that every user of the file feels, runs them all', () => {
@@ -161,6 +167,11 @@ test('chosen tests: a change outside of functions, or one that every user of the
   for (const [from, to] of [
     ['SPEED = 50', 'SPEED = 30'],
     ["'./base.js'", "'./other.js'"],
+    ["'./base.js';", "'./base.js';\nimport { more } from './more.js';"],
+    ['{ base }', '{ other as base }'],
+    ['{ base }', '{ base, fetch }'],
+    ['const SPEED = 50;', 'const SPEED = 50;\nconst START = performance.now();'],
+    ['const SPEED = 50;', 'const SPEED = 50;\nconst name = 1;'],
     ['go: async', 'leave: async'],
     ['stop()', 'halt()'],
     ['export function limit', 'function limit'],
@@ -169,10 +180,7 @@ test('chosen tests: a change outside of functions, or one that every user of the
     ['const SPEED = 50;\n', ''],
   ])
     assert.ok(change(from, to), `${from} to ${to}`);
-  const moved = CODE.replace('const SPEED = 50;\n', '').replace(
-    'function unused',
-    'const SPEED = 50;\nfunction unused',
-  );
+  const moved = CODE.replace('const SPEED = 50;\n', '') + 'const SPEED = 50;\n';
   const { functions } = functionsIn(CODE);
   assert.ok(changedPart(partsOf(CODE), partsOf(moved), new Set(functions.map((fn) => fn.id))), 'another order');
 });

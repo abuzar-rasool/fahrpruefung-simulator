@@ -122,7 +122,7 @@ the game that it called. The CI summary gives the reason for each test. When a t
 
 - In a file of the game, a change inside a function counts only for the tests that called it. Everything outside of functions counts for all
   tests that load the file. For data, styles, pictures and test helpers the whole file counts.
-- Passes from `main` count for everybody. Passes from a pull request count only for this pull request, so a fork cannot fake one.
+- Only runs on `main` note what passed, and pull requests only read these notes. So neither a fork nor a branch can fake a pass.
 - These runs do not draw the 3D picture in tests that only check menus, texts and rules. The full runs do.
 - If exactly the same files already passed on a pull request or with `npm run test:online`, nothing runs again. The summary links to that
   run.

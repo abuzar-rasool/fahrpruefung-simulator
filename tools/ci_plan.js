@@ -5,7 +5,7 @@ import { LAYOUT_TESTS } from './layout_tests.js';
 import { neededTests } from './passes.js';
 import { e2eFiles, planShards, readTimes, splitFiles, titleTimes } from './e2e_shards.js';
 
-export const LOGIC_LANES = 4;
+export const LOGIC_LANES = 3;
 export const SIZES = {
   full: { logic: 6, browser: 12, lanes: 1, plain: false },
   pull: { logic: 8, browser: 12, lanes: 2, plain: true },
@@ -19,7 +19,7 @@ export const CHECKS = {
   'checks/map-fidelity': ['tools/fidelity.js', 'city'],
 };
 const CHECK_SECONDS = { 'checks/city-drives': 60, 'checks/map-fidelity': 12 };
-const KNOWN_PASSES = ['test-passes/main', 'test-passes/own'];
+const KNOWN_PASSES = 'test-passes';
 const WIP_BRANCH = 'refs/heads/wip/';
 const DEEP_JOBS = { drives: 1, release: 3, bots: 1 };
 const NIGHT = { first: 1000, exam: 20, city: 20, situations: 2 };
@@ -117,7 +117,7 @@ export function pickTests(needed) {
 function summary(needed, total, full) {
   if (full) return `### Every test runs\n\nAll ${total} tests, with the 3D picture, and no earlier result is used.\n`;
   const lines = [`### ${needed.length} of ${total} tests run`, ''];
-  lines.push('The others passed before and use nothing that changed since then.');
+  lines.push('The others passed on `main` and use nothing that changed since then.');
   lines.push(
     'Tests of menus, texts and rules do not draw the 3D picture here. Each night and for a release they do.',
     '',
@@ -210,7 +210,7 @@ function main() {
   if (!['full', 'changed'].includes(mode)) throw new Error('Say full, changed, deep, night or cities');
   const full = mode === 'full';
   const tests = [...logicTests(), ...e2eFiles().map((file) => `e2e/${file}`)];
-  const needed = full ? tests.map((test) => ({ test, why: 'everything runs' })) : neededTests(tests, KNOWN_PASSES);
+  const needed = full ? tests.map((test) => ({ test, why: 'everything runs' })) : neededTests(tests, [KNOWN_PASSES]);
   const picked = pickTests(needed);
   const wip = (process.env.GITHUB_REF || '').startsWith(WIP_BRANCH);
   const size = full ? SIZES.full : wip ? SIZES.wip : SIZES.pull;

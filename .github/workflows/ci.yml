@@ -83,16 +83,9 @@ jobs:
         if: steps.same.outputs.mode == 'changed' && steps.same.outputs.same == ''
         uses: actions/cache/restore@v5
         with:
-          path: test-passes/main
-          key: test-passes-main-${{ github.run_id }}
-          restore-keys: test-passes-main-
-      - name: Read which tests passed on this branch
-        if: steps.same.outputs.mode == 'changed' && steps.same.outputs.same == '' && github.ref != 'refs/heads/main'
-        uses: actions/cache/restore@v5
-        with:
-          path: test-passes/own
-          key: test-passes-own-${{ github.run_id }}
-          restore-keys: test-passes-own-
+          path: test-passes
+          key: test-passes-${{ github.run_id }}
+          restore-keys: test-passes-
       - id: plan
         name: Pick the tests that a change can reach and share them between jobs
         if: steps.same.outputs.same == ''
@@ -146,10 +139,10 @@ jobs:
       - name: Run the logic test files of this job
         env:
           FILES: ${{ matrix.files }}
-          GLOWLANE_RECORDS: ${{ runner.temp }}/records
+          GLOWLANE_RECORDS: ${{ github.ref == 'refs/heads/main' && format('{0}/records', runner.temp) || '' }}
         run: node tools/logic_tests.js online $FILES
       - name: Keep what the passed tests have read
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v7
         with:
           name: records-logic-${{ strategy.job-index }}
@@ -183,10 +176,10 @@ jobs:
           LANES: ${{ needs.plan.outputs.lanes }}
           NO_PICTURE: ${{ needs.plan.outputs.plain }}
           PARTS: ${{ matrix.parts }}
-          GLOWLANE_RECORDS: ${{ needs.plan.outputs.plain && format('{0}/records', runner.temp) || '' }}
+          GLOWLANE_RECORDS: ${{ needs.plan.outputs.plain && github.ref == 'refs/heads/main' && format('{0}/records', runner.temp) || '' }}
         run: node tools/browser_tests.js "$LANES"
       - name: Keep what the passed tests have read
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v7
         with:
           name: records-browser-${{ strategy.job-index }}
@@ -250,11 +243,9 @@ jobs:
   remember:
     name: Remember what passed
     needs: [plan, logic, browser]
-    if: ${{ !cancelled() && needs.plan.outputs.same == '' && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      STORE: ${{ github.ref == 'refs/heads/main' && 'main' || 'own' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -269,13 +260,13 @@ jobs:
           path: ${{ runner.temp }}/records
       - uses: actions/cache/restore@v5
         with:
-          path: test-passes/${{ env.STORE }}
-          key: test-passes-${{ env.STORE }}-${{ github.run_id }}
-          restore-keys: test-passes-${{ env.STORE }}-
+          path: test-passes
+          key: test-passes-${{ github.run_id }}
+          restore-keys: test-passes-
       - run: |
-          if [ -d "test-passes/$STORE" ]; then mv "test-passes/$STORE" "$RUNNER_TEMP/older"; fi
-          node tools/passes.js keep "$RUNNER_TEMP/records" "test-passes/$STORE" "$RUNNER_TEMP/older"
+          if [ -d test-passes ]; then mv test-passes "$RUNNER_TEMP/older"; fi
+          node tools/passes.js keep "$RUNNER_TEMP/records" test-passes "$RUNNER_TEMP/older"
       - uses: actions/cache/save@v5
         with:
-          path: test-passes/${{ env.STORE }}
-          key: test-passes-${{ env.STORE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-passes
+          key: test-passes-${{ github.run_id }}-${{ github.run_attempt }}
