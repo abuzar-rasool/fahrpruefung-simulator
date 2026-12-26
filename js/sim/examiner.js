@@ -983,6 +983,39 @@ const stillTalking = () => !!EX.said && EX.t - EX.said.t < spokenSeconds([EX.sai
 const resting = (metres) =>
   timeTo(metres) > CALL.urgent && ((EX.leftAt != null && EX.t - EX.leftAt < CALL.settle) || stillTalking());
 
+const KEEP_ON = { after: 75, again: 150, clear: 25, merged: 150, speed: ms(20) };
+function clearAhead(st, current) {
+  const far = usualMetres(EX.P.e, KEEP_ON.clear);
+  let edge = EX.P.e;
+  let metres = EX.P.apDist;
+  let c = current;
+  for (let k = EX.plan.indexOf(st); metres <= far; k++) {
+    const step = EX.plan[k];
+    if (!step || step.ab || step.uturn || step.task || trapWaits(step, edge.id)) return false;
+    const n = MAP.nodes[step.node];
+    c = k ? connFor(n, edge, step.out) : c;
+    if (!c || c.closed || directionFor(k, n, edge)) return false;
+    edge = c.out;
+    metres += c.poly.len + edge.core.len;
+  }
+  return true;
+}
+function clearMotorway() {
+  if (typeof EX.ab.zone !== 'number' || EX.ab.exitSaid) return false;
+  const { s } = CW.local(EX.P.x, EX.P.z);
+  return s > entryEnd() + KEEP_ON.merged && s + EX.P.v * KEEP_ON.clear < CW.exitCall;
+}
+function keepsOn() {
+  if (EX.mode !== 'exam' || EX.task || EX.P.v < KEEP_ON.speed || calmStart()) return false;
+  if (!EX.said) return false;
+  const silence = EX.said.keepsOn ? KEEP_ON.again : KEEP_ON.after;
+  return EX.t - EX.said.t >= silence;
+}
+function sayKeepOn() {
+  exSay('Wir fahren hier weiter.', 'We carry on from here.', '');
+  EX.said.keepsOn = true;
+}
+
 function routeStep(dt) {
   const P = EX.P;
   EX.laneWish = null;
@@ -1024,6 +1057,7 @@ function routeStep(dt) {
   const st = EX.plan[0];
   if (!st || st.ab || P.jx || !P.apNode) {
     tm('mis', false, dt);
+    if (st?.ab && keepsOn() && clearMotorway()) sayKeepOn();
     return;
   }
   if (P.apNode.id !== st.node && !st.uturn) {
@@ -1095,6 +1129,8 @@ function routeStep(dt) {
       sayRouteDirection(until, then ? withFollowUp(d, then) : withLane(d));
       EX.said.at = st;
     }
+  } else if (keepsOn() && clearAhead(st, current)) {
+    sayKeepOn();
   } else if (st.said && EX.t - st.calledAt > REPEAT_S && callDue(st)) {
     const turns = signalSide(current) || forkSide(P.apNode, P.e, current);
     const first = turns && directionFor(0, P.apNode, P.e);

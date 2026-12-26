@@ -4,6 +4,8 @@ import { roomToPark } from '../../js/core/bays.js';
 import { quietStraight } from '../../js/core/exam-route.js';
 import { MAP, START, moveParkingBay, planCityTest, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
+import { CITIES } from '../../js/data/cities.js';
+import { INPUT, inputLoadMap } from '../../js/input/controls.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, exStep, parkPose } from '../../js/sim/examiner.js';
@@ -11,8 +13,9 @@ import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { useCity } from '../helpers/fingerprint.js';
-import { useTown } from '../helpers/district.js';
+import { moveTo, useTown } from '../helpers/district.js';
 import { town } from '../helpers/game.js';
+import { gameBot } from '../helpers/testbot.js';
 
 const DT = 1 / 60;
 
@@ -115,6 +118,46 @@ test('on a wide street the demonstration driver stops further ahead and still en
     assert.equal(EX.crash, null);
     const { inGap, front, rear } = parkPose();
     assert.ok(inGap && front > 0.4 && rear > 0.4, `${front.toFixed(2)} m in front, ${rear.toFixed(2)} m behind`);
+  } finally {
+    closeCity();
+  }
+});
+
+function botParks(edge) {
+  const { e, own } = atParkingStreet(() => moveParkingBay(MAP, { edge, side: 1 }));
+  const lane = e.lane[own];
+  const gap = e.poly.at((e.bay.gap.s0 + e.bay.gap.s1) / 2);
+  moveTo(lane, lane.project(gap.x, gap.z).s - 8, 3);
+  updatePlayerNav(P);
+  AP.on = false;
+  inputLoadMap(null);
+  INPUT.held.clear();
+  SIM.state = 'drive';
+  gameBot().run(() => !EX.task || !!EX.crash, 90);
+  const { inGap, kerbGap } = parkPose();
+  const faults = EX.faults.filter(({ sev }) => sev > 0).map(({ code }) => code);
+  return { crash: EX.crash, inGap, nearKerb: kerbGap < 0.5, faults };
+}
+
+function laneToKerb(e) {
+  const middle = e.lane[0].at(e.lane[0].len / 2);
+  return e.hw - Math.abs(e.poly.project(middle.x, middle.z).d);
+}
+
+test('the test bot parks inside the space, near to the kerb and far from it, in every city', () => {
+  try {
+    for (const { id } of CITIES) {
+      useTown(id);
+      const streets = MAP.edgeList
+        .filter((e) => quietStraight(e) && roomToPark(e))
+        .toSorted((a, b) => laneToKerb(a) - laneToKerb(b));
+      for (const edge of [streets[0], streets.at(-1)])
+        assert.deepEqual(
+          botParks(edge),
+          { crash: null, inGap: true, nearKerb: true, faults: [] },
+          `${id} ${edge.id}, the lane is ${laneToKerb(edge).toFixed(1)} m from the kerb`,
+        );
+    }
   } finally {
     closeCity();
   }

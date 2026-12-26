@@ -238,6 +238,9 @@ The driving time counts the slow part before and in a bend. `js/core/bends.js` h
   (`spokenSeconds`) and works out how far the car gets. A standing car gets nowhere, so a queue delays the call by itself.
 - **If the street after a junction is too short for this, the direction comes before that junction** (`nextAction`), unless the learner could
   turn there by mistake. Two directions come in one sentence when the second one alone would be too late (`urgentAfterJunction`).
+- **On a long road** the examiner says "We carry on from here" after `KEEP_ON.after` seconds without a sentence (`keepsOn`), and again
+  after `KEEP_ON.again` seconds. It comes in the mock test only, also on the Autobahn,
+  and only when no direction, task or closed road is due in the next `KEEP_ON.clear` seconds.
 - **One source for lanes:** `js/core/lane-choice.js`. Planner, examiner, hints and judgement use it, so they cannot disagree.
 - `laneDue` decides who names the lane. With one lane to change, arrows on the road and enough time it is the learner's task; otherwise the
   examiner asks for the lane.
