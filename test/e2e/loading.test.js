@@ -45,6 +45,25 @@ test('a city that cannot be loaded says so and offers to load again', ONE_TEST, 
   assert.deepEqual([at.bar, at.retry, at.focus], [false, true, 'bBootReload']);
 });
 
+test('houses whose first download fails are fetched again and stand beside the street', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute');
+  const broken = new Set();
+  await g.page.route(/\/t_-?\d+_-?\d+\.bin/, (route) => {
+    const url = route.request().url();
+    if (broken.has(url)) return route.continue();
+    broken.add(url);
+    return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' }, body: '' });
+  });
+  await g.page.goto(g.page.url().replace(/\?.*/, '?town=offenbach&city=1&route=exam&seed=7&nointro&mute'));
+  const near = () => {
+    const { STREAM } = window.fahrsim?.render_stream ?? {};
+    const tiles = [...(STREAM?.tiles.values() ?? [])].filter((tile) => tile.d < 150);
+    return tiles.length > 1 && tiles.every((tile) => tile.detail?.children.length > 0);
+  };
+  await g.page.waitForFunction(near, null, { ...POLL, timeout: 120000 });
+  assert.ok(broken.size > 1, `${broken.size} downloads failed first`);
+});
+
 test('a game that fails after the download says so instead of blaming the connection', ONE_TEST, async () => {
   const throws = { contentType: 'text/javascript', body: 'throw new Error("broken game")' };
   for (const [name, broken] of [
@@ -81,7 +100,6 @@ test(
         );
       await page.goto(srv.url + '?seed=7&town=hanau&mute');
       await ready();
-      await page.click('#bObNoCam');
       await page.click('#bTown');
       await page.click('#startList [data-start="more:dorf"]');
       await page.click('#bStartGo');
@@ -93,7 +111,7 @@ test(
       await page.waitForFunction(() => /town=hanau/.test(location.search), null, POLL);
       await ready();
       assert.equal(await page.evaluate(() => sessionStorage.getItem('cameBack')), '1', 'Chrome kept the old page');
-      assert.equal(await page.locator('#ob').isVisible(), false, 'nobody is asked about the camera twice');
+      assert.equal(await page.locator('#ob').isVisible(), false, 'nobody is asked about the camera');
       await page.click('#bSettings');
       assert.equal(await page.locator('#settings').isVisible(), true);
     } finally {
@@ -132,7 +150,6 @@ test(
       }),
     );
     try {
-      await page.click('#bObNoCam');
       await page.click('#bExam');
       await page.click('#bStartGo');
       await page.waitForFunction(() => document.getElementById('boot').checkVisibility(), null, POLL);

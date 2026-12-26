@@ -25,7 +25,7 @@ const MOST = 24;
 const PACE = { town: 7, country: 14 };
 const WAITS = 15;
 const TASK_S = { gb: 25, turn: 60, rev: 60, park: 60, box: 75 };
-const AB = { rampRun: 440, mainRun: 1170, merged: 250, left: 90, rampSpeed: 60 / 3.6, speed: 105 / 3.6, mean: 27 };
+const AB = { rampRun: 440, straight: 45, bend: 0.06, mainRun: 1170, merged: 250, left: 90, speed: 105 / 3.6, mean: 27 };
 
 const laneOf = (net, k) => net.edges[k >> 1].lane[k & 1];
 const stepOf = ({ c }) => ({ node: c.node.id, out: c.out.id });
@@ -395,6 +395,11 @@ function exitName(M, ref) {
   const away = ([x, z]) => hyp(x - exits[ref][0], z - exits[ref][1]);
   return junctions.filter((q) => q[2] === ref).sort((p, q) => away(p) - away(q))[0]?.[3] || '';
 }
+function beforeBend(lane, latest) {
+  for (let s = Math.min(lane.len - RUN_UP.edge, latest); s >= RUN_UP.edge; s -= 2)
+    if (lane.len - s >= AB.straight && Math.abs(lane.turn(s, s + AB.straight)) < AB.bend) return s;
+  return null;
+}
 function rampLegs(net, C) {
   const legs = [];
   const seen = new Set();
@@ -402,8 +407,9 @@ function rampLegs(net, C) {
     const back = net.into[k].filter(
       (q) => q.c.turn === 'straight' && !q.c.closed && !seen.has(q.from) && !mustYield(q.c.node, q.c.in),
     );
-    if (metres >= AB.rampRun || !back.length) {
-      if (metres >= 200) legs.push({ legs: legsSoFar, metres });
+    const s = beforeBend(laneOf(net, legsSoFar[0].k), metres - AB.rampRun);
+    if (s != null || !back.length) {
+      if (metres >= 200) legs.push({ legs: legsSoFar, metres, s: s ?? RUN_UP.edge });
       return;
     }
     for (const q of back) {
@@ -473,16 +479,15 @@ function autobahn(roads) {
       });
     const merged = (C.spec.accel ? C.spec.accel[1] : sIn) + AB.merged;
     const secs = autobahnSeconds({ on: true, ...C.spec, exits: { [inRef]: sIn } });
-    rampLegs(net, C).forEach(({ legs, metres }, side) => {
+    rampLegs(net, C).forEach(({ legs, metres, s }, side) => {
       const lane = laneOf(net, legs[0].k);
-      const s = Math.min(lane.len - RUN_UP.edge, Math.max(RUN_UP.edge, metres - AB.rampRun));
       const p = lane.at(s);
       const spot = {
         ab: name,
         edgeId: net.edges[legs[0].k >> 1].id,
         dir: legs[0].k & 1,
         s,
-        v: AB.rampSpeed,
+        hold: true,
         x: p.x,
         z: p.z,
         h: Math.atan2(p.dz, p.dx),

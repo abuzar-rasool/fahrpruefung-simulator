@@ -38,5 +38,6 @@
   "touch.test.js": 44,
   "webgpu.test.js": 104,
   "world-cells.test.js": 57,
-  "world-start.test.js": 25
+  "world-start.test.js": 25,
+  "fullscreen.test.js": 110
 }

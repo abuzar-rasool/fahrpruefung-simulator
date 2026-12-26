@@ -6,7 +6,7 @@ import { arrowsAllow, countRushed, laneChange, lettersOf } from '../../js/core/l
 import { MAP, START } from '../../js/core/map.js';
 import { ms } from '../../js/core/util.js';
 import { EX, connFor, exStep } from '../../js/sim/examiner.js';
-import { callDistance, metresIn, paceStep, secondsTo } from '../../js/sim/lane-call.js';
+import { callDistance, metresIn, paceStep, secondsTo, spokenSeconds } from '../../js/sim/lane-call.js';
 import { P } from '../../js/sim/player.js';
 import { updatePlayerNav } from '../../js/sim/traffic.js';
 import { VOICE } from '../../js/data/voice.js';
@@ -51,21 +51,21 @@ const recorded = ({ de, en }) => {
     );
 };
 
+const TURN = ['Bitte biegen Sie an der nächsten Kreuzung nach links ab.', 'At the next junction, turn left.'];
+const callAt = (limit, pace) => callDistance({ limit }, 0, { out: 'x' }, TURN, pace);
+
 test('the turn is called by the seconds left at the speed driven', () => {
-  const edge = { limit: 50 };
   for (const speed of [30, 50, 70]) {
     const v = ms(speed);
-    const metres = callDistance(edge, 0, { out: 'x' }, { v, gain: 0 });
-    const seconds = secondsTo(metres, { v, gain: 0 }, 50);
-    assert.ok(seconds >= 7 && seconds <= 10, `${speed} km/h: ${seconds} s`);
+    const seconds = secondsTo(callAt(50, { v, gain: 0 }), { v, gain: 0 }, 50) - spokenSeconds(TURN);
+    assert.ok(seconds >= 7 && seconds <= 10, `${speed} km/h: ${seconds} s after the sentence`);
   }
-  const country = callDistance({ limit: 100 }, 0, { out: 'x' }, { v: ms(100), gain: 0 });
-  assert.ok(country > callDistance({ limit: 100 }, 0, { out: 'x' }, { v: ms(50), gain: 0 }) * 2);
+  assert.ok(callAt(100, { v: ms(100), gain: 0 }) > callAt(100, { v: ms(50), gain: 0 }) * 2);
 });
 
 test('in a queue the call waits until the junction is near, however long the queue is', () => {
   const queue = { v: 0, gain: 0 };
-  assert.equal(callDistance({ limit: 50 }, 0, { out: 'x' }, queue), 40);
+  assert.equal(callAt(50, queue), 40);
   assert.equal(secondsTo(80, queue, 50), Infinity);
   useTown('offenbach');
   const c = wayTo('q3397', 'Q1692', 'q2405');
@@ -132,12 +132,12 @@ test('without lane arrows the lane and the turn come in one call when both are d
 
 test('in the right lane already, the examiner says only the turn', () => {
   useTown('offenbach');
-  const calls = listen('q3397', 'Q1692', 'q2405', { lane: 1 });
+  const calls = listen('q3397', 'Q1692', 'q2405', { lane: 1, to: 50 });
   assert.deepEqual(
     calls.map((q) => q.de),
     ['Bitte biegen Sie an der Ampel nach links ab.'],
   );
-  assert.ok(calls[0].seconds >= 7 && calls[0].seconds <= 9);
+  assert.ok(calls[0].seconds >= 9 && calls[0].seconds <= 11);
 });
 
 test('one lane over with arrows in sight and time enough stays the task of the learner', () => {
@@ -326,4 +326,52 @@ test('signalling for the lane the examiner asked for is not misleading at the ju
     return EX.faults.filter((f) => f.code === 'indwrong').length;
   };
   assert.deepEqual([faults(true), faults(false)], [0, 1]);
+});
+
+test('a turn on a short street behind a junction is called before that junction', () => {
+  useTown('paderborn');
+  const behind = MAP.edges.q6886;
+  assert.ok(behind.core.len < 10);
+  const [call] = listen('q5499', 'Q5171', 'q6886', { speed: 20, to: 5, next: [{ node: 'Q19', out: 'q6806' }] });
+  assert.equal(call?.de, 'Bitte biegen Sie bei der nächsten Möglichkeit rechts ab.');
+  recorded(call);
+});
+
+test('a road that nobody may enter does not hold the call back when the street behind it is short', () => {
+  useTown('paderborn');
+  const before = MAP.nodes.Q1324;
+  const mayTurnRight = before.connMap.q6854.some((c) => c.turn === 'right' && !c.bike && !c.closed);
+  assert.equal(mayTurnRight, false);
+  assert.ok(before.arms.some((a) => a.e.id !== 'q6854' && !a.canIn));
+  const [call] = listen('q6854', 'Q1324', 'q2112', { speed: 40, to: 5, next: [{ node: 'Q4127', out: 'q5745' }] });
+  assert.equal(call?.de, 'Bitte biegen Sie bei der nächsten Möglichkeit rechts ab.');
+});
+
+test('the way to the Autobahn is called before a bend of the road when the street behind it is short', () => {
+  useTown('bamberg');
+  assert.equal(MAP.nodes.Q868.type, 'pass');
+  const next = [{ node: 'Q410', out: 'q454' }];
+  const calls = listen('q2681', 'Q868', 'q2410', { lane: 1, speed: 60, to: 5, next });
+  assert.ok(calls.some((q) => /Autobahn/.test(q.de)));
+});
+
+test('a signal for the called turn is a forgotten indicator only after the turn, one on the wrong side always', () => {
+  useTown('paderborn');
+  const c = wayTo('q2823', 'Q1791', 'q2821');
+  const forgotten = () => EX.faults.filter((f) => f.code === 'indon').length;
+  const approach = (ind) => {
+    const [call] = listen('q2823', 'Q1791', 'q2821', { speed: 100, from: 340, to: 1, ind });
+    assert.equal(call.en, 'At the next junction, turn left.');
+    return forgotten();
+  };
+  assert.equal(approach(1), 1);
+  assert.equal(approach(-1), 0);
+  for (const line of [c.poly, c.out.lane[c.outIdx]])
+    for (let s = 0; s < Math.min(line.len, 220); s += ms(30) * DT) {
+      moveTo(line, s, ms(30));
+      updatePlayerNav(P);
+      exStep(DT);
+    }
+  assert.equal(P.e, c.out);
+  assert.equal(forgotten(), 1);
 });
