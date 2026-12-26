@@ -34,6 +34,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { live, puddlesOn, streetGlow } from './gpu-light.js';
+import { PAVEMENT } from './surfaces.js';
 
 export function facades(m, rooms, panorama, walls, environment) {
   const shop = m.userData.envWin === 'shop';
@@ -205,7 +206,11 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
   const stones = pavers && kind === 3 ? texture(pavers, st.mul(0.78)).rgb : grain;
   const color =
     kind === 3
-      ? mix(materialColor.rgb, vec3(0.93, 0.92, 0.89).mul(dot(stones, vec3(0.3, 0.59, 0.11)).mul(1.12)), 0.8)
+      ? mix(
+          materialColor.rgb,
+          vec3(...PAVEMENT.tint).mul(dot(stones, vec3(0.3, 0.59, 0.11)).mul(PAVEMENT.light)),
+          PAVEMENT.photo,
+        )
       : materialColor.rgb
           .mul(vec3(1.04, 1, 0.95))
           .mul(mix(1, wear, 0.72))
@@ -216,10 +221,12 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
   const dryRough = kind === 3 ? materialRoughness : mix(0.76, 0.92, grain.r);
   const wetRim = puddles ? puddles.mul(puddles.oneMinus()).mul(0.55) : float(0);
   m.colorNode = vec4(
-    color.mul(wet.mul(puddles ? puddles.mul(0.24).add(wetRim).add(0.46) : 0.38).oneMinus()),
+    color.mul(wet.mul(puddles ? puddles.mul(0.24).add(wetRim).add(0.46) : PAVEMENT.soaks / 2).oneMinus()),
     materialColor.a,
   );
-  m.roughnessNode = mix(dryRough, puddles ? mix(0.22, 0.022, puddles) : 0.32, wet);
+  m.roughnessNode = puddles
+    ? mix(dryRough, mix(0.22, 0.022, puddles), wet)
+    : mix(dryRough, 0.32, wet.mul(PAVEMENT.soaks));
   if (puddles) {
     const rain = live(environment.envRain);
     const time = live(environment.envT);
