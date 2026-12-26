@@ -5,7 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### New
-- **Full screen.** A button at the top of the home screen and the pause screen switches it on and off. If you leave full screen while you drive, the game pauses.
+- **Full screen.** A drive starts in full screen. If you leave it, the game pauses and remembers your choice. A button on the home and pause screens switches it.
 
 ### Better
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
@@ -19,7 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
 ### Kurz auf Deutsch
-- **Vollbild.** Ein Knopf oben auf dem Startbildschirm und in der Pause schaltet es ein und aus. Verlässt du das Vollbild während der Fahrt, macht das Spiel eine Pause.
+- **Vollbild.** Eine Fahrt startet im Vollbild. Verlässt du es, macht das Spiel eine Pause und merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
