@@ -13,6 +13,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Very short streets.** There is more room to stop between two junctions that lie close together.
 - **Demo drive before a short street.** It waits before the junction when the car in front cannot drive on. Before, it could stop in the middle of the junction.
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
+- **Signs at night are easy to read.** Under a lamp or in your headlights, a sign was so bright that its picture faded. Now it is about as bright as by day.
 
 ### Kurz auf Deutsch
 - **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
@@ -21,6 +22,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Sehr kurze Straßen.** Zwischen zwei Kreuzungen, die nah beieinanderliegen, ist mehr Platz zum Halten.
 - **Demofahrt vor einer kurzen Straße.** Sie wartet vor der Kreuzung, wenn das Auto davor nicht weiterfahren kann. Vorher konnte sie mitten auf der Kreuzung stehen bleiben.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
+- **Schilder sind nachts gut lesbar.** Unter einer Laterne oder im Scheinwerferlicht war ein Schild so hell, dass sein Bild verblasste. Jetzt ist es etwa so hell wie am Tag.
 
 ## 2.8.0 (2026-12-26)
 

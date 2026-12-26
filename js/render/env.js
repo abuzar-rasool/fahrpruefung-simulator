@@ -274,6 +274,9 @@ const ENV_GLSL = {
       '  float steep = 0.05 / max(-el, 0.05);',
       '  return S.w * beam * steep * steep * smoothstep(0.2, 2.5, fw) * smoothstep(-2.0, -1.2, (el + 0.08) * fw);',
       '}',
+      'vec3 envSoft(vec3 c) { float k = max(c.r, max(c.g, c.b)) / ' +
+        LAMP_LIMIT.toFixed(2) +
+        '; return c / sqrt(1.0 + k * k); }',
       'void main() {',
     ].join('\n'),
   wet: [
@@ -319,7 +322,7 @@ const ENV_GLSL = {
       '    eD += envLC[i] * ((1.0 - eUp) * L.w / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, r)) * smoothstep(0.02, 0.45, l.y) * max(dot(eN, l), 0.0));',
       '    if (eFlat > 0.0) eSp += envLC[i] * (L.w * 0.55 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh) / max(r2, 1.0));',
       '  }',
-      '  float ePeak = max(eD.r, max(eD.g, eD.b)) / ' + LAMP_LIMIT.toFixed(2) + '; eD /= sqrt(1.0 + ePeak * ePeak);',
+      '  eD = envSoft(eD);',
       '  for (int i = 0; i < ' + ENV.NS + '; i++) {',
       '    vec4 S = envS[i]; if (S.w <= 0.0) continue;',
       '    vec3 l; float r2; float e = envSpot(vEnvW, S, envSD[i], l, r2); if (e <= 0.0) continue;',
@@ -346,13 +349,13 @@ const ENV_GLSL = {
   basic: () =>
     [
       'if (envOn > 0.5) {',
-      '  vec3 eD = envBas;',
-      '  if (envPoolK > 0.0) eD += texture2D(envPool, (vEnvW.xz - envPoolAt.xy) * envPoolAt.zw).rgb * (envPoolK * 0.6);',
+      '  vec3 eD = vec3(0.0);',
+      '  if (envPoolK > 0.0) eD = texture2D(envPool, (vEnvW.xz - envPoolAt.xy) * envPoolAt.zw).rgb * (envPoolK * 0.6);',
       '  for (int i = 0; i < ' +
         ENV.NS +
         '; i++) { vec4 S = envS[i]; if (S.w <= 0.0) continue; vec3 l; float r2; float e = envSpot(vEnvW + vec3(0.0, -1.2 * envRetro, 0.0), S, envSD[i], l, r2); if (e <= 0.0) continue;',
       '    float q = e / (r2 + 1.0) * (0.4 + 2.2 * envRetro); eD += vec3(1.0, 0.95, 0.86) * (q / (1.0 + 0.5 * q)); }',
-      '  outgoingLight *= eD;',
+      '  outgoingLight *= envBas + envSoft(eD);',
       '}',
     ].join('\n'),
 };
