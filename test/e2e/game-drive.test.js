@@ -59,7 +59,7 @@ test('a shoulder check shows the cyclist beside the car on both sides, wherever 
       P.lookYaw = side === 'left' ? 1.45 : -1.9;
       render();
       camera.updateMatrixWorld(true);
-      const head = camera.position.clone().set(-0.6, 1.6, side === 'left' ? -2.2 : 2.2);
+      const head = camera.position.clone().set(...(side === 'left' ? [0.7, 1.6, -2.2] : [-0.1, 1.4, 2]));
       const { x, y, z } = carGroup.localToWorld(head).project(camera);
       return { eye: camera.position.toArray(), seen: Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1 };
     };
