@@ -110,7 +110,7 @@ Rules for tests:
 | When | What |
 |---|---|
 | Draft pull request, or only Markdown and `docs/` changed | nothing. `docs/PUBLISH.md` and `docs/CREDITS.md` start CI, because they ship with the game |
-| Ready pull request, push to `main` | lint, types and build first; then all logic tests, city drives, map fidelity, browser tests, layout on Windows |
+| Ready pull request, push to `main` | lint, types, build, all logic tests, city drives, map fidelity, browser tests, layout on Windows |
 | Release pull request, and each night if `main` changed (`deep.yml`) | 25 more city drives and mock tests, 50 planned routes, drives that count the traffic situations, 10 bot exams (shown, not blocking) |
 | Each night (`deep.yml`) | 48 new drives that no night had before (not blocking). The summary has the command to repeat a failed one |
 | A city or a city tool changed (`cities.yml`) | one job for each city in `js/data/cities.js` |
@@ -119,9 +119,14 @@ Rules for tests:
 `tools/ci_plan.js` chooses the browser tests from the changed files: all for game code, assets, build and unknown files; only the
 file itself in `test/e2e/`; none for documents, logic tests and developer tools. The CI summary gives the reason for each file.
 
-The jobs are balanced with the times in `test/durations.json` and `test/e2e/durations.json`. `node tools/test_times.js <run number>`
-reads new times from a finished run. If a test says that a job is too long, split the slowest file, or raise the number of jobs in
-`SIZES` in `tools/ci_plan.js`.
+- A pull request does not draw the 3D picture in tests that only check menus, texts and rules. `main` and a release do.
+- If exactly the same files already passed on a pull request or with `npm run test:online`, nothing runs again. The summary links to that
+  run. Runs on `main` and of a release never use this.
+
+The jobs are balanced with the times in `test/durations.json`, `test/e2e/durations.json` and `test/e2e/title-durations.json`. A long
+browser test file is split between jobs by the titles of its tests, so each test must work alone. A new file without a time gets a guess.
+`node tools/test_times.js <run number> <run number> <run number>` reads new times from finished runs. If a test says that a job is too
+long, split the slowest file, or raise the number of jobs in `SIZES` in `tools/ci_plan.js`.
 
 ## Heavy work runs on GitHub
 
@@ -151,7 +156,6 @@ branch.
   again.
 - **Limits:** everybody shares 20 jobs; unfinished work gets 15 of them. A new run of a branch stops its old one. Start a run when the
   work is finished, not after each commit.
-- **Difference to a pull request:** an online run does not draw the 3D picture in tests that only check menus, texts and rules.
 
 **Never upload** passwords, keys, private notes, real photos, addresses or paths with your name: everybody can read an upload. The
 command leaves out ignored files and stops when it finds a key, a personal path or your address. It cannot find everything. Add your
