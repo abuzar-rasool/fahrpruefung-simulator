@@ -17,7 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Statistics.** If you agreed, a drive also sends how long your computer needs for a picture and how often the picture quality changed. This shows us what is slow.
 
 ### Fixed
-- **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
+- **The Autobahn has two separate sides in Paderborn and Bamberg.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are. Offenbach and Frankfurt follow with their next map.
 - **Brake at the junction before.** You no longer get a right-of-way mistake at one junction because a car braked for you at the junction before.
 - **Stopping in time.** You no longer get a serious mistake when you stop just before the way of somebody who goes first, for example after a curve or in the middle of a left turn. Driving in front of them still counts.
 - **Houses come after a bad connection.** When a download failed once, some streets stayed without houses, lamps and trees. Now the game asks again.
@@ -31,6 +31,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Known faults
+- **Autobahn in Offenbach and Frankfurt.** In some places a crash barrier still stands in the left lane.
 - **Streets that split, and very short streets.** Two cars can touch there. The repair is in work.
 - **Autobahn exit in the demo drive.** The car jumps about 10 metres ahead there. When you drive yourself, this does not happen.
 
@@ -41,7 +42,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
 - **Karte beim freien Fahren ohne blaue Linie.** Sie sah wie eine Route aus, war aber nur die Straße, auf der du gerade fährst.
 - **Statistik.** Hast du zugestimmt, sendet eine Fahrt auch, wie lange dein Computer für ein Bild braucht und wie oft die Bildqualität wechselte. So sehen wir, was langsam ist.
-- **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
+- **Die Autobahn hat in Paderborn und Bamberg zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind. Offenbach und Frankfurt folgen mit ihrer nächsten Karte.
 - **Bremsen an der Kreuzung davor.** Du bekommst an einer Kreuzung keinen Vorfahrtsfehler mehr, weil ein Auto an der Kreuzung davor für dich bremsen musste.
 - **Rechtzeitig anhalten.** Es ist kein schwerer Fehler mehr, wenn du kurz vor dem Weg von jemandem anhältst, der Vorfahrt hat, zum Beispiel nach einer Kurve oder beim Linksabbiegen. Vor ihm zu fahren, zählt weiterhin.
 - **Häuser kommen auch bei schlechter Verbindung.** Schlug ein Download einmal fehl, blieben manche Straßen ohne Häuser, Laternen und Bäume. Jetzt fragt das Spiel noch einmal.
@@ -53,7 +54,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Auffahren auf die Autobahn.** Bist du nach dem Einfädeln noch langsam, bleiben schnelle Autos links. Sie wechseln nicht mehr hinter dich und bremsen dann stark. Die Demofahrt findet eine Lücke, wenn sie am Ende des Beschleunigungsstreifens halten musste.
 - **Blinken für Fahrstreifen oder Gabelung hinter einer Kreuzung.** Der Gegenverkehr bremst nicht mehr stark, weil er denkt, dass du an dieser Kreuzung abbiegst. Hat der Prüfer es angesagt, ist dieses Blinken kein Fehler.
 - **Startseite auf dem Handy.** Ein schneller Tipp auf eine Antwort zählt immer. Vorher bewegte sich die Seite noch, und der Tipp ging daneben oder traf die andere Antwort.
-- **Bekannte Fehler.** Wo sich eine Straße teilt und in sehr kurzen Straßen können sich zwei Autos berühren. In der Demofahrt springt das Auto an der Autobahnausfahrt etwa 10 Meter nach vorn. Fährst du selbst, passiert das nicht.
+- **Bekannte Fehler.** Auf der Autobahn in Offenbach und Frankfurt steht an manchen Stellen noch eine Leitplanke im linken Fahrstreifen. Wo sich eine Straße teilt und in sehr kurzen Straßen können sich zwei Autos berühren. In der Demofahrt springt das Auto an der Autobahnausfahrt etwa 10 Meter nach vorn. Fährst du selbst, passiert das nicht.
 
 ## 2.7.0 (2026-12-26)
 
