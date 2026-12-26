@@ -33,7 +33,7 @@ const AGAIN = {
 };
 const DONE = card('good', 'Geschafft', 'Done');
 
-const prompt = (action, icon, de, en) => ({ keys: [action], icon, de, en, lesson: true });
+const prompt = (action, icon, de, en) => ({ keys: action ? [action] : [], icon, de, en, lesson: true });
 const PROMPTS = {
   gas: prompt('gas', 'speed', 'Gas geben', 'Press the gas'),
   left: prompt('left', 'dir-left', 'Sanft lenken', 'Steer gently'),
@@ -43,7 +43,7 @@ const PROMPTS = {
   steer: prompt('left', 'dir-left', 'Links lenken', 'Steer left'),
   stop: prompt('brake', 'stop', 'Sanft bremsen', 'Brake gently'),
   slow: prompt('brake', 'speed', 'Auf 10 abbremsen', 'Slow to 10'),
-  mirror: prompt('mirror', 'mirror', 'Spiegel prüfen', 'Check mirror'),
+  mirror: prompt(null, 'mirror', 'Spiegel prüfen', 'Check mirror'),
   indL: prompt('indL', 'ind-l', 'Links blinken', 'Signal left'),
   offL: prompt('indL', 'ind-l', 'Nochmal drücken', 'Press again'),
   cancelL: prompt('indL', 'ind-l', 'Blinker aus', 'Signal off'),

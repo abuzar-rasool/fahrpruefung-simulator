@@ -159,7 +159,7 @@ test(
         Object.assign(EX, { started: true, t: 60 });
         EX.task = { type: 'gb', st: 2, t: EX.t, t0: EX.t, d0: EX.dist, react: 0.5, full: 0.2 };
         step(DT);
-        return [() => exLook('mirror'), () => playerAction('indL'), () => exLook('shL'), () => {}].map((act) => {
+        return [() => playerAction('indL'), () => exLook('shL'), () => {}].map((act) => {
           const text = shown();
           act();
           hudUpdate();
@@ -171,8 +171,8 @@ test(
       return all;
     });
     await page.context().close();
-    assert.deepEqual(told.de.slice(0, 3), ['Spiegel prüfen', 'Links blinken', 'Schulterblick links']);
-    assert.deepEqual(told.en.slice(0, 3), ['Check mirror', 'Signal left', 'Look left']);
-    for (const texts of [told.de, told.en]) assert.equal(texts.indexOf(texts[3]), 3, 'asks again for ' + texts[3]);
+    assert.deepEqual(told.de.slice(0, 2), ['Links blinken', 'Schulterblick links']);
+    assert.deepEqual(told.en.slice(0, 2), ['Signal left', 'Look left']);
+    for (const texts of [told.de, told.en]) assert.equal(texts.indexOf(texts[2]), 2, 'asks again for ' + texts[2]);
   },
 );

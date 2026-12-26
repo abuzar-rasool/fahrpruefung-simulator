@@ -182,6 +182,7 @@ test('before a turn the line goes mirror, indicator, shoulder check and skips a 
   assert.equal(id({ ...all, mirrorDue: false, ind: 1 }), 'look');
   assert.equal(id({ ...all, mirrorDue: false, ind: 1, lookTurn: null }), null);
   const mirror = promptFor(all);
+  assert.deepEqual(mirror.keys, [], 'the driver turns the head');
   assert.equal(promptDone(mirror, { ...all, mirrorDue: false, mirrorFresh: true }), true);
   assert.equal(promptDone(mirror, { ...all, mirrorDue: false, mirrorFresh: false }), false);
 });

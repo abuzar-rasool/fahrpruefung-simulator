@@ -16,11 +16,12 @@ import { introAction, introCard } from '../../js/ui/intro-text.js';
 import { lessonClear, lessonStart } from '../../js/ui/lesson-run.js';
 import { promptDone } from '../../js/ui/prompts.js';
 import { driveVerdict } from '../../js/ui/verdict.js';
+import { cameraOn } from '../helpers/camera.js';
 import { DISTRICTS, useTown } from '../helpers/district.js';
 import { town } from '../helpers/game.js';
 import { introSpot, learnIntro, sideOfTheLine, startIntro } from '../helpers/intro-learner.js';
 
-const TASKS = 'indL mirror shL gas offL left right lane stop indR shR offR turn'.split(' ');
+const TASKS = 'indL shL gas offL left right lane stop indR shR offR turn'.split(' ');
 const STEERING = { steer: 'left', moreL: 'left', moreR: 'right' };
 const tasksOf = (log) => log.map(([, task]) => task);
 
@@ -61,7 +62,7 @@ test('the intro works on small invented towns, with a manual gearbox and for a s
 
 test('the next thing only comes after the player has managed the one before', () => {
   boxTown(3);
-  for (const cue of ['indL', 'mirror', 'shL', 'gas', 'offL', 'left', 'right', 'stop', 'indR', 'shR', 'offR']) {
+  for (const cue of ['indL', 'shL', 'gas', 'offL', 'left', 'right', 'stop', 'indR', 'shR', 'offR']) {
     const { I, log } = learnIntro({
       ignores: [cue],
       watchesRoad: !['offL', 'left', 'right'].includes(cue),
@@ -72,7 +73,7 @@ test('the next thing only comes after the player has managed the one before', ()
   }
 });
 
-test('the car stands at the kerb until the player has signalled, checked the mirror and looked over the shoulder', () => {
+test('the car stands at the kerb until the player has signalled and looked over the shoulder', () => {
   for (const use of [() => boxTown(3), () => useTown('offenbach')]) {
     use();
     const { I } = learnIntro({ until: ({ task }) => task === 'gas' });
@@ -105,7 +106,23 @@ test('a player who loses the line while setting off sets off again, with signal 
     },
   });
   assert.ok(slipped && I.done);
-  assert.deepEqual(tasksOf(log), [...TASKS.slice(0, 4), ...TASKS]);
+  assert.deepEqual(tasksOf(log), [...TASKS.slice(0, TASKS.indexOf('gas') + 1), ...TASKS]);
+});
+
+test('the mirror is a step of the intro only with the camera, and the step ends when the camera goes off', (t) => {
+  t.after(() => cameraOn(false));
+  boxTown(3);
+  cameraOn();
+  const withCamera = learnIntro();
+  assert.ok(withCamera.I.done);
+  assert.deepEqual(tasksOf(withCamera.log), [TASKS[0], 'mirror', ...TASKS.slice(1)]);
+
+  const { I } = learnIntro({ until: ({ task }) => task === 'mirror' });
+  steps(2, {});
+  assert.equal(I.task, 'mirror');
+  cameraOn(false);
+  steps(0.1, {});
+  assert.equal(I.task, 'shL');
 });
 
 test('running out of road or standing still by itself does not count as braking', () => {
@@ -235,21 +252,7 @@ test('a prompt gets its tick when the thing is managed, not when another prompt 
       managed.add(id);
       if (STEERING[id]) assert.ok(drift < 1, `${id}: the car is on the line again`);
     }
-  for (const id of [
-    'indL',
-    'mirror',
-    'shL',
-    'gas',
-    'offL',
-    'left',
-    'right',
-    'stop',
-    'indR',
-    'shR',
-    'offR',
-    'slow',
-    'steer',
-  ])
+  for (const id of ['indL', 'shL', 'gas', 'offL', 'left', 'right', 'stop', 'indR', 'shR', 'offR', 'slow', 'steer'])
     assert.ok(managed.has(id), id);
 });
 

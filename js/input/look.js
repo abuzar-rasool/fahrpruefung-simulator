@@ -51,21 +51,13 @@ export function lookStep(dt, ht) {
     ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF;
   }
   if (P.padLook != null && INPUT.lookKeys) ty = P.padLook;
-  const held = !INPUT.lookKeys
-    ? null
-    : down('shL')
-      ? 'shL'
-      : down('shR')
-        ? 'shR'
-        : down('mirror')
-          ? 'mirror'
-          : INPUT.tap || null;
+  const held = !INPUT.lookKeys ? null : down('shL') ? 'shL' : down('shR') ? 'shR' : INPUT.tap || null;
   const keyP = untilLookIsOver(held, dt);
   const pressed = keyP || snapNow;
   const began = keyP && (P.lookKey !== keyP || INPUT.tap === keyP);
   INPUT.tap = null;
   backStep(keyP, dt);
-  P.lookKeyT = began ? (keyP === 'mirror' ? 0.76 : 0.24) : Math.max(0, (P.lookKeyT || 0) - dt);
+  P.lookKeyT = began ? 0.24 : Math.max(0, (P.lookKeyT || 0) - dt);
   if (keyP) P.lookKey = keyP;
   else if (!P.lookKeyT || !INPUT.lookKeys) P.lookKey = null;
   const key = P.apLook || P.lookKey;

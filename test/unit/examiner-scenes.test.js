@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAULT_TITLES } from '../../js/ui/faulttitles.js';
+import { FAULT_ICON, FAULT_TITLES } from '../../js/ui/faulttitles.js';
+import { cameraOn } from '../helpers/camera.js';
 import { SCENES } from '../helpers/examiner-scenes.js';
 import { faultCalls } from '../helpers/fault-calls.js';
 import { drive } from '../helpers/scene-driver.js';
@@ -35,7 +36,8 @@ const STREETS = [
   'country',
 ];
 
-function play(scene, change) {
+function play(scene, change, camera = true) {
+  cameraOn(camera);
   useSceneTown();
   return scene.task ? doTask(scene, change) : drive(scene, change);
 }
@@ -54,6 +56,11 @@ for (const scene of SCENES)
     assert.deepEqual(faults.toSorted(), [scene.fault, ...(scene.also || [])].toSorted());
     if (scene.severity) assert.equal(severity[scene.fault], scene.severity);
     if (scene.times) assert.equal(times(scene.fault), scene.times);
+  });
+
+for (const scene of SCENES.filter(({ fault }) => FAULT_ICON[fault] === 'mirror'))
+  test(`without the camera a driver who ${scene.when} gets no mistake`, () => {
+    assert.deepEqual(play(scene, scene.careless, false).faults, []);
   });
 
 for (const crossing of CROSSINGS)

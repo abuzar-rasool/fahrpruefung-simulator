@@ -23,7 +23,7 @@ function controlPrompt(s) {
 
 function dutyPrompt(s) {
   const side = SIDE[s.turn] || 0;
-  if (s.mirrorDue) return key('mirror', ['mirror'], 'mirror', 'Spiegel prüfen', 'Check mirror');
+  if (s.mirrorDue) return key('mirror', [], 'mirror', 'Spiegel prüfen', 'Check mirror');
   if (side && s.turnNear && !s.inJunction && Math.sign(s.ind) !== side)
     return side < 0
       ? key('ind', ['indL'], 'ind-l', 'Links blinken', 'Signal left', { side })
@@ -60,7 +60,7 @@ function coachPrompt(step) {
   return key('coach-' + step, second ? [action, second] : [action], icon, de, en, { step });
 }
 
-const looksPrompt = (s) => (s.looks ? key('looks', ['shL', 'mirror', 'shR'], 'eye', 'Umschauen', 'Look around') : null);
+const looksPrompt = (s) => (s.looks ? key('looks', ['shL', 'shR'], 'eye', 'Umschauen', 'Look around') : null);
 
 export function promptFor(s) {
   if (s.demo) return key('demo', ['pause'], 'info', 'Vorführung anhalten', 'Pause the demo');
@@ -78,11 +78,13 @@ export function promptFor(s) {
 }
 
 export function promptDone(prompt, s) {
-  if (!prompt || !prompt.keys || !prompt.keys.length) return false;
+  if (!prompt) return false;
+  if (prompt.id === 'mirror') return !s.mirrorDue && s.mirrorFresh;
+  if (prompt.lesson) return !s.fading && (!s.lesson || s.lesson.task !== prompt.task);
+  if (!prompt.keys?.length) return false;
   if (prompt.id === 'stall') return !s.stalled;
   if (prompt.id === 'hand') return !s.hand;
   if (prompt.id === 'first') return s.mg !== 0;
-  if (prompt.id === 'mirror') return !s.mirrorDue && s.mirrorFresh;
   if (prompt.id === 'ind') return Math.sign(s.ind) === prompt.side;
   if (prompt.id === 'look') return !s.lookTurn;
   if (prompt.id === 'looks') return !!s.looked;
@@ -91,6 +93,5 @@ export function promptDone(prompt, s) {
   if (prompt.id === 'wiper') return !!s.wiper;
   if (prompt.id === 'parkhand') return !!s.hand;
   if (prompt.step) return s.coachOk === prompt.step;
-  if (prompt.lesson) return !s.fading && (!s.lesson || s.lesson.task !== prompt.task);
   return false;
 }

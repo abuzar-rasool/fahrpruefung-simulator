@@ -98,7 +98,8 @@ test('analytics: drive_summary once per drive, with plausible numbers for a demo
   );
   assert.ok(s.seconds_stationary >= 0 && s.seconds_stationary < t, 'stationary ' + s.seconds_stationary);
   assert.ok(s.turns >= 0 && s.stops >= 0);
-  if (s.turns) assert.ok(s.mirror_checks_per_turn >= 0 && s.shoulder_checks_per_turn >= 0);
+  if (s.turns) assert.ok(s.shoulder_checks_per_turn >= 0);
+  assert.equal(s.mirror_checks_per_turn, null, 'only the camera can see a look into the mirror');
   const ended = await named(g, 'drive_ended');
   assert.equal(ended.length, 1);
   await g.page.context().close();

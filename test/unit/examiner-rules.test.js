@@ -14,7 +14,10 @@ import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { JAM } from '../../js/sim/jam.js';
 import { MAP } from '../../js/core/map.js';
 import { Poly } from '../../js/core/util.js';
+import { cameraOn } from '../helpers/camera.js';
 import { exam } from '../helpers/game.js';
+
+test.before(() => cameraOn());
 
 const DT = 1 / 60;
 const codes = () => EX.faults.map((f) => f.code);
@@ -266,6 +269,17 @@ test('moving onto the cycle lane on a straight road needs mirror and right shoul
   assert.match(EX.faults[0].de, /Schulterblick nach rechts/);
   assert.doesNotMatch(EX.faults[0].de, /Spiegel/);
   assert.deepEqual(crossBikeLane(['mirror', 'shR']), []);
+});
+
+test('beside a cyclist and at a cycle lane the mirror counts only with the camera', (t) => {
+  cameraOn(false);
+  t.after(() => cameraOn());
+  assert.deepEqual(crossBikeLane([]), ['bikecross']);
+  assert.doesNotMatch(EX.faults[0].de + EX.faults[0].en, /Spiegel|mirror/);
+  assert.deepEqual(crossBikeLane(['shR']), []);
+  assert.deepEqual(pullOutForCyclist([]), ['bikeout']);
+  assert.doesNotMatch(EX.faults[0].de + EX.faults[0].en, /Spiegel|mirror/);
+  assert.deepEqual(pullOutForCyclist(['shL']), []);
 });
 
 test('the cycle lane check stays quiet near a junction and during a set task, where other checks judge', () => {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cameraOn } from '../helpers/camera.js';
 import { exam } from '../helpers/game.js';
 import { EX, exStep, exLook, mirrorOk } from '../../js/sim/examiner.js';
 import { TR, updatePlayerNav, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
@@ -202,8 +203,10 @@ test('waiting on a green arrow is timed only after the exit clears', () => {
   for (let i = 0; i < 15; i++) exStep(dt);
   assert.equal(grade('dawdle'), 1);
 });
-test('an extra mirror check after movement never erases an earlier valid one', () => {
+test('an extra mirror check after movement never erases an earlier valid one', (t) => {
   reset();
+  cameraOn();
+  t.after(() => cameraOn(false));
   EX.t = 20;
   exLook('mirror');
   assert.equal(mirrorOk(-1, 15), false);

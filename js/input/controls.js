@@ -11,7 +11,6 @@ export const ACTIONS = [
   { id: 'indR', group: 'look', de: 'Blinker rechts', en: 'Indicator right', keys: ['KeyE'] },
   { id: 'shL', group: 'look', de: 'Schulterblick links', en: 'Shoulder check left', keys: ['KeyZ'] },
   { id: 'shR', group: 'look', de: 'Schulterblick rechts', en: 'Shoulder check right', keys: ['KeyX'] },
-  { id: 'mirror', group: 'look', de: 'Spiegelblick', en: 'Mirror check', keys: ['KeyM'] },
   { id: 'hazard', group: 'look', de: 'Warnblinker', en: 'Hazard lights', keys: ['KeyB'] },
   { id: 'gear', group: 'drive', de: 'Gang D / N / R', en: 'Gear D / N / R', keys: ['KeyR'] },
   { id: 'clutch', group: 'drive', de: 'Kupplung (Schaltgetriebe)', en: 'Clutch (manual)', keys: ['KeyC'] },
@@ -35,7 +34,7 @@ export const CLUSTERS = {
   arrows: { gas: 'ArrowUp', brake: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
   wasd: { gas: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD' },
 };
-const LOOKS = { mirror: ['gas', 'KeyM'], shL: ['left', 'KeyZ'], shR: ['right', 'KeyX'] };
+const LOOKS = { shL: ['left', 'KeyZ'], shR: ['right', 'KeyX'] };
 const LAYOUTS = Object.keys(CLUSTERS);
 function layoutKeys(name, { id, keys }) {
   const [hand, other] = name === 'arrows' ? [CLUSTERS.arrows, CLUSTERS.wasd] : [CLUSTERS.wasd, CLUSTERS.arrows];
@@ -54,7 +53,7 @@ export const INPUT = {
   lookKeys: true,
   steeredByKeys: true,
 };
-const LOOK_ACTIONS = ['mirror', 'shL', 'shR'];
+export const LOOK_ACTIONS = Object.keys(LOOKS);
 export const keyWorks = (act) => INPUT.lookKeys || !LOOK_ACTIONS.includes(act);
 const isCode = (c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c);
 const withDevices = (id, keys) => keys.concat(['Pad:' + id, 'Touch:' + id]);
@@ -138,7 +137,6 @@ function padRead() {
       { button: 4, act: P.manual ? 'gearUp' : 'indR' },
       { button: 5, act: P.manual ? 'gearDn' : 'indL' },
       { button: 0, act: 'hand' },
-      { button: 1, act: 'mirror' },
       { button: 2, act: 'lights' },
       { button: 3, act: 'gear' },
       { button: 6, act: 'shR' },
@@ -147,7 +145,7 @@ function padRead() {
     ];
     for (const { button: i, act } of pr) {
       const b = btn(i);
-      if (['mirror', 'shL', 'shR', 'horn'].includes(act)) hold(act, b);
+      if (['shL', 'shR', 'horn'].includes(act)) hold(act, b);
       else if (b && !st.was[i] && !settling) playerAction(act);
       st.was[i] = b;
     }
@@ -172,7 +170,6 @@ function padRead() {
       if (b && !st.was[i] && !settling) playerAction(act);
       st.was[i] = b;
     }
-    hold('mirror', btn(1));
     hold('shL', btn(14));
     hold('shR', btn(15));
     hold('clutch', btn(10));

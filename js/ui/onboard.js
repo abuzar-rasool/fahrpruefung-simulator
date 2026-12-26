@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import '../render/light.js';
 import { clamp } from '../core/util.js';
-import { SIM } from '../core/state.js';
+import { SIM, camInUse } from '../core/state.js';
 import { INPUT } from '../input/controls.js';
 import { P } from '../sim/player.js';
 import { startSimDrive } from '../sim/drive.js';
@@ -16,7 +16,7 @@ import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
 import { busEmit, busOn } from '../core/events.js';
 import { coachBind } from './coach.js';
-import { CAM_FREE, camInUse, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
+import { CAM_FREE, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
 import { EX } from '../sim/examiner.js';
 
 export const OB = {

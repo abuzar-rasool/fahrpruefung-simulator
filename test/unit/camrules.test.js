@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIM } from '../../js/core/state.js';
+import { SIM, camInUse } from '../../js/core/state.js';
 import { INPUT, inputLoadMap } from '../../js/input/controls.js';
 import { lookStep } from '../../js/input/look.js';
 import { P } from '../../js/sim/player.js';
 import { EX, exFinish } from '../../js/sim/examiner.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { FACE_LOST_MS, FACE_TURNED_MS, camInUse, faceGuardNext, faceGuardOn, faceSeen } from '../../js/ui/camrules.js';
+import { FACE_LOST_MS, FACE_TURNED_MS, faceGuardNext, faceGuardOn, faceSeen } from '../../js/ui/camrules.js';
 import { loadOpt } from '../../js/ui/settings.js';
 
 test('the camera replaces the look keys only after it has been set up', () => {
@@ -89,15 +89,15 @@ test('the face guard watches only a running drive with the camera on, never the 
   assert.equal(faceGuardOn({ ...on, camFree: true }), false);
 });
 
-test('with camera-only driving the mirror and shoulder keys, a tap and the pad look do not count as looks', () => {
+test('with camera-only driving the shoulder keys, a tap and the pad look do not count as looks', () => {
   inputLoadMap(null);
   Object.assign(P, { lookYaw: 0, lookPitch: 0, lookPrev: null, lookHold: 0, lookKey: null, lookKeyT: 0, apLook: null });
   try {
     INPUT.lookKeys = false;
-    for (const key of ['KeyZ', 'KeyX', 'KeyM']) {
+    for (const key of ['KeyZ', 'KeyX']) {
       INPUT.held.clear();
       INPUT.held.add(key);
-      INPUT.tap = 'mirror';
+      INPUT.tap = 'shL';
       P.padLook = 1.4;
       for (let i = 0; i < 30; i++) assert.deepEqual(lookStep(1 / 60, null), [], key);
       assert.ok(Math.abs(P.lookYaw) < 1e-9, key + ' does not turn the head');

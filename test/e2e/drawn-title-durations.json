@@ -212,7 +212,7 @@
   "touch.test.js": {
     "touch: a drive on a tablet shows no keyboard key, big buttons and nothing over the direction card": 62,
     "touch: a drive on a phone shows no keyboard key, big buttons and nothing over the direction card": 48,
-    "touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone": 46
+    "touch: wheel, pedals, handbrake, shoulder check and pause drive the car on a phone": 46
   },
   "webgpu.test.js": {
     "WebGL mode renders the same rainy city without the native module": 31,

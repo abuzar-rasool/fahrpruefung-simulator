@@ -11,7 +11,7 @@ const centre = async (page, sel) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 
-test('touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone', ONE_TEST, async () => {
+test('touch: wheel, pedals, handbrake, shoulder check and pause drive the car on a phone', ONE_TEST, async () => {
   const { page, errors } = await phone(844, 390);
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains('touch')), true);
   await page.evaluate(() => startDrive('train'));
@@ -37,10 +37,10 @@ test('touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone
   await page.mouse.up();
   assert.equal(await page.evaluate(() => INPUT.touchSteer), null);
 
-  const mirror = await centre(page, '#lkM');
-  await page.mouse.move(mirror.x, mirror.y);
+  const look = await centre(page, '#lkL');
+  await page.mouse.move(look.x, look.y);
   await page.mouse.down();
-  assert.equal(await page.evaluate(() => INPUT.held.has('Touch:mirror')), true);
+  assert.equal(await page.evaluate(() => INPUT.held.has('Touch:shL')), true);
   await page.mouse.up();
 
   await page.locator('#tPause').dispatchEvent('click');
@@ -64,7 +64,7 @@ for (const [device, width, height] of [
         exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber');
         const box = (id) => document.getElementById(id).getBoundingClientRect();
         const keys = [...document.querySelectorAll('#drive kbd')].filter((k) => k.getClientRects().length).length;
-        const small = ['indL', 'indR', 'lpHand', 'lpLight', 'lpWip', 'gearbox', 'lkL', 'lkM', 'lkR'].filter(
+        const small = ['indL', 'indR', 'lpHand', 'lpLight', 'lpWip', 'gearbox', 'lkL', 'lkR'].filter(
           (id) => Math.min(box(id).width, box(id).height) < 44,
         );
         const card = box('instr');

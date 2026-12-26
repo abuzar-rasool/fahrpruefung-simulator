@@ -45,7 +45,6 @@ const LABELS = [
   ['lpAbs', 'ABS', 'ABS'],
   ['lpHand', 'Handbremse', 'Handbrake'],
   ['lpStall', 'Motor aus', 'Engine stalled'],
-  ['lkM', 'Spiegel prüfen', 'Check mirror'],
   ['lkL', 'Schulterblick links', 'Look left'],
   ['lkR', 'Schulterblick rechts', 'Look right'],
   ['tRepeat', 'Ansage wiederholen', 'Repeat instruction'],
@@ -126,7 +125,6 @@ function hudSetup() {
   relabel();
   capsBind();
   for (const [id, act] of [
-    ['lkM', 'mirror'],
     ['lkL', 'shL'],
     ['lkR', 'shR'],
   ])

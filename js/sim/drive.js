@@ -267,11 +267,7 @@ export function driveStep(dt, ctl, looks) {
   if (looks) {
     const seen = looks(dt);
     if (!AP.on) {
-      for (const k of seen) {
-        exLook(k);
-        if ((k === 'shL' || k === 'shR') && (P.lookKey === k || P.lookHeld === k || P.padLook != null))
-          exLook('mirror');
-      }
+      for (const k of seen) exLook(k);
     }
   }
   updatePlayerNav(P);

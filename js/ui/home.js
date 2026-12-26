@@ -1,12 +1,11 @@
 import { busEmit } from '../core/events.js';
 import { EXAM } from '../core/exam-route.js';
 import { realTown } from '../core/map.js';
-import { SIM } from '../core/state.js';
+import { SIM, camInUse } from '../core/state.js';
 import { isOnboardingDone, loadProgress, saveProgress, skipOnboarding } from '../core/learning.js';
 import { LESSONS, LESSON_BY_ID } from '../data/lessons.js';
 import { APP } from './actions.js';
 import { citiesFor } from './area-map.js';
-import { camInUse } from './camrules.js';
 import { $, bi, tx } from './dom.js';
 import { chosenName } from './seedui.js';
 import { NB } from './verdict.js';

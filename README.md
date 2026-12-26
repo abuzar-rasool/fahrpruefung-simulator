@@ -22,7 +22,7 @@ You need a computer and nothing else. New here? Your first drive takes two minut
 - **Drive freely.** Choose a street on the city map. Situations that went wrong come again.
 - **Practise one topic,** for example roundabouts, left turns or the Autobahn.
 - **Train at real junctions** where official statistics record many accidents.
-- **Look around with the keys.** Check your mirrors and blind spots. With a webcam you can also turn your head.
+- **Look over your shoulder with the keys.** You see all mirrors all the time. With a webcam you turn your head, and the examiner also checks your looks into the mirrors.
 - **Learn from the report.** It shows each mistake and what to practise next. After a failed test you can keep driving on the same route.
 
 You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV Kalbach, Rebstock, Innenstadt), **Paderborn** (TÜV Paderborn) and **Bamberg** (TÜV Bamberg).
@@ -47,7 +47,6 @@ Drive with the arrow keys or with WASD. The other hand looks around. Your first 
 | Accelerate / brake | ↑ / ↓ | `W` / `S` |
 | Steer | ← / → | `A` / `D` |
 | Look left / right and over your shoulder | `A` / `D` | ← / → |
-| Look in the mirror | `W` | ↑ |
 | Reverse | Stop, press ↓ again and hold it | Stop, press `S` again and hold it |
 | Signal left / right | `Q` / `E` | `Q` / `E` |
 
@@ -61,7 +60,7 @@ Drive with the arrow keys or with WASD. The other hand looks around. Your first 
 | Clutch / shift up / shift down (manual) | `C` / `F` / `V` |
 | Headlights / wipers | `L` / `J` |
 | Hazard lights | `B` |
-| Also look left / right and in the mirror | `Z` (`Y` on a German keyboard) / `X` and `M` |
+| Also look left / right | `Z` (`Y` on a German keyboard) / `X` |
 | Hear the direction again / pause | `I` / Esc |
 | Camera: set the middle again | Look straight ahead and press `K` |
 

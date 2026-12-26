@@ -55,3 +55,4 @@ export const SIM = {
   },
   cond: { time: 'tag', weather: 'klar', dens: '1' },
 };
+export const camInUse = (opt = SIM.opt) => opt.cam === true && opt.htSetup === 'done';

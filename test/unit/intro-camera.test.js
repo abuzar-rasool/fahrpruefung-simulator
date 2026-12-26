@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { D, head, looks, reset, run } from '../helpers/virtual-head.js';
+import { cameraOn } from '../helpers/camera.js';
 import { useTown } from '../helpers/district.js';
 import { learnIntro } from '../helpers/intro-learner.js';
 import { DT } from '../../js/core/state.js';
@@ -9,6 +10,8 @@ import { INPUT } from '../../js/input/controls.js';
 import { EX } from '../../js/sim/examiner.js';
 import { introAction, introCard } from '../../js/ui/intro-text.js';
 import { capsHtml } from '../../js/ui/keycaps.js';
+
+test.before(() => cameraOn());
 
 const TURNED = { mirror: -10 * D, shL: 40 * D, shR: -40 * D };
 const HEAD_SPEED = 150 * D * DT;

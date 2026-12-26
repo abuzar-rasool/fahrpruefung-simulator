@@ -25,6 +25,7 @@ import {
   vanStep,
 } from '../../js/sim/street-events.js';
 import { SURPRISE } from '../../js/sim/surprises.js';
+import { cameraOn } from '../helpers/camera.js';
 import { exam } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -213,9 +214,17 @@ function sideGapOnLane(van) {
   return sideGap({ x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), len: P.len, wid: P.wid }, van.car);
 }
 
-test('pulling out round the van without indicator or mirror gives the known pull-out faults', () => {
-  passVan(streetWithVan(), { signal: false, look: false });
-  assert.deepEqual(bad().sort(), ['narrowInd1', 'narrowMir1']);
+test('pulling out round the van without indicator or mirror gives the known pull-out faults', (t) => {
+  t.after(() => cameraOn(false));
+  for (const [camera, faults, hint] of [
+    [true, ['narrowInd1', 'narrowMir1'], /dann Spiegel, blinken, Schulterblick links/],
+    [false, ['narrowInd1'], /dann blinken, Schulterblick links/],
+  ]) {
+    cameraOn(camera);
+    passVan(streetWithVan(), { signal: false, look: false });
+    assert.deepEqual(bad().sort(), faults);
+    assert.match(EX.ruleHint.text, hint);
+  }
 });
 
 test('forcing the way past the van against oncoming traffic is a fault, waiting for it is not', () => {

@@ -2,7 +2,7 @@ import { clamp } from '../core/util.js';
 import { busEmit } from '../core/events.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
-import { INPUT, keyUnused, layoutOf } from '../input/controls.js';
+import { INPUT, LOOK_ACTIONS, keyUnused, layoutOf } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { actionSound, sfx } from '../audio/sound.js';
@@ -55,7 +55,7 @@ export function bindInput() {
       if (!ev.repeat && !subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
       return;
     }
-    const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));
+    const look = LOOK_ACTIONS.find((a) => INPUT.map[a].includes(c));
     if (look && INPUT.lookKeys && (SIM.state === 'drive' || SIM.state === 'onboard') && !ev.repeat) INPUT.tap = look;
     if (SIM.state === 'onboard' && look) {
       INPUT.held.add(c);

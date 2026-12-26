@@ -8,7 +8,7 @@ import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeIntroLine, makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { makeTestMark } from './test-mark.js';
 import { reachTrees } from './trees.js';
-import { mirrorStrip, sideMirror } from './mirror-strip.js';
+import { sideMirror } from './side-mirror.js';
 import { turnGazeStep } from './turn-gaze.js';
 import { driverView } from './driver-view.js';
 import { adapterName, detectGraphicsTier, warmStandIns, trafficVisibility } from './visibility.js';
@@ -392,7 +392,6 @@ export async function init3D() {
   camera.rotation.order = 'YXZ';
   camera.layers.enable(1);
   carGroup.add(camera);
-  cockpit.strip = mirrorStrip(camera, cockpit.mirrors, renderer);
   cockpit.side = sideMirror(camera, cockpit.mirrors[2], renderer);
   sceneryBake(renderer);
   const size = () => {
@@ -400,7 +399,6 @@ export async function init3D() {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     standing.redraw();
     camera.aspect = window.innerWidth / window.innerHeight;
-    cockpit.strip.resize(window.innerWidth, window.innerHeight);
     cockpit.side.resize(window.innerWidth, window.innerHeight);
     camera.updateProjectionMatrix();
   };
@@ -1007,19 +1005,16 @@ function drawPicture(street, shownAt, driverPart) {
   drawMain();
 }
 function drawMirrors(shownAt, only = null) {
-  const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
-  const opening = cockpit.strip.show(checking);
-  const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
+  const side = cockpit.side.show(!HT.on && Math.abs(P.lookYaw) < 1.25, onTouch());
   const city = MAP.info?.city;
   mirrorTurns.next(shownAt);
   mirrorRound(cockpit.mirrors, {
     renderer,
     glow: envMirror,
     pace: mirrorTurns,
-    visible: (m, i) => (only ? m === only : checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds)),
+    visible: (m, i) => (only ? m === only : (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds)),
     due: (m, i) =>
       only ||
-      opening ||
       P.lookAt === m.key ||
       P.lookTgt === m.key ||
       (city ? mirrorTurns.due(i, SIM.frame, heldBack >= 1) : i === 0 || i === 1 + (SIM.frame & 1)),

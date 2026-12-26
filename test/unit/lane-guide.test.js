@@ -281,7 +281,7 @@ test('the intro shows only its glowing line, and the tyre paths are back with th
   const update = [makeIntroLine(scene), makeLaneGuide(scene)];
   const shown = () => scene.children.filter((mesh) => mesh.visible).map((mesh) => mesh.name);
   const guides = {};
-  for (const task of ['indL', 'mirror', 'shL', 'gas', 'offL', 'left', 'right', 'lane', 'stop', 'indR', 'shR', 'turn']) {
+  for (const task of ['indL', 'shL', 'gas', 'offL', 'left', 'right', 'lane', 'stop', 'indR', 'shR', 'turn']) {
     I.task = task;
     for (let k = 0; k < 120; k++) {
       EX.t += 1 / 60;

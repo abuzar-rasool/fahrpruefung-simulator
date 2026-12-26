@@ -245,14 +245,3 @@ test('strong help keeps lane guidance steady during a shoulder check even at low
   assert.ok(laneCurvatureFor(KEYS) > 0, 'holds lane smoothly while looking over the shoulder');
   P.lookKey = null;
 });
-
-test('a keyboard shoulder check also sweeps the side mirror so one tap satisfies mirror and shoulder checks', () => {
-  freshDrive();
-  EX.look.mirror = -99;
-  EX.look.shR = -99;
-  P.lookKey = 'shR';
-  driveStep(DT, KEYS, () => ['shR']);
-  assert.ok(EX.look.shR >= 0, 'shoulder check recorded');
-  assert.ok(EX.look.mirror >= 0, 'mirror check swept automatically');
-  P.lookKey = null;
-});

@@ -101,8 +101,8 @@ test('one hand drives and the other hand looks around, with the arrows and with 
     inputLoadMap(null, name);
     assert.deepEqual(DRIVE.flatMap(keysOf), hand);
     assert.deepEqual(
-      ['mirror', 'shL', 'shR'].map((id) => keysOf(id)[0]),
-      [other[0], other[1], other[3]],
+      ['shL', 'shR'].map((id) => keysOf(id)[0]),
+      [other[1], other[3]],
     );
     const all = Object.keys(INPUT.map).flatMap(keysOf);
     assert.equal(new Set(all).size, all.length, 'no key does two things');
@@ -115,6 +115,18 @@ test('until the player has pressed a driving key both hands can drive', () => {
   assert.equal(INPUT.layout, null);
   assert.deepEqual(keysOf('gas'), ['ArrowUp', 'KeyW']);
   assert.deepEqual(['ArrowLeft', 'KeyS', 'KeyQ', 'KeyZ'].map(layoutOf), ['arrows', 'wasd', null, null]);
+});
+
+test('the mirror key of an older version is gone, and all other stored keys stay', () => {
+  fresh();
+  const old = Object.fromEntries(Object.keys(INPUT.map).map((id) => [id, keysOf(id)]));
+  for (const mirror of [['KeyM'], ['KeyU']]) {
+    inputLoadMap({ ...old, mirror });
+    assert.deepEqual([INPUT.layout, INPUT.map.mirror, keyUnused(mirror[0])], [null, undefined, true]);
+  }
+  inputLoadMap({ ...old, mirror: ['KeyH'], horn: ['KeyM'] });
+  assert.deepEqual([INPUT.layout, keysOf('horn'), keysOf('shL')], ['own', ['KeyM'], ['KeyZ']]);
+  fresh();
 });
 
 test('stored keys of an older version stay as they are when the player had changed one', () => {

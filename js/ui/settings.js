@@ -1,10 +1,9 @@
-import { HELP_LEVELS, SIM } from '../core/state.js';
+import { HELP_LEVELS, SIM, camInUse } from '../core/state.js';
 import { ACTIONS, CLUSTERS, INPUT, inputLoadMap, keyUnused, keyWorks, useLayout } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
 import { escHtml } from '../core/util.js';
-import { camInUse } from './camrules.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
@@ -93,11 +92,7 @@ function keyLegendHtml() {
     [firstKeys(['gas', 'left', 'brake', 'right']), 'Fahren und lenken', 'Drive and steer'],
     [firstKeys(['indL', 'indR']), 'Blinker', 'Signals'],
   ];
-  if (INPUT.lookKeys)
-    rows.push(
-      [firstKeys(['mirror']), 'Spiegel', 'Mirror'],
-      [firstKeys(['shL', 'shR']), 'Schulterblick', 'Shoulder check'],
-    );
+  if (INPUT.lookKeys) rows.push([firstKeys(['shL', 'shR']), 'Schulterblick', 'Shoulder check']);
   rows.push([firstKeys(['repeat']), 'Ansage wiederholen', 'Repeat instruction']);
   if (!manual)
     rows.push(
@@ -209,7 +204,7 @@ function layoutHtml(name) {
   const other = name === 'arrows' ? CLUSTERS.wasd : CLUSTERS.arrows;
   const caps = keyPad(hand);
   const letters = caps.join(' ');
-  const looks = [other.left, other.gas, other.right].map(keyLabel).join(' ');
+  const looks = [other.left, other.right].map(keyLabel).join(' ');
   const title = name === 'arrows' ? bi('Pfeiltasten', 'Arrow keys') : escHtml(letters);
   return (
     '<button class="choice layout" type="button" data-layout="' +

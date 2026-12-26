@@ -217,7 +217,7 @@
     "touch: turning a tablet upright in the drive pauses it, turning it back shows the pause": 17
   },
   "touch.test.js": {
-    "touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone": 21,
+    "touch: wheel, pedals, handbrake, shoulder check and pause drive the car on a phone": 21,
     "touch: a drive on a tablet shows no keyboard key, big buttons and nothing over the direction card": 14,
     "touch: a drive on a phone shows no keyboard key, big buttons and nothing over the direction card": 14
   },
