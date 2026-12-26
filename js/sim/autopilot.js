@@ -54,6 +54,7 @@ export function apStart() {
   AP.rev = false;
   AP.wheel = null;
   AP.lc = null;
+  AP.exitLane = null;
   AP.lastPoly = null;
   AP.box = null;
   AP.setsOffT = 0;
@@ -429,7 +430,7 @@ export function apStep(dt, P) {
   if (sir && !g.conn && !g.e.zone) {
     AP.sirOff = Math.min(0.45, (AP.sirOff || 0) + 0.4 * dt);
   } else AP.sirOff = Math.max(0, (AP.sirOff || 0) - 0.4 * dt);
-  off += AP.sirOff;
+  off += AP.sirOff + offFromExitLane(g);
   if (MAP.info.city) {
     const lc = laneShift(g, P);
     off += lc;
@@ -656,13 +657,29 @@ function apAb(dt, P) {
   P.h = h;
   P.v = a.v;
   P.ind = ind;
-  if (a.ph === 'exit' && a.s >= CW.decel[1]) {
-    const g = AP.g;
-    g.dead = false;
-    placeOnLane(g, MAP.edges[MAP.role.exitRamp || 'r2'], 0, a.s - CW.decel[1]);
-    g.v = a.v;
-    AP.mode = 'road';
-  }
+  if (a.ph === 'exit') leaveAutobahn(a, P);
+}
+function turnOntoRamp() {
+  const ramp = MAP.edges[MAP.role.exitRamp];
+  return CW.chain && ramp.na.conns.find((c) => c.out === ramp && !c.bike && CW.chain.includes(c.in.id));
+}
+function offFromExitLane(g) {
+  const L = AP.exitLane;
+  return L && L.turn === g.conn ? L.d * (1 - smooth(clamp((g.s - L.s) / (g.poly.len - L.s), 0, 1))) : 0;
+}
+function leaveAutobahn(a, P) {
+  const g = AP.g;
+  const turn = turnOntoRamp();
+  const { s, d } = turn ? turn.poly.project(P.x, P.z) : { s: a.s - CW.decel[1], d: 0 };
+  if (turn ? s <= 0 : s < 0) return;
+  g.dead = false;
+  if (turn) {
+    Object.assign(g, { e: turn.in, idx: turn.inIdx, conn: turn, next: null, poly: turn.poly, s });
+    AP.exitLane = { turn, d, s };
+    AP.prevOff = d;
+  } else placeOnLane(g, MAP.edges.r2, 0, s);
+  g.v = a.v;
+  AP.mode = 'road';
 }
 
 const PARK_WAIT = { before: 7, during: 3, longest: 40 };
