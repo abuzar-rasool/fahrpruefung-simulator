@@ -392,7 +392,7 @@ export function apStep(dt, P) {
   }
   if (EX.task && EX.task.type === 'park' && g.e.id === MAP.role.park && !g.conn) {
     const G = parkPose();
-    const dist = G.gu1 + P.len / 2 - PARK_TURN.behind + slantedWay(G) - G.u;
+    const dist = reversesFrom(G) - G.u;
     ind = 1;
     exLook('mirror');
     g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist)));
@@ -672,6 +672,7 @@ const PARK_RADIUS = CAR.L / Math.tan(PARK_TURN.steer);
 const slantedWay = (G) =>
   Math.max(0, G.kerb - PARK_TURN.kerb - PARK_TURN.early - G.lat - 2 * PARK_RADIUS * (1 - Math.cos(PARK_TURN.angle))) /
   Math.tan(PARK_TURN.angle);
+export const reversesFrom = (G) => G.gu1 + CAR.len / 2 - PARK_TURN.behind + slantedWay(G);
 
 function apPark(dt, P) {
   const K = AP.pk;

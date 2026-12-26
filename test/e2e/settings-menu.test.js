@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POLL } from '../helpers/browser.js';
 import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
@@ -37,6 +38,23 @@ test('settings have one tab stop for the tabs, show their values and start the c
   ]);
   assert.deepEqual(g.errors, []);
 });
+
+test(
+  'the sliders show the view of the window, and a stored seat outside the car comes back inside',
+  ONE_TEST,
+  async () => {
+    const g = await game('?nointro&seed=7', () =>
+      localStorage.setItem('fahrsim', JSON.stringify({ seatX: -9, seatH: 9, fov: null })),
+    );
+    const sliders = () =>
+      g.page.evaluate(() => ['oSeatX', 'oSeatH', 'oFov'].map((id) => +document.getElementById(id).value));
+    assert.deepEqual(await sliders(), [-0.18, 0.14, 64]);
+    assert.deepEqual(await g.page.evaluate(() => [SIM.opt.seatX, SIM.opt.seatH, SIM.opt.fov]), [-0.18, 0.14, null]);
+    await g.page.setViewportSize({ width: 1600, height: 900 });
+    await g.page.waitForFunction(() => +document.getElementById('oFov').value === 72, null, POLL);
+    assert.deepEqual(g.errors, []);
+  },
+);
 
 test('a key that is in use is only swapped after a question', ONE_TEST, async () => {
   const g = await game();
