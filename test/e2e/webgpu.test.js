@@ -170,32 +170,41 @@ const standOnAStraightStreet = () => {
   return street.id;
 };
 
-const lightOfTheRoad = async ([id, time, weather]) => {
-  Object.assign(SIM.opt, { time, weather });
-  Object.assign(SIM.cond, { time, weather });
-  envApply();
-  const drawTheRoad = () => {
-    scene.traverse((o) => {
-      if (o.geometry && !o.name.startsWith('sheet_')) o.visible = false;
-    });
-    render();
+const readPictures = () => {
+  window.setWeather = (time, weather) => {
+    Object.assign(SIM.opt, { time, weather });
+    Object.assign(SIM.cond, { time, weather });
+    envApply();
   };
-  for (let k = 0; k < 5; k++) {
-    drawTheRoad();
-    await new Promise((next) => setTimeout(next, 50));
-  }
-  drawTheRoad();
-  const shown = renderer.domElement;
-  const copy = document.createElement('canvas');
-  Object.assign(copy, { width: shown.width, height: shown.height });
-  const picture = copy.getContext('2d', { willReadFrequently: true });
-  picture.drawImage(shown, 0, 0);
-  const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-  const lightAt = (x, y, z) => {
-    const at = camera.position.clone().set(x, y, z).project(camera);
-    const pixel = picture.getImageData(((at.x + 1) / 2) * copy.width, ((1 - at.y) / 2) * copy.height, 1, 1).data;
-    return 0.2126 * linear(pixel[0]) + 0.7152 * linear(pixel[1]) + 0.0722 * linear(pixel[2]);
+  window.drawOnly = async (wanted) => {
+    const draw = () => {
+      scene.traverse((o) => {
+        if (o.geometry && !wanted(o)) o.visible = false;
+      });
+      render();
+    };
+    for (let k = 0; k < 5; k++) {
+      draw();
+      await new Promise((next) => setTimeout(next, 50));
+    }
+    draw();
+    const shown = renderer.domElement;
+    const copy = document.createElement('canvas');
+    Object.assign(copy, { width: shown.width, height: shown.height });
+    const picture = copy.getContext('2d', { willReadFrequently: true });
+    picture.drawImage(shown, 0, 0);
+    const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    return (x, y, z) => {
+      const at = camera.position.clone().set(x, y, z).project(camera);
+      const pixel = picture.getImageData(((at.x + 1) / 2) * copy.width, ((1 - at.y) / 2) * copy.height, 1, 1).data;
+      return 0.2126 * linear(pixel[0]) + 0.7152 * linear(pixel[1]) + 0.0722 * linear(pixel[2]);
+    };
   };
+};
+
+const lightOfTheRoad = async ([id, weather]) => {
+  setWeather('tag', weather);
+  const lightAt = await drawOnly((o) => o.name.startsWith('sheet_'));
   const { poly, hw } = MAP.edges[id];
   const from = poly.project(P.x, P.z).s;
   const share = (part, off, y) => {
@@ -213,19 +222,64 @@ const lightOfTheRoad = async ([id, time, weather]) => {
   };
 };
 
+const standBeforeAPaleSign = () => {
+  startDrive('free');
+  const near = (s) => Math.hypot(s.x - P.x, s.z - P.z);
+  const places = W3.signLog
+    .filter((s) => s.type === 'z30end')
+    .sort((a, b) => near(a) - near(b))
+    .flatMap((sign) =>
+      MAP.edgeList
+        .filter((e) => !e.levels && e.len > 40)
+        .flatMap((e) => {
+          const { s, dist } = e.poly.project(sign.x, sign.z);
+          const q = e.poly.at(s);
+          const along = q.dx * Math.cos(sign.h) + q.dz * Math.sin(sign.h);
+          const from = along > 0 ? s - 15 : e.len - s - 15;
+          return dist < 8 && Math.abs(along) > 0.95 && from > 5
+            ? [{ sign, id: e.id, dir: along > 0 ? 0 : 1, from }]
+            : [];
+        }),
+    );
+  const { sign, id, dir, from } = places[0];
+  startSimDrive('free', true, { edgeId: id, dir, s: from, hold: true });
+  P.lights = true;
+  return sign;
+};
+
+const lightOfTheSign = async ([sign, time, weather]) => {
+  setWeather(time, weather);
+  envStreamLamps([{ x: sign.x - Math.cos(sign.h), y: 7, z: sign.z - Math.sin(sign.h), kind: 0 }]);
+  const lightAt = await drawOnly((o) => o.material?.alphaTest === 0.5);
+  const lights = [];
+  for (let across = -0.4; across <= 0.4; across += 0.02)
+    for (let up = -0.4; up <= 0.4; up += 0.02)
+      lights.push(
+        lightAt(
+          sign.x - Math.sin(sign.h) * across * sign.w,
+          sign.height + up * sign.w,
+          sign.z + Math.cos(sign.h) * across * sign.w,
+        ),
+      );
+  lights.sort((a, b) => a - b);
+  const [print, plate] = [0.1, 0.9].map((part) => lights[Math.floor(part * lights.length)]);
+  return { plate, contrast: plate / print };
+};
+
 for (const [name, option] of [
   ['WebGL', '&webgpu=0'],
   ['WebGPU', ''],
-])
+]) {
   test(
     `${name}: road, pavement, kerb and white line differ in brightness, dry and wet`,
     { timeout: 300000 },
     async (t) => {
       if (!option && !(await game.hasWebGPU())) return t.skip('No WebGPU adapter on this device');
       const g = await game('?town=offenbach&city=1&route=exam&time=tag&weather=klar&nointro&seed=7&mute' + option);
+      await g.page.evaluate(readPictures);
       const street = await g.page.evaluate(standOnAStraightStreet);
       for (const weather of ['klar', 'regen']) {
-        const light = await g.page.evaluate(lightOfTheRoad, [street, 'tag', weather]);
+        const light = await g.page.evaluate(lightOfTheRoad, [street, weather]);
         const seen = `${weather}: ${JSON.stringify(light)}`;
         assert.ok(light.pavement > 1.4 * light.road, `the pavement looks like the road, ${seen}`);
         assert.ok(light.kerb > 1.1 * light.pavement, `the kerb is lost beside the pavement, ${seen}`);
@@ -234,3 +288,28 @@ for (const [name, option] of [
       assert.deepEqual(g.errors, []);
     },
   );
+
+  test(
+    `${name}: a pale sign under a lamp and in the headlights is as easy to read as by day`,
+    { timeout: 300000 },
+    async (t) => {
+      if (!option && !(await game.hasWebGPU())) return t.skip('No WebGPU adapter on this device');
+      const g = await game('?town=offenbach&city=1&route=exam&time=tag&weather=klar&nointro&seed=7&mute' + option);
+      await g.page.evaluate(readPictures);
+      const sign = await g.page.evaluate(standBeforeAPaleSign);
+      const lightAt = (time, weather) => g.page.evaluate(lightOfTheSign, [sign, time, weather]);
+      const day = await lightAt('tag', 'klar');
+      for (const [time, weather] of [
+        ['daemmerung', 'klar'],
+        ['nacht', 'klar'],
+        ['nacht', 'regen'],
+      ]) {
+        const light = await lightAt(time, weather);
+        const seen = `${time} ${weather}: ${JSON.stringify(light)}, by day: ${JSON.stringify(day)}`;
+        assert.ok(light.contrast > 0.9 * day.contrast, `the print fades on the bright sign, ${seen}`);
+        assert.ok(light.plate > 0.7 * day.plate, `the lit sign is dark, ${seen}`);
+      }
+      assert.deepEqual(g.errors, []);
+    },
+  );
+}
