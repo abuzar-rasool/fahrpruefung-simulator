@@ -56,7 +56,7 @@ import { analyticsInit } from './analytics.js';
 import { followFacts, startFacts } from './city-facts.js';
 import { bindInterrupts, driveCovered } from './interrupts.js';
 import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
-import { whenStreetComplete } from '../ui/street-wait.js';
+import { whenDrivable } from '../ui/street-wait.js';
 import { askForCityPictures } from '../render/city-pictures.js';
 import { preloadFleet } from '../render/fleet.js';
 import { preload } from './preload.js';
@@ -78,7 +78,7 @@ function resultSoon(runId, wait) {
 export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
   fullscreenForDrive();
-  whenStreetComplete(() => startNow(mode, practice, wanted));
+  whenDrivable(() => startNow(mode, practice, wanted));
 }
 let asked = 0;
 function startNow(mode, practice, wanted) {

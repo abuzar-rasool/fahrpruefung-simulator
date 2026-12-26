@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawnInShares, inSteps, measuring, patientPipelines, wholeShaders } from '../../js/render/patient.js';
+import { inSteps, measuring, patientPipelines, wholeShaders } from '../../js/render/patient.js';
 
 const graphicsCard = () => {
   const made = [];
@@ -14,9 +14,19 @@ const graphicsCard = () => {
   };
 };
 
+const rendererOn = (card, drawObject = () => {}) => {
+  card.known = new Set();
+  return {
+    backend: card,
+    _nodes: { get: (object) => ({ nodeBuilderState: card.known.has(object) }) },
+    _objects: { get: (object) => object },
+    _renderObjectDirect: drawObject,
+  };
+};
+
 test('a picture that needs a new shader does not wait for it', () => {
   const card = graphicsCard();
-  const pipelines = patientPipelines(card);
+  const pipelines = patientPipelines(rendererOn(card));
   pipelines.draw(() => card.createRenderPipeline('bus shelter'));
   card.createRenderPipeline('reflection');
   assert.deepEqual(
@@ -30,7 +40,7 @@ test('a picture that needs a new shader does not wait for it', () => {
 
 test('a picture that fails leaves later work waiting as before', () => {
   const card = graphicsCard();
-  const pipelines = patientPipelines(card);
+  const pipelines = patientPipelines(rendererOn(card));
   assert.throws(() =>
     pipelines.draw(() => {
       throw new Error('lost');
@@ -42,11 +52,16 @@ test('a picture that fails leaves later work waiting as before', () => {
 
 test('loading ends only when every shader of the first picture is there', async () => {
   const card = graphicsCard();
-  const pipelines = patientPipelines(card);
+  const pipelines = patientPipelines(rendererOn(card));
   const wanted = ['road', 'cars'];
+  const heard = [];
   let ready = null;
   const loading = pipelines
-    .drawUntilReady(() => wanted.splice(0, 1).forEach((object) => card.createRenderPipeline(object)))
+    .drawUntilReady(
+      () => wanted.splice(0, 1).forEach((object) => card.createRenderPipeline(object)),
+      () => 24,
+      (done, total) => heard.push(`${done}/${total}`),
+    )
     .then((complete) => (ready = complete));
   for (const object of ['road', 'cars']) {
     await new Promise(setImmediate);
@@ -56,16 +71,22 @@ test('loading ends only when every shader of the first picture is there', async 
   }
   await loading;
   assert.equal(ready, true);
+  assert.deepEqual(heard, ['0/1', '1/1', '1/2', '2/2', '2/2']);
 });
 
 test('loading does not go on forever when every picture asks for one more shader', async () => {
   const card = graphicsCard();
-  const pipelines = patientPipelines(card);
+  const pipelines = patientPipelines(rendererOn(card));
   let drawn = 0;
-  const complete = await pipelines.drawUntilReady(() => {
-    card.createRenderPipeline(`${++drawn}`);
-    card.made.at(-1).finish();
-  }, 3);
+  const complete = await pipelines.drawUntilReady(
+    () => {
+      card.createRenderPipeline(`${++drawn}`);
+      card.made.at(-1).finish();
+    },
+    () => 24,
+    () => {},
+    3,
+  );
   assert.equal(complete, false);
   assert.equal(drawn, 3);
 });
@@ -108,30 +129,34 @@ test('a long shader may pause while the picture of the place covers the town', a
   assert.deepEqual(pauses, ['pause']);
 });
 
-test('all shares together draw every object one time, and then pictures are whole again', () => {
+test('one picture makes only a few new shaders, and the next pictures make the others', async () => {
+  const card = graphicsCard();
   const drawn = [];
-  const renderer = { renderObject: (object, how) => drawn.push(`${object.id} ${how}`) };
-  const objects = Array.from({ length: 7 }, (_, id) => ({ id }));
-  const picture = (how) => () => objects.forEach((object) => renderer.renderObject(object, how));
-  const drawShare = drawnInShares(renderer);
-  const sizes = [0, 1, 2].map((share) => {
-    const before = drawn.length;
-    drawShare(share, 3, picture('share'));
-    return drawn.length - before;
+  const renderer = rendererOn(card, (object) => {
+    const end = performance.now() + (card.known.has(object) ? 0 : 30);
+    while (performance.now() < end);
+    if (!card.known.has(object)) card.known.add(object);
+    drawn.push(object);
   });
-  assert.deepEqual(sizes, [3, 2, 2]);
-  assert.deepEqual(
-    drawn.toSorted(),
-    objects.map(({ id }) => `${id} share`),
+  const pipelines = patientPipelines(renderer);
+  const street = ['road', 'cars', 'people'];
+  const picture = () => {
+    drawn.length = 0;
+    for (const object of street) renderer._renderObjectDirect(object);
+    return drawn.length;
+  };
+  const seen = [];
+  for (let i = 0; i < 4; i++) pipelines.draw(() => seen.push(picture()));
+  assert.deepEqual(seen, [1, 2, 3, 3]);
+  street.push('bench', 'tree');
+  assert.equal(picture(), 5, 'other pictures are complete at once');
+  street.push('tram', 'boat');
+  await pipelines.drawUntilReady(
+    picture,
+    () => 24,
+    () => {},
   );
-  assert.throws(() =>
-    drawShare(0, 3, () => {
-      throw new Error('picture');
-    }),
-  );
-  drawn.length = 0;
-  picture('whole')();
-  assert.equal(drawn.length, 7);
+  assert.equal(drawn.length, 7, 'loading ends only when nothing is missing');
 });
 
 test('many shapes are measured in small steps, each one time', async () => {

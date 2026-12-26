@@ -190,7 +190,14 @@ test(
 test('the drive stands still while the page asks to turn the device sideways', ONE_TEST, async () => {
   const g = await game();
   await g.page.click('#consentNo');
+  const turned = g.page.evaluate(
+    () =>
+      new Promise((done) =>
+        matchMedia('(orientation: portrait)').addEventListener('change', () => done(), { once: true }),
+      ),
+  );
   await g.page.setViewportSize({ width: 500, height: 900 });
+  await turned;
   await g.page.evaluate(() => {
     document.documentElement.classList.add('touch');
     startDrive('free', true);
