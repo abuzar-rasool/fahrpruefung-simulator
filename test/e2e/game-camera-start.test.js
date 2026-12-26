@@ -74,7 +74,7 @@ test('a new player is never asked about the camera, and a quiet line opens the s
   await focus('bRoam');
   assert.deepEqual(await setup(), [], 'no question after the first drive');
 
-  for (const id of ['bRoam', 'bExam', 'bPractice', 'bHomeCam']) {
+  for (const id of ['bExam', 'bPractice', 'bHomeCam']) {
     await page.keyboard.press('ArrowDown');
     await focus(id);
   }
