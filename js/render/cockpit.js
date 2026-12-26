@@ -1,4 +1,4 @@
-import { driveScreen, streetBar } from './drive-screen.js';
+import { driveScreen, hasLivePicture, streetBar } from './drive-screen.js';
 import { MAP } from '../core/map.js';
 import * as THREE from 'three';
 import './light.js';
@@ -10,6 +10,7 @@ import { bakeCabinAO, demisterVents, wheelControls, wheelHubRing, wheelLacing } 
 import { MG } from './world.js';
 import { CAR, P } from '../sim/player.js';
 import { driverNow } from './motion.js';
+import { tx } from '../ui/dom.js';
 
 export function buildCockpit(car, renderer) {
   const g = new THREE.Group();
@@ -583,7 +584,7 @@ export function dashDraw(dash, blink) {
     g.fillText('Erst anhalten', W / 2, 352);
   }
   dash.tex.needsUpdate = true;
-  const live = MAP.info?.city && SIM.help && SIM.state === 'drive' && EX.ab.zone == null;
+  const live = hasLivePicture();
   if (
     dash.sctx &&
     (!dash.t ||
@@ -613,7 +614,7 @@ function simClock() {
   const mins = Math.floor((base[t] ?? 855) + (TR.time || 0) / 60) % 1440;
   const hm = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
   const temp = w === 'regen' ? '15 °C' : w === 'nebel' ? '11 °C' : t === 'nacht' ? '14 °C' : '21 °C';
-  return { hm, temp, date: 'Mittwoch, 17. Juni' };
+  return { hm, temp, date: tx('Mittwoch, 17. Juni', 'Wednesday, 17 June') };
 }
 
 function screenDraw(s) {
@@ -689,7 +690,14 @@ function screenDraw(s) {
   s.fillText(clock.temp, W - 24, 30);
   s.textAlign = 'center';
   s.font = '22px Arial';
-  ['Start', 'Radio', 'Telefon', 'Fahrzeug', 'Klima'].forEach((t, i) => {
+  const tabs = [
+    tx('Start', 'Home'),
+    'Radio',
+    tx('Telefon', 'Phone'),
+    tx('Fahrzeug', 'Vehicle'),
+    tx('Klima', 'Climate'),
+  ];
+  tabs.forEach((t, i) => {
     const x = 102 + i * 205;
     s.fillStyle = i === 0 ? '#2f80ed' : '#222b37';
     s.fillRect(x - 90, H - 66, 180, 52);

@@ -5,20 +5,26 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **No map in practice.** The screen in the car now shows the time and the radio, as in the mock test. Listen and find the street yourself.
+- **Free roam map without a blue line.** The line looked like a route, but it was only the street you were on.
 - **Statistics.** If you agreed, a drive also sends how long your computer needs for a picture and how often the picture quality changed. This shows us what is slow.
 
 ### Fixed
 - **The Autobahn has two separate sides.** The central barrier no longer stands in the left lane, and no oncoming car comes into it. Exit lanes begin on the right, where they really are.
 - **Brake at the junction before.** You no longer get a right-of-way mistake at one junction because a car braked for you at the junction before.
+- **Stopping in time.** You no longer get a serious mistake when you stop just before the way of somebody who goes first, for example after a curve or in the middle of a left turn. Driving in front of them still counts.
 - **Houses come after a bad connection.** When a download failed once, some streets stayed without houses, lamps and trees. Now the game asks again.
 - **Road at the end of the map.** When the game puts you back on a street far away, the road is there as soon as its map is loaded.
 - **Signal right after a direction.** You no longer get a mistake when you signal at once and first drive straight through a junction where you cannot turn that way.
 - **Clear direction behind two junctions.** The examiner no longer says "at the next junction" when you cannot turn that way there. They now say "the next available turn".
 
 ### Kurz auf Deutsch
+- **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
+- **Karte beim freien Fahren ohne blaue Linie.** Sie sah wie eine Route aus, war aber nur die Straße, auf der du gerade fährst.
 - **Statistik.** Hast du zugestimmt, sendet eine Fahrt auch, wie lange dein Computer für ein Bild braucht und wie oft die Bildqualität wechselte. So sehen wir, was langsam ist.
 - **Die Autobahn hat zwei getrennte Seiten.** Die Mittelleitplanke steht nicht mehr im linken Streifen, und kein Gegenverkehr kommt hinein. Ausfahrstreifen beginnen rechts, wo sie wirklich sind.
 - **Bremsen an der Kreuzung davor.** Du bekommst an einer Kreuzung keinen Vorfahrtsfehler mehr, weil ein Auto an der Kreuzung davor für dich bremsen musste.
+- **Rechtzeitig anhalten.** Es ist kein schwerer Fehler mehr, wenn du kurz vor dem Weg von jemandem anhältst, der Vorfahrt hat, zum Beispiel nach einer Kurve oder beim Linksabbiegen. Vor ihm zu fahren, zählt weiterhin.
 - **Häuser kommen auch bei schlechter Verbindung.** Schlug ein Download einmal fehl, blieben manche Straßen ohne Häuser, Laternen und Bäume. Jetzt fragt das Spiel noch einmal.
 - **Straße am Ende der Karte.** Setzt dich das Spiel auf eine weit entfernte Straße zurück, ist die Fahrbahn da, sobald ihre Karte geladen ist.
 - **Blinken gleich nach der Ansage.** Das ist kein Fehler mehr, wenn du vorher geradeaus über eine Kreuzung fährst, an der du nicht in diese Richtung abbiegen kannst.

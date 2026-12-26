@@ -1,0 +1,237 @@
+{
+  "analytics-consent.test.js": {
+    "analytics: an answer in another tab closes the question here and counts here too": 30,
+    "analytics: a \"yes\" to the text without the place is asked for once more, and nothing is sent before": 16,
+    "analytics: a blocked PostHog script changes nothing in the game": 15,
+    "analytics: a second init does not duplicate events": 12,
+    "analytics: before a decision nothing is loaded and the consent question is shown": 15,
+    "analytics: the box in the settings follows the first answer and an answer in another tab": 16,
+    "analytics: withdrawing consent stops game events, giving it again resumes them": 13,
+    "analytics: who now says \"no\" loses the old counters": 11,
+    "analytics: the consent panel keeps the keyboard inside, offers both languages and closes only by an answer": 16,
+    "analytics: the consent answers look the same, neither has focus, and Enter gives no consent": 15,
+    "analytics: \"no\" counts anonymously (cookieless) and sends no game events": 12,
+    "analytics: who said \"no\" before is not asked again": 11
+  },
+  "analytics-events.test.js": {
+    "analytics: \"yes\" sets super properties, person properties and drive events": 22,
+    "analytics: head tracking events, face found once, loss rate-limited": 19,
+    "analytics: drive_ended fires exactly once per drive for every way a drive ends": 13
+  },
+  "analytics-perf.test.js": {
+    "analytics: a short drive also sends its performance sample, without the time in the pause": 27,
+    "analytics: one performance sample per drive after 60 s": 24
+  },
+  "analytics-quality.test.js": {
+    "analytics: drive_summary once per drive, with plausible numbers for a demo drive": 21,
+    "analytics: errors are sent as exceptions with fingerprint and version, only after consent": 17,
+    "analytics: the survey trigger is sent only for finished non-demo drives": 15,
+    "analytics: a visit from the own computer sends nothing, whatever was answered": 57,
+    "analytics: a failed start says why, and missing graphics are not also reported as an error": 12
+  },
+  "analytics-ui.test.js": {
+    "analytics: pause, instructions, tips, report, settings and town style events": 23,
+    "analytics: the first drive counts its start, its first finish and a skip, and nothing else": 17,
+    "analytics: WebGL context loss is reported": 15
+  },
+  "car-sound.test.js": {
+    "the car sound loads only after the drive has started": 22,
+    "without the car sound the simple engine still plays": 21,
+    "engine, horn and impacts make room for the examiner, and are silent without sound": 10,
+    "the engine tone in the car follows the engine speed, and nothing distorts": 7
+  },
+  "city-replay.test.js": {
+    "the link from a replay opens the route that was driven": 36
+  },
+  "city-request.test.js": {
+    "after \"yes\" a click asks for the missing city, sends its name once and offers the nearest one": 26,
+    "the city button of the menu also asks for a missing city and offers the nearest one": 21,
+    "with \"no\" the missing city cannot be asked for and nothing is sent": 19,
+    "with no answer yet the missing city cannot be asked for and nothing is sent": 21
+  },
+  "collision-screens.test.js": {
+    "pause, tip and crash screens take the focus, keep it and give the drive back clean": 20,
+    "a collision shows the accident first, then the page with the speed, and driving on gives a whole car": 14,
+    "a button chosen in the pause stays, also when the menu wanted the focus one picture before": 13,
+    "a collision with a cyclist is dark and shows no accident, and driving on ends the dark": 13
+  },
+  "drive-screens.test.js": {
+    "a topic leads through several places, ends with an overview and then offers other places": 24,
+    "the pause screen fits into a low window": 21,
+    "a fault card leaves the inside mirror free in a small window": 15,
+    "switching to English during a drive leaves no German text in the menus": 21,
+    "a wide window shows the menus larger, and a click on the larger map hits the same street": 21
+  },
+  "exit-route.test.js": {
+    "the bot follows the homeward call on the exit ramp and returns to town without hard braking": 56
+  },
+  "fullscreen.test.js": {
+    "the button on the home screen switches full screen on and off, by mouse and by keyboard": 40,
+    "a drive starts in full screen until the player leaves it, also on the next visit": 34,
+    "Esc in full screen only pauses, and the next drive is in full screen again: Firefox and Safari": 33,
+    "Esc in full screen only pauses, and the next drive is in full screen again: Chrome and Edge": 30,
+    "a link that starts a drive without a click starts it in the window": 21,
+    "leaving full screen during a drive pauses it, and the pause can switch it on again": 19,
+    "when the browser says no, the drive starts as always, without a message": 17,
+    "a browser without full screen shows no button": 16
+  },
+  "game-camera-start.test.js": {
+    "a new player is never asked about the camera, and a quiet line opens the setup": 22,
+    "in the test, losing the face pauses the drive with a notice and finding it again resumes it": 15,
+    "with a camera that is set up, the head does the looking and the look keys rest": 14,
+    "a camera request that was given up stops its own picture and leaves the next try alone": 16,
+    "every page of the camera setup keeps its buttons in reach in a low window, in both languages": 15
+  },
+  "game-camera.test.js": {
+    "camera blocked: the setup explains how to allow it and offers to drive without it": 20,
+    "no camera: the setup says so and goes on with the look keys": 18,
+    "show webcam: the box draws the camera picture with the face points and moves to every corner": 15
+  },
+  "game-drive.test.js": {
+    "Sound mutes driving effects and examiner instructions and the engine fades out in the menu": 19,
+    "the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)": 16,
+    "the demonstration shows its looks: the view turns for mirror and shoulder checks": 15,
+    "after a crash, \"continue\" keeps the weather and the examiner announces the way again": 11
+  },
+  "game-safety.test.js": {
+    "security: crafted saved settings cannot change object prototypes or break the page": 24,
+    "without ?live the page sends nothing to the developer log server": 16,
+    "security: the page has a Content Security Policy that only allows its own scripts, the face-tracking CDN and EU analytics": 11
+  },
+  "game-start.test.js": {
+    "the menu loads with no errors and no missing files": 20,
+    "the exam report opens with the faults of the drive, in the chosen language only": 15,
+    "a missing look is a calm hint with the own key in practice and only a tip after the mock test": 14,
+    "the result opens at the top with focus on the verdict, also after a scrolled one": 14,
+    "a pedal key that is still held when the result opens starts nothing": 13,
+    "every mode starts and runs in the whole city: exam, practice, free driving, demonstration": 24,
+    "the start button of the mock test starts the drive at once, with no window in between": 16,
+    "the instruction card disappears once the instruction has been followed, and comes back on request": 13,
+    "signs: the official drawings are used, and almost no sign hides another one from the driver": 13
+  },
+  "game-world.test.js": {
+    "Offenbach walkers keep their bodies and clothes near the car and stay drawn further away": 18,
+    "wet starts keep textured asphalt and junctions face the daylight": 17,
+    "every garage in town has a driveway with a lowered kerb, in a generated town": 14,
+    "every lowered kerb at a crossing is drawn lowered, also on the side of a parking bay": 14
+  },
+  "graphics-loss.test.js": {
+    "when the graphics stop (WebGPU) the drive stops, says so and goes on from the same place after a reload": 138,
+    "when the graphics stop (WebGL) the drive stops, says so and goes on from the same place after a reload": 131,
+    "a lesson that lost the graphics starts again after the reload": 106,
+    "a browser without 3D graphics is told so instead of being sent to check the connection": 5,
+    "losing the graphics on the result page keeps the result readable": 52,
+    "a browser that blocked 3D after a graphics error is told how to go on, and when reloading helps": 10
+  },
+  "hud-signals.test.js": {
+    "the direction card never covers a traffic light on the way to its stop line: de": 91,
+    "the direction card never covers a traffic light on the way to its stop line: en": 67,
+    "with hints the learner is told what to do before setting off again after the emergency stop": 13
+  },
+  "interruptions.test.js": {
+    "a finished mock test keeps its result when the learner pauses or reads a tip right after the end": 30,
+    "another exercise chosen right after the end of a practice drive starts instead of showing the old result": 23,
+    "a gamepad pauses the drive and goes on without pulling the handbrake": 22,
+    "the pause draws the standing picture only a few times a second and the result page not at all": 28,
+    "a hidden tab pauses the drive and is silent until it is shown again": 27
+  },
+  "intro.test.js": {
+    "the visible prompts lead through the first visit one thing at a time, up to a mock test with hints": 42,
+    "leaving the intro early offers it again and free roam": 19,
+    "another street picked in the pause of the intro is a normal free drive": 15,
+    "in a town whose streets are too short for the intro the player drives freely right away": 11
+  },
+  "joined-map-picture.test.js": {
+    "a drive on the joined map shows a picture": 85
+  },
+  "junctions.test.js": {
+    "at a real junction the list tells the facts, the cyclist comes, and the result says how it went": 28
+  },
+  "keep-driving.test.js": {
+    "after a stop for speed the learner drives on as practice, and the test counts once (de)": 30,
+    "the crash window of a mock test lets the learner drive on, and the failed test counts once": 25,
+    "after a stop for speed the learner drives on as practice, and the test counts once (en)": 21
+  },
+  "landing.test.js": {
+    "a phone reads without scrolling that the game needs a computer, and again after the situations": 10
+  },
+  "lighting-clear.test.js": {
+    "physical lighting renders clear day, dusk and night without changing mirror fog": 76
+  },
+  "lighting-weather.test.js": {
+    "physical lighting renders rain and fog without changing mirror fog": 88
+  },
+  "loading.test.js": {
+    "a new version downloads only what changed, and one release removes the kept files": 103,
+    "houses whose first download fails are fetched again and stand beside the street": 32,
+    "the back button after changing the city shows a working menu, not an endless loading screen": 54,
+    "a drive that starts early waits under the loading screen until people and trees are there": 22,
+    "a city that cannot be loaded says so and offers to load again": 22,
+    "a game that fails after the download says so instead of blaming the connection": 36,
+    "the menu needs only a small download, and no file comes twice": 25,
+    "the loading screen names the chosen place, shows its picture and gives way to the menu": 22
+  },
+  "menus.test.js": {
+    "the home screen marks neither free roam nor the mock test, and keys reach every choice": 24,
+    "the home screen fits the windows of small laptops in both languages, camera included": 20,
+    "the start list only chooses with Enter or the button, and a list that was left forgets": 15,
+    "a touch device sees no key names in the menus": 17,
+    "low windows: the wheel reaches the end of home and pause, and no settings tab is cut off": 23,
+    "the city button only changes the city and comes back to the menu": 20,
+    "the practice list is worked with keys, and its start button fits into 1280 × 720": 16,
+    "leaving a menu page returns the focus to the button that opened it": 15,
+    "in a narrow window the main button never covers a row of the list": 14
+  },
+  "roam.test.js": {
+    "free roam starts where the map says, in the chosen direction": 28,
+    "a player who stops at the test centre in free roam starts the mock test there with their own key": 19,
+    "who brakes again while standing sees the key for reverse, and once more in neutral": 15,
+    "free roam starts again at the same place and in the same direction after a break and after its end": 38,
+    "home, city, drive: two clicks for each choice, and the hints keep it from counting": 21
+  },
+  "settings-menu.test.js": {
+    "settings have one tab stop for the tabs, show their values and start the camera setup": 23,
+    "a key that is in use is only swapped after a question": 16,
+    "a key the learner has assigned does its new job, not the built-in one": 14
+  },
+  "sign-plates.test.js": {
+    "the priority road plate under priority, give-way and stop signs is clear from 30 m by day, at night and in rain": 79
+  },
+  "start-screen.test.js": {
+    "the name of a test centre can be read whole, with its point, in every window and language": 116,
+    "no district, place or street name on the start map is cut or covered": 71,
+    "the start map finds a district or a street by name, and the button says where the drive begins": 33,
+    "free roam asks for the city, the mock test for city and test centre, practice for an exercise": 37,
+    "after a topic that followed a free drive, \"choose another exercise\" offers an exercise": 25,
+    "the map of the places is large, and the buttons fit into every window": 23,
+    "for a street where nobody can start, the button says that the drive begins nearby": 23,
+    "a city with several test centres asks for one of them, on the map or in the list": 22,
+    "one search finds the cities to drive in and tells which towns are missing": 15
+  },
+  "touch-screens.test.js": {
+    "touch: a desktop with a mouse shows no touch controls": 19,
+    "touch: an upright phone asks to turn it sideways on every screen, a sideways one plays": 18,
+    "a computer that opens a drive link stays there and starts the game": 18,
+    "touch: one tap on a laptop with a touch screen does not hide the keys for good": 17,
+    "touch: an upright tablet keeps the menu and asks to turn only for the drive": 17,
+    "touch: turning a tablet upright in the drive pauses it, turning it back shows the pause": 17
+  },
+  "touch.test.js": {
+    "touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone": 21,
+    "touch: a drive on a tablet shows no keyboard key, big buttons and nothing over the direction card": 14,
+    "touch: a drive on a phone shows no keyboard key, big buttons and nothing over the direction card": 14
+  },
+  "webgpu.test.js": {
+    "when WebGPU cannot start the game goes on with WebGL and without an error": 46,
+    "WebGL mode renders the same rainy city without the native module": 70
+  },
+  "world-cells.test.js": {
+    "a map in cells drives the same test again and from its shared link": 24,
+    "a drive that is still loading does not start after the way back to the menu": 16,
+    "a start on a map in cells waits for no picture": 12,
+    "a start without a test opens free roam from a link that asks for one": 9
+  },
+  "world-start.test.js": {
+    "the start screen drives in every city of a joined map and opens another map": 22
+  }
+}
