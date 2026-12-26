@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp } from '../core/util.js';
 import { gridAdd, gridNear, makeGrid } from '../core/grid.js';
 import { sigState } from '../core/map.js';
+import { mayVanish } from './traffic.js';
 
 export const BUS_SERVICE = { near: 120, fresh: 200, jump: 60, runway: 40, ridesPerBus: 8, least: 0.25, most: 0.7 };
 export const RIDERS = { perKm: 4, most: 5, reach: 500 };
@@ -200,17 +201,19 @@ function stopSeenFrom(P, e) {
 const busChance = ({ perHour }) =>
   perHour ? clamp(perHour / BUS_SERVICE.ridesPerBus, BUS_SERVICE.least, BUS_SERVICE.most) : 1;
 
-export function serveStops(TR, P, bubble, arrived, roll) {
+export function serveStops(TR, P, bubble, roll) {
   const { edges: streets, empty, from } = bubble;
   const jumped = !from || hyp(P.x - from.x, P.z - from.z) > BUS_SERVICE.jump;
   bubble.from = { x: P.x, z: P.z };
   const held = TR.bus && stopSeenFrom(P, TR.bus.e);
   if (held && (held.ahead || held.distance < BUS_SERVICE.near)) return;
+  if (held && TR.bus.st !== 'away' && !mayVanish(P, TR.bus.x, TR.bus.z)) return;
   let next = null;
   for (const e of streets.keys()) {
     if (!e.bus || e === TR.bus?.e || empty.has(e)) continue;
     const at = stopSeenFrom(P, e);
-    if (!at.ahead || (!jumped && !arrived.includes(e) && at.distance < BUS_SERVICE.fresh)) continue;
+    const { x, z } = e.poly.at(e.bus.s);
+    if (!at.ahead || (!jumped && (at.distance < BUS_SERVICE.fresh || !mayVanish(P, x, z)))) continue;
     if (!next || at.distance < next.distance) next = { e, distance: at.distance };
   }
   if (!next) return;

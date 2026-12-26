@@ -193,15 +193,22 @@ test('traffic beyond the shadow area is visible in the windscreen and all mirror
   assert.ok(!traffic(camera)(behind, 0, 10000));
 });
 
-test('a slow processor drops far parked cars first, moving traffic and barriers stay visible much further', () => {
+test('a slow processor leaves out far parked cars, but none that the learner already sees', () => {
   const camera = new PerspectiveCamera(65, 1, 0.1, 900);
-  const visible = trafficVisibility()(camera, null, { moving: 320, parked: 150 });
-  const car = (z, more) => [{ type: 'car', x: 0, z: -z, len: 4.3, ...more }, 0, z * z];
-  assert.ok(visible(...car(149, { parked: true })));
-  assert.ok(!visible(...car(151, { parked: true })));
-  assert.ok(visible(...car(300)));
-  assert.ok(visible(...car(300, { type: 'barrier', parked: true })));
-  assert.ok(!visible(...car(330)));
+  const look = trafficVisibility();
+  const car = (z, more) => ({ type: 'car', x: 0, z: -z, len: 4.3, ...more });
+  const shows = (v, reach) => look(camera, null, reach)(v, 0, v.x * v.x + v.z * v.z);
+  assert.ok(shows(car(259, { parked: true }), 260));
+  assert.ok(!shows(car(261, { parked: true }), 260));
+  for (const other of [car(500), car(500, { type: 'truck' }), car(500, { type: 'barrier', parked: true })])
+    assert.ok(shows(other, 260), other.type);
+  const seen = car(400, { parked: true });
+  assert.ok(shows(seen, null));
+  assert.ok(shows(seen, 260), 'it does not vanish when the picture gets simpler');
+  seen.z = 400;
+  assert.ok(!shows(seen, 260));
+  seen.z = -400;
+  assert.ok(!shows(seen, 260), 'it may stay away once it was out of view');
 });
 
 test('a shorter prop range drops small props at once and leaves large ones alone', () => {

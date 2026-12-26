@@ -832,14 +832,16 @@ test('a bus that finds a car close ahead brakes instead of standing still at onc
   emptyStreets('offenbach');
   const e = MAP.edgeList.find((x) => x.lane[0]?.len > 150 && !x.oneway && x.lane[0].turn(0, x.lane[0].len) < 0.05);
   const front = car(e, 0, e.lane[0].len - 60);
-  const bus = { type: 'bus', e, idx: 0, s: 45, lo: 0, lane: 0, len: 12, wid: 2.5, v: 7, st: 'go', t: 0 };
-  TR.bus = bus;
+  const atStop = { type: 'bus', e, idx: 0, s: 45, lo: 0, lane: 0, len: 12, wid: 2.5, v: 7, st: 'go', t: 0 };
+  TR.bus = atStop;
+  let bus = atStop;
   let hardest = 0;
   for (let i = 0; i < 240; i++) {
     const before = bus.v;
     front.v = 0;
     front.s = 60;
     trafficStep(DT);
+    bus = TR.veh.find((v) => v.type === 'bus') || atStop;
     hardest = Math.max(hardest, lossPerSecond(before, bus.v));
   }
   TR.bus = null;

@@ -173,7 +173,7 @@ test('a bus that still belongs to a street out of reach makes way for the next o
   TR.bus = null;
   TR.parkBubble.empty.clear();
   const old = parkBus(TR, far);
-  serveStops(TR, P, TR.parkBubble, [near], () => 0);
+  serveStops(TR, P, TR.parkBubble, () => 0);
   assert.notEqual(TR.bus, old);
   assert.ok(!TR.parked.includes(old), 'the old bus is gone');
 });

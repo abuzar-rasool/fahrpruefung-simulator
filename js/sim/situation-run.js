@@ -28,7 +28,7 @@ import { LOOK, RUN, looksFrom, planRoute, streetsBefore } from './situation-plan
 import { SITUATIONS, castOf, range, situationOf, startPlaces } from './situations.js';
 import { STREET } from './street-events.js';
 import { SURPRISE } from './surprises.js';
-import { TR, goesFirst, leaveToLearner, usesCycleLane, unseen } from './traffic.js';
+import { TR, goesFirst, leaveToLearner, mayVanish, usesCycleLane, unseen } from './traffic.js';
 
 const SHARE = { exam: 1, demo: 1, train: 2 };
 const LOOK_EVERY = 0.25;
@@ -69,6 +69,7 @@ export function wishSituation({ node, ids }) {
 
 const pace = () => (RUN.mode === 'free' && SIM.lesson ? 'train' : RUN.mode);
 const hidden = (q) => unseen(EX.P, q.x, q.z);
+const mayGo = (w) => mayVanish(EX.P, w.x, w.z);
 const open = (c) => !c.bike && !c.far && !c.closed;
 const wayAt = (step, e) => MAP.nodes[step.node]?.connMap[e.id]?.find((c) => open(c) && c.out.id === step.out);
 
@@ -145,7 +146,7 @@ function arrives(S, metres) {
 
 const laneFree = ({ e, idx, s }) =>
   !e.narrow?.live &&
-  TR.veh.every((w) => w.e !== e || w.idx !== idx || w.conn || Math.abs(w.s - s) > LANE_ROOM || hidden(w));
+  TR.veh.every((w) => w.e !== e || w.idx !== idx || w.conn || Math.abs(w.s - s) > LANE_ROOM || mayGo(w));
 const mayComeIn = (q) => hidden(q) && (!q.lane || laneFree(q));
 
 function aim(S, v, late) {
@@ -178,8 +179,8 @@ function turnsOff(w, way) {
 function keepFree(way) {
   const others = othersOn(way);
   if (way.length) leaveToLearner(way.map(({ e }) => e));
-  if (!others.every((w) => hidden(w) || turnsOff(w, way))) return false;
-  TR.veh = TR.veh.filter((w) => !others.includes(w) || !hidden(w));
+  if (!others.every((w) => mayGo(w) || turnsOff(w, way))) return false;
+  TR.veh = TR.veh.filter((w) => !others.includes(w) || !mayGo(w));
   return true;
 }
 function cyclistComesAt(step, e) {
@@ -195,10 +196,10 @@ function wayToCyclist() {
 
 function comeIn(S, found) {
   const { node, conn, sit } = S;
-  TR.veh = TR.veh.filter((w) => w.conn?.node !== node || !hidden(w));
-  clearLane(conn.in, conn.inIdx, 0, FAR, hidden);
+  TR.veh = TR.veh.filter((w) => w.conn?.node !== node || !mayGo(w));
+  clearLane(conn.in, conn.inIdx, 0, FAR, mayGo);
   for (const { type, conn: path, late, start } of found)
-    S.actors.push(aim(S, Object.assign(approach(type, path, start, hidden), { fresh: true }), late));
+    S.actors.push(aim(S, Object.assign(approach(type, path, start, mayGo), { fresh: true }), late));
   if (sit.walkers) stageCrossing(S, sit.walkers);
   RUN.now = S;
 }

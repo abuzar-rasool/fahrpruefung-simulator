@@ -86,7 +86,7 @@ let mirrorsReady = true;
 let lowEnd = false;
 const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
 const CROWD_CUT = { low: { ...CROWD.low, range: 60 }, full: { ...CROWD.full, range: 75 } };
-const TRAFFIC_CUT = { moving: 320, parked: 150 };
+const PARKED_CUT = 260;
 const PROPS_CUT = 0.6;
 function gpuName(r) {
   if (r?.isWebGPURenderer) return r.adapterName || '';
@@ -995,7 +995,7 @@ function drawPicture(street, shownAt, driverPart) {
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), signalReach);
   const cutTraffic = heldBack >= 2 && !attract;
   const visible = MAP.info?.city
-    ? trafficView(camera, attract ? null : cockpit.mirrors, cutTraffic ? TRAFFIC_CUT : null)
+    ? trafficView(camera, attract ? null : cockpit.mirrors, cutTraffic ? PARKED_CUT : null)
     : null;
   vehSync(
     TR.time,

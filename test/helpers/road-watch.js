@@ -53,14 +53,17 @@ export function watchRoad() {
     return true;
   };
   let eyes = P;
+  let bus = null;
+  const leftItsStop = (v) => v.type === 'bus' && !!bus && hyp(v.x - bus.x, v.z - bus.z) < 1;
   const seen = { appeared: [], together: [], began: [], surprises: [], faults: [] };
   const now = () => Math.round(EX.t);
   const step = () => {
     for (const v of [...TR.veh, ...TR.peds])
-      if (isNew(v) && !cameFairly(v, [eyes, P]))
+      if (isNew(v) && !leftItsStop(v) && !cameFairly(v, [eyes, P]))
         seen.appeared.push(`${v.type} ${Math.round(hyp(v.x - P.x, v.z - P.z))} m away at ${now()} s`);
     nextId = TR.nextId;
     eyes = { x: P.x, z: P.z, h: P.h };
+    bus = TR.bus && { x: TR.bus.x, z: TR.bus.z };
     const going = Object.keys(GOING_ON).filter((what) => GOING_ON[what]());
     const fresh = going.filter((what) => !before.includes(what));
     for (const what of fresh) seen.began.push({ what, t: now() });

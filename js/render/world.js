@@ -2356,6 +2356,12 @@ export function vehStyle(v) {
   v._clo = c;
   v._sign = sign;
 }
+function vehModel(v) {
+  const styleHash = Math.floor(vehHash(v, 11) * 6);
+  if (v._k === 'hatch' && (v.parked ? styleHash === 0 : v.id % 3 === 0)) return 'gt';
+  if (v._k === 'estate' && (v.parked ? styleHash % 2 === 1 : v.id % 2)) return 'sedan';
+  return v._k;
+}
 const bodyPart = ({ m, paint }) => (paint ? 'paint' : m.material === VR.glassMat ? 'glass' : 'trim');
 export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   tramSync(MAP, lead);
@@ -2529,13 +2535,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);
     if (v.type === 'car') {
       if (!v._k) vehStyle(v);
-      const styleHash = Math.floor(vehHash(v, 11) * 6);
-      const model =
-        v._k === 'hatch' && (v.parked ? styleHash === 0 : v.id % 3 === 0)
-          ? 'gt'
-          : v._k === 'estate' && (v.parked ? styleHash % 2 === 1 : v.id % 2)
-            ? 'sedan'
-            : v._k;
+      const model = (v._model ??= vehModel(v));
       const detail = VR.fleet?.[model] || VR.fleet?.[v._k];
       if (detail && !v._sign && !v.siren && !v._s && v.len === 4.3) {
         const { bodies, axles, lamps: signals } = detail;

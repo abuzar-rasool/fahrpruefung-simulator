@@ -1,7 +1,7 @@
 import { MAP, cityFacts, realTown } from '../core/map.js';
 import { TRAM, findZones, hasLight, hasTracks, paceOn, pathOf, redFor, tramways, zonesOn } from '../core/tramways.js';
 import { clamp, hyp, ms, mulberry32 } from '../core/util.js';
-import { boxGap, endNode, laneS, unseen } from './traffic.js';
+import { boxGap, endNode, laneS, mayVanish } from './traffic.js';
 import { callPassengers, letPassengersOut, passengersBusy, passengersGiveUp, stepOut } from './tram-passengers.js';
 
 export const TRAMS = { net: null, rng: null, drives: 0, list: [], lookT: 0, nextId: 0, job: null };
@@ -447,7 +447,7 @@ function freePlace(t, TR, P, atStart) {
   if (t.stops.some((q) => Math.abs(q.u - t.u) < 25)) return false;
   for (const m of t.mods) {
     const d = hyp(m.x - P.x, m.z - P.z);
-    if (d < RING.near || d > RING.far || (!atStart && !unseen(P, m.x, m.z))) return false;
+    if (d < RING.near || d > RING.far || (!atStart && !mayVanish(P, m.x, m.z))) return false;
     if (onRoadHere(TR, m)) return false;
   }
   const head = t.mods[0];
@@ -540,7 +540,7 @@ function look(TR, P, atStart = false) {
   TRAMS.list = TRAMS.list.filter((t) => {
     const far = t.mods.every((m) => hyp(m.x - P.x, m.z - P.z) > RING.gone);
     const done = t.ended || (t.ends && t.u > t.ends - 2) || t.stuck > 150;
-    const keep = !far && !(done && t.mods.every((m) => unseen(P, m.x, m.z)));
+    const keep = !far && !(done && t.mods.every((m) => mayVanish(P, m.x, m.z)));
     if (!keep) passengersGiveUp(t);
     return keep;
   });
@@ -592,7 +592,7 @@ export function clearTrams(TR, x, z, r, only = null) {
 }
 const PLACED = 6;
 export const makeRoomOnTracks = (TR, { x, z }) =>
-  clearTrams(TR, x, z, PLACED, (t) => !TR.player || t.mods.every((m) => unseen(TR.player, m.x, m.z)));
+  clearTrams(TR, x, z, PLACED, (t) => !TR.player || t.mods.every((m) => mayVanish(TR.player, m.x, m.z)));
 
 const secondsFor = (v, metres, most) => {
   if (metres <= 0) return 0;
