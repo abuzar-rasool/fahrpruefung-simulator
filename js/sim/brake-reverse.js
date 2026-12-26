@@ -77,7 +77,8 @@ const stopsForSomething = () =>
 function newPressNeeded(ctl, standing) {
   if (!ctl.brake) return false;
   if (P.newPress || ctl.kick || stopsForSomething()) return true;
-  return standing ? mustStand() : P.backKey && somebodyBehind(BEHIND.rolling);
+  if (standing) return mustStand();
+  return P.backKey ? somebodyBehind(BEHIND.rolling) : reversingTask();
 }
 
 export function brakeReverse(dt, ctl) {

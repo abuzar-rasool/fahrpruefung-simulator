@@ -6,7 +6,7 @@ import { mulberry32, setRng } from '../../js/core/util.js';
 import { brakeReverse } from '../../js/sim/brake-reverse.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
-import { P, playerAction } from '../../js/sim/player.js';
+import { P, playerAction, playerStep } from '../../js/sim/player.js';
 import { roamFromStart } from '../../js/sim/roam.js';
 import { TR, laneS, mkVeh, navInfo, placeOnLane } from '../../js/sim/traffic.js';
 import { gearNeed } from '../../js/ui/gearneed.js';
@@ -151,6 +151,20 @@ test('without the setting and with a pedal the brake is only a brake', () => {
     hold(2, ctl);
     assert.equal(P.gear, 'D');
   }
+});
+
+test('in a reversing exercise the driver stops, looks round and then presses again', () => {
+  onAnOpenRoad();
+  drive(3, GAS);
+  EX.task = { type: 'box', phase: 'in' };
+  const press = (seconds, ctl) => {
+    for (let i = 0; i < seconds / DT; i++) playerStep(DT, SIM.opt, brakeReverse(DT, { brakeReverses: true, ...ctl }));
+  };
+  press(5, BRAKE);
+  assert.deepEqual([P.v, P.gear], [0, 'D']);
+  press(0.2, {});
+  press(1, BRAKE);
+  assert.equal(P.gear, 'R');
 });
 
 test('while turning round at a side street the brake may drive back', () => {
