@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { CITIES } from '../../js/data/cities.js';
 import {
   SIZES,
@@ -23,7 +25,7 @@ import {
   withoutTime,
 } from '../../tools/ci_plan.js';
 import { e2eFiles } from '../../tools/e2e_shards.js';
-import { modeOf } from '../../tools/ci_mode.js';
+import { modeOf, taggedBefore } from '../../tools/ci_mode.js';
 import { candidates, trusted } from '../../tools/same_tree.js';
 import { middle, timesIn } from '../../tools/test_times.js';
 import { LAYOUT_TESTS } from '../../tools/layout_tests.js';
@@ -63,6 +65,13 @@ test('CI: main and every release run all tests, and only pull requests and unfin
     assert.equal(mode(event, branch), 'full', `${event} ${branch}`);
   assert.equal(mode('pull_request', 'fix/lights'), 'changed');
   assert.equal(mode('workflow_dispatch', 'wip/fix-lights'), 'changed');
+});
+
+test('CI: a version tag that comes right after the merge does not make the run of the release smaller', () => {
+  const tag = 'aaa1\trefs/tags/v3.0.0\nbbb2\trefs/tags/v3.0.0^{}\n';
+  assert.equal(taggedBefore('', 'bbb2'), false, 'no tag yet');
+  assert.equal(taggedBefore(tag, 'bbb2'), false, 'the tag is for this commit');
+  assert.equal(taggedBefore(tag, 'ccc3'), true, 'the version came out with an earlier commit');
 });
 
 test('CI: deep checks, city checks and the night plan their jobs on a computer without installed packages', () => {
@@ -216,6 +225,43 @@ test('CI: only a finished green run of this project counts as proof for the same
   assert.ok(!trusted({ ...good, conclusion: 'failure' }));
   assert.ok(!trusted({ ...good, conclusion: null, status: 'in_progress' }));
   assert.ok(!trusted({ ...good, path: '.github/workflows/other.yml' }));
+});
+
+test('CI: a release goes live with a full run of exactly the same files, and never with a run that left something out', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proof-'));
+  const pages = fs.readFileSync(new URL('../../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  const job = pages.match(/same_tree\.js "passed-full-\$files" '([^']+)'/)[1];
+  const ci = fs.readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.ok(ci.includes(`name: ${job}\n`), 'the deploy asks for a job that exists');
+  const proof = (files, { conclusion = 'success', every = 'success', head = 1 } = {}) => {
+    const answers = {
+      'artifacts?per_page=30&name=passed-full-abc': {
+        artifacts: [{ expired: false, workflow_run: { id: 7, repository_id: 1, head_repository_id: head } }],
+      },
+      'runs/7': { path: '.github/workflows/ci.yml', status: 'completed', conclusion, html_url: 'the run' },
+      'runs/7/jobs?per_page=100': { jobs: [{ name: job, conclusion: every }] },
+    };
+    fs.writeFileSync(
+      path.join(dir, 'gh'),
+      `#!${process.execPath}
+const answers = ${JSON.stringify(answers)};
+console.log(JSON.stringify(answers[process.argv[3].replace('repos/me/game/actions/', '')] || { artifacts: [] }));`,
+      { mode: 0o755 },
+    );
+    return execFileSync(process.execPath, ['tools/same_tree.js', `passed-full-${files}`, job], {
+      encoding: 'utf8',
+      env: { PATH: dir, GITHUB_REPOSITORY: 'me/game', GITHUB_RUN_ID: '9' },
+    }).trim();
+  };
+  try {
+    assert.equal(proof('abc'), 'the run');
+    assert.equal(proof('other'), '', 'other files need their own run');
+    assert.equal(proof('abc', { every: 'skipped' }), '');
+    assert.equal(proof('abc', { conclusion: 'failure' }), '');
+    assert.equal(proof('abc', { head: 2 }), '', 'a fork proves nothing');
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
 });
 
 test('CI: the stored times are the middle of several runs, and the parts of a split file are added up', () => {

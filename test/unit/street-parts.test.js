@@ -25,26 +25,35 @@ test('nothing loads before the first picture is there, then at most four parts a
   assert.equal(open.length, 5);
 });
 
-test('the graphics are prepared before the other parts, and each of their steps is heard', async () => {
+test('a drive can start when the view of the driver is ready, and only then the other parts load', async () => {
   const { open, load } = slowLoads();
   const heard = [];
   const street = streetParts((done, total) => heard.push(`${done}/${total}`));
-  for (let i = 0; i < 4; i++) street.later(load);
-  let step;
-  street.first((told) => {
-    step = told;
-    return load();
-  }, 3);
-  street.start();
+  street.later(load);
+  let ready;
+  street.driverView((tell) => {
+    tell(1, 4);
+    return new Promise((ok) => (ready = ok));
+  });
+  const complete = street.finish();
   await settle();
-  assert.equal(open.length, 4);
-  step();
-  step();
-  step();
-  assert.deepEqual(heard, ['1/8', '2/8']);
+  assert.deepEqual([open.length, street.state.drivable], [0, false]);
+  assert.equal(heard.at(-1), '1/4', 'the bar shows the view of the driver, not the other parts');
+  ready();
+  await settle();
+  assert.deepEqual([open.length, street.state.drivable, street.state.whole], [1, true, false]);
+  assert.equal(heard.at(-1), '4/4');
   open[0].ok();
-  await settle();
-  assert.equal(heard.at(-1), '3/8');
+  await complete;
+  assert.equal(street.state.whole, true);
+});
+
+test('a view that fails does not stop the drive', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const street = streetParts(() => {});
+  street.driverView(() => Promise.reject(new Error('lost')));
+  await street.finish();
+  assert.deepEqual([street.state.drivable, street.state.whole], [true, true]);
 });
 
 test('a drive waits until every part is there and prepared, and hears real progress', async () => {
@@ -55,7 +64,7 @@ test('a drive waits until every part is there and prepared, and hears real progr
   street.later(load);
   let prepared = false;
   const complete = street.finish(async () => {
-    assert.equal(street.state.whole, false);
+    assert.deepEqual([street.state.drivable, street.state.whole], [false, false]);
     prepared = true;
   });
   await settle();

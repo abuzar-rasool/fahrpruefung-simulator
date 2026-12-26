@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gameSuite } from '../helpers/suite.js';
+import { GAME, POLL, browser, serve } from '../helpers/browser.js';
+import { visitor } from '../helpers/interruptions.js';
 
 const game = gameSuite();
 const route = '?town=offenbach&city=1&time=nacht&weather=regen&nointro&seed=7';
@@ -313,3 +315,68 @@ for (const [name, option] of [
     },
   );
 }
+
+const AFTER = 20;
+const everybodyAt = (seconds) => {
+  while (TR.time < seconds) step(DT);
+  return { time: TR.time, places: [P, ...TR.veh, ...TR.peds].map(({ x, z }) => [x, z]) };
+};
+const onlyMissing = () => {
+  const drawn = new Set();
+  const { draw } = renderer.backend;
+  renderer.backend.draw = function (wanted, ...how) {
+    drawn.add(wanted.object);
+    return draw.call(this, wanted, ...how);
+  };
+  TR.peds.push({ id: 1, type: 'ped', x: P.x + Math.cos(P.h) * 9, z: P.z + Math.sin(P.h) * 9, h: 0, v: 0 });
+  render();
+  TR.peds.pop();
+  renderer.backend.draw = draw;
+  return {
+    simple: VR.parts.coat.every(({ m }) => m.count > 0),
+    missing: VR.list.filter((m) => m.visible && !m.frustumCulled && !drawn.has(m)).map(({ name }) => name),
+  };
+};
+
+test(
+  'an early drive has everybody on the road from the first picture, and goes the same way as a late one',
+  { timeout: 240000 },
+  async (t) => {
+    if (!(await game.hasWebGPU())) return t.skip('No WebGPU adapter on this device');
+    const srv = await serve();
+    const br = await browser();
+    const complete = () => document.documentElement.dataset.street === 'complete';
+    async function drive(early) {
+      const page = await br.newPage();
+      const errors = [];
+      let release;
+      const held = new Promise((ok) => (release = ok));
+      page.on('pageerror', (error) => errors.push(String(error)));
+      await page.addInitScript(visitor);
+      await page.route(/lara-[^/]+\.glb/, async (route) => {
+        if (early) await held;
+        await route.continue();
+      });
+      await page.goto(srv.url + GAME + '?world=rhein-main&place=offenbach-start&seed=7&mute&debug');
+      await page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, POLL);
+      if (!early) await page.waitForFunction(complete, null, POLL);
+      await page.evaluate(() => startDrive('free'));
+      await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+      const everybody = await page.evaluate(everybodyAt, AFTER);
+      const first = await page.evaluate(onlyMissing);
+      assert.equal(await page.evaluate(complete), !early);
+      assert.deepEqual(first, { simple: early, missing: [] });
+      release();
+      await page.waitForFunction(complete, null, POLL);
+      assert.deepEqual(errors, []);
+      await page.close();
+      return everybody;
+    }
+    try {
+      assert.deepEqual(await drive(true), await drive(false));
+    } finally {
+      await br.close();
+      srv.close();
+    }
+  },
+);

@@ -139,7 +139,13 @@ function standIn(mesh) {
 export function warmStandIns(scene) {
   const kinds = new Map();
   scene.traverse((mesh) => {
-    if (!mesh.isMesh || Array.isArray(mesh.material) || mesh.isSkinnedMesh || mesh.morphTargetInfluences?.length)
+    if (
+      !mesh.isMesh ||
+      mesh.isBatchedMesh ||
+      Array.isArray(mesh.material) ||
+      mesh.isSkinnedMesh ||
+      mesh.morphTargetInfluences?.length
+    )
       return;
     const size = mesh.isInstancedMesh ? mesh.instanceMatrix.count : 0;
     const kind = `${mesh.material.uuid}|${size}|${!!mesh.instanceColor}|${mesh.receiveShadow}|${Object.keys(mesh.geometry.attributes)}`;
