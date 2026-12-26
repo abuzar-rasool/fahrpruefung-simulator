@@ -69,11 +69,18 @@ export function windMaterial(mat, amp, normalized = false) {
   return mat;
 }
 
+function untilThePhoto() {
+  const texture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function treeMaterials(T) {
   if (!T.mats) {
     const leaf = windMaterial(
       new THREE.MeshLambertMaterial({
-        map: leafAtlas(),
+        map: T.detailed ? untilThePhoto() : leafAtlas(),
         alphaTest: 0.42,
         alphaToCoverage: true,
         side: THREE.DoubleSide,
@@ -81,7 +88,12 @@ export function treeMaterials(T) {
       }),
       0.006,
     );
-    if (T.detailed) photoPending(foliage(leaf).then(() => T.rebake?.()));
+    if (T.detailed)
+      photoPending(
+        foliage(leaf)
+          .catch(() => (leaf.map = leafAtlas()))
+          .then(() => T.rebake?.()),
+      );
     const sway = leaf.onBeforeCompile;
     if (!treeNodes)
       leaf.onBeforeCompile = (sh) => {
