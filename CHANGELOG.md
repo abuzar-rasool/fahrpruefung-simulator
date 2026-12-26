@@ -19,6 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Calm start on the Autobahn.** The exercise waits until you press the gas, with free road ahead. On a ramp you start from standing.
+- **Whole road on long straights.** On long straight streets, most of all on the Autobahn, a part of the road or its edge could be missing until you came nearer. Now it is always there.
 - **Signs on the right.** Traffic signs now stand on the right side of the street, as in real life. Fewer signs hide behind each other or in front of a traffic light.
 - **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
 - **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
@@ -32,7 +33,6 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 The next version repairs these.
 - **Autobahn.** In some places a crash barrier stands in the left lane.
 - **Very short streets.** Two cars can touch there, and the examiner sometimes gives a wrong mistake.
-- **Long straight roads.** A piece of the road surface can be missing for a moment.
 
 ### Kurz auf Deutsch
 - **Vollbild.** Eine Fahrt startet im Vollbild. Esc macht nur eine Pause; halte Esc gedrückt, um das Vollbild zu verlassen. Das Spiel merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
@@ -40,6 +40,7 @@ The next version repairs these.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Ruhiger Start auf der Autobahn.** Die Übung wartet, bis du Gas gibst, und der Weg vor dir ist frei. Auf einer Auffahrt startest du im Stand.
 - **Keine Frage nach der Kamera mehr.** Du schaust dich mit den Tasten um. Eine kleine Zeile im Menü öffnet die Einrichtung der Kamera. Nutzt du die Kamera, bleibt sie an.
+- **Ganze Straße auf langen Geraden.** Auf langen geraden Straßen, vor allem auf der Autobahn, konnte ein Stück der Fahrbahn oder ihres Randes fehlen, bis du näher kamst. Jetzt ist sie immer ganz da.
 - **Schilder stehen rechts.** Verkehrsschilder stehen jetzt wie in echt am rechten Straßenrand. Weniger Schilder verdecken einander oder eine Ampel.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
@@ -49,7 +50,7 @@ The next version repairs these.
 - **Jedes Mal eine andere Probeprüfung.** In Frankfurt und Offenbach kommt nie zweimal hintereinander dieselbe Strecke, auch nicht nach einem neuen Besuch oder aus der freien Fahrt.
 - **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
 - **Straßennamen bei Nacht.** Auf der Karte von Frankfurt und Offenbach leuchten Straßennamen im Dunkeln nicht mehr grellweiß.
-- **Bekannte Fehler.** Auf der Autobahn steht an manchen Stellen eine Leitplanke im linken Fahrstreifen. In sehr kurzen Straßen berühren sich manchmal zwei Autos, oder der Prüfer gibt einen falschen Fehler. Auf langen geraden Straßen fehlt manchmal kurz ein Stück Fahrbahn.
+- **Bekannte Fehler.** Auf der Autobahn steht an manchen Stellen eine Leitplanke im linken Fahrstreifen. In sehr kurzen Straßen berühren sich manchmal zwei Autos, oder der Prüfer gibt einen falschen Fehler.
 
 ## 2.6.0 (2026-12-26)
 
