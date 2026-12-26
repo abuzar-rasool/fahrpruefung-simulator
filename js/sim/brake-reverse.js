@@ -66,10 +66,12 @@ const mustStand = () =>
   tramNear(P.x, P.z, WAITING.tram) ||
   somebodyBehind(reversingTask() ? BEHIND.inTask : BEHIND.metres) ||
   (!reversingTask() && oncoming());
+const surprise = () => [EX.doorEv, EX.ballEv, EX.pullEv].some((event) => event && !event.done);
 const stopsForSomething = () =>
   EX.phase !== 'drive' ||
   !!INTRO.now ||
   !!TR.siren ||
+  surprise() ||
   STOP_TASKS.includes(EX.task?.type) ||
   (!!EX.lead && EX.leadGap < WAITING.queue) ||
   personAhead();

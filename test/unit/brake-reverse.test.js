@@ -90,6 +90,8 @@ const REASONS = {
   'the emergency brake is trained': [() => (EX.task = { type: 'gb' }), () => (EX.task = null)],
   'the examiner wants the car at the side': [() => (EX.task = { type: 'halt' }), () => (EX.task = null)],
   'an ambulance comes': [() => (TR.siren = {}), () => (TR.siren = null)],
+  'a car door opens ahead': [() => (EX.doorEv = {}), () => (EX.doorEv = null)],
+  'a child runs after a ball': [() => (EX.ballEv = {}), () => (EX.ballEv = null)],
   'the drive is over': [() => (EX.phase = 'done'), () => (EX.phase = 'drive')],
   'a car stands in front in the queue': [
     () => Object.assign(EX, { lead: {}, leadGap: 6 }),
@@ -219,6 +221,22 @@ function brakeOnceMore() {
   drive(0.6);
   drive(3, BRAKE);
 }
+test('a second press 12 m before a zebra crossing never hits the car behind', () => {
+  for (const { e, metres } of waitsAt((road, len) => road.zebra != null && len - laneS(road, 0, road.zebra) + 12)) {
+    putCar(e, 0, metres, 0, 'exam');
+    const behind = mkVeh('car');
+    placeOnLane(behind, e, 0, e.lane[0].len - metres - P.len - 8 - behind.len / 2);
+    navInfo(behind);
+    TR.veh.push(behind);
+    for (const [seconds, ctl] of [
+      [2, BRAKE],
+      [0.25, {}],
+      [4, BRAKE],
+    ])
+      for (let i = 0; i < seconds / DT; i++) driveStep(DT, { brakeReverses: true, ...ctl }, null);
+    assert.deepEqual([P.gear, EX.faults.some((f) => f.code.startsWith('crash'))], ['D', false], e.id);
+  }
+});
 function waitAt({ e, metres }) {
   Object.assign(SIM, { mode: 'free', help: true, lesson: null });
   putCar(e, 0, metres);
