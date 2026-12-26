@@ -762,9 +762,8 @@ function driverCamera(now) {
   const sR = smooth01((-lookYaw - 1.25) / 0.55);
   const sL = smooth01((lookYaw - 1.15) / 0.45);
   const sBack = smooth01((-lookYaw - 1.9) / 0.8);
-  const turned = Math.max(sR, sL);
-  const seated = 1 - turned;
-  const leanK = 1 - 0.7 * turned;
+  const seated = 1 - smooth01((Math.abs(lookYaw) - 1.07) / 0.38);
+  const leanK = 1 - 0.7 * Math.max(sR, sL);
   SIM.shPose = sR || sL ? (sR > sL ? -sR : sL) : 0;
   camera.position.set(
     CAR.eye[0] + own.seatX * seated + (lean ? HT.leanF * leanK : 0) + sR * 0.12 + sL * 0.11,
