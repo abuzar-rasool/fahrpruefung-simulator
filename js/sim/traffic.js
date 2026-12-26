@@ -3472,6 +3472,7 @@ function fromOwnLane(c, P) {
       if (Math.abs(sideAtLine(o) - P.loc.d) < Math.abs(sideAtLine(best) - P.loc.d) - 0.3) best = o;
   return best;
 }
+const signalsLater = ({ ind, asked }, n) => !!ind && ind === asked?.side && asked.straightOn.includes(n);
 export function updatePlayerNav(P) {
   const loc = followConn(P, locate(P.x, P.z, P.level || 0, P.e, MAP.info.city ? P.h : null));
   P.loc = loc;
@@ -3536,7 +3537,8 @@ export function updatePlayerNav(P) {
       if (n.conns.length && n.connMap[onEdge.id]) {
         P.apNode = n;
         P.apDist = (P.dir === 0 ? onEdge.len - loc.s - onEdge.trimB : loc.s - onEdge.trimA) - P.len / 2;
-        P.apConn = guessConn(n, onEdge, P.ind);
+        const ind = signalsLater(P, n) ? 0 : P.ind;
+        P.apConn = guessConn(n, onEdge, ind);
         const tl = onEdge.tl[P.dir];
         P.inTL =
           !!tl &&
@@ -3545,7 +3547,7 @@ export function updatePlayerNav(P) {
         if (tl)
           P.apConn =
             (n.connMap[onEdge.id] || []).find(
-              (c) => leftish(c) === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight')),
+              (c) => leftish(c) === P.inTL && (P.inTL || c.turn === (ind > 0 ? 'right' : 'straight')),
             ) || P.apConn;
         P.apConn = fromOwnLane(P.apConn, P);
       }
@@ -3553,6 +3555,7 @@ export function updatePlayerNav(P) {
   }
   P.jn = P.jx ? P.jx.node : null;
   if (P.jx) {
+    const later = signalsLater(P, P.jx.node);
     const list = P.jx.node.connMap[P.jx.inEdge.id];
     const alt = [];
     let best = null;
@@ -3564,7 +3567,7 @@ export function updatePlayerNav(P) {
         const dh = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));
         const want = P.ind < 0 ? 'left' : P.ind > 0 ? 'right' : 'straight';
         const planned = MAP.info.city && P.wantOut === P.jx.node.id + '>' + c.out.id ? CONN_KEEP.planned : 0;
-        const sc = pr.dist + 3 * dh + (c.turn === want ? 0 : 1.5) - planned;
+        const sc = pr.dist + 3 * dh + (later || c.turn === want ? 0 : 1.5) - planned;
         if (P.jx.node.type === 'roundabout') {
           if (pr.dist < 3) alt.push({ c, rem: c.poly.len - pr.s, s: pr.s });
         } else if (sc < bs) {
