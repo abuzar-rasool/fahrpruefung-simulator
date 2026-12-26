@@ -19,6 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars after a traffic jam.** When the jam is over, these cars overtake a cyclist again. They no longer crawl behind for minutes, with you behind them.
 - **Cars behind a short street.** In the practice town, other cars see you in time behind a very short street. They no longer brake hard there, and you no longer get a give-way mistake for it.
 - **Joining the Autobahn.** While you are still slow after joining, fast cars stay in the left lane. They no longer move in behind you and brake hard. The demo drive finds a gap when it had to stop at the end of the acceleration lane.
+- **Signal for a lane or fork behind a junction.** Oncoming cars no longer brake hard because they think that you turn at this junction. You get no mistake for this signal when the examiner asked for it.
 
 ### Kurz auf Deutsch
 - **Keine Karte beim Üben.** Der Bildschirm im Auto zeigt jetzt Uhrzeit und Radio, wie in der Probeprüfung. Hör zu und finde die Straße selbst.
@@ -33,6 +34,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Autos nach einem Stau.** Ist der Stau vorbei, überholen diese Autos wieder Radfahrer. Sie schleichen nicht mehr minutenlang hinterher, mit dir dahinter.
 - **Autos hinter einer kurzen Straße.** In der Übungsstadt sehen dich andere Autos hinter einer sehr kurzen Straße rechtzeitig. Sie bremsen dort nicht mehr stark, und du bekommst dafür keinen Vorfahrtsfehler mehr.
 - **Auffahren auf die Autobahn.** Bist du nach dem Einfädeln noch langsam, bleiben schnelle Autos links. Sie wechseln nicht mehr hinter dich und bremsen dann stark. Die Demofahrt findet eine Lücke, wenn sie am Ende des Beschleunigungsstreifens halten musste.
+- **Blinken für Fahrstreifen oder Gabelung hinter einer Kreuzung.** Der Gegenverkehr bremst nicht mehr stark, weil er denkt, dass du an dieser Kreuzung abbiegst. Hat der Prüfer es angesagt, ist dieses Blinken kein Fehler.
 
 ## 2.7.0 (2026-12-26)
 

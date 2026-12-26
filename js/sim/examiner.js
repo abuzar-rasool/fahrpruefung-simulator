@@ -827,19 +827,39 @@ const together = (first, then) => {
   return [first[0] + ' ' + de, first[1] + ' ' + en, first[2]];
 };
 const offers = (n, e, turn) => n.connMap[e.id].some((q) => !q.closed && !q.bike && q.turn === turn);
-function fitsCall(side, from) {
-  if (side === EX.laneWish?.side) return true;
+function* plannedWays(from) {
   let e = from;
   for (const [k, st] of EX.plan.entries()) {
     const n = MAP.nodes[st.node];
     const c = n && connFor(n, e, st.out, EX.plan[k + 1]?.out);
-    if (!c) return false;
-    const turn = signalSide(c) || forkSide(n, e, c);
-    if (turn) return turn === side && st.calledAt != null;
-    if (ringPart(c) || n.type === 'roundabout' || offers(n, e, sideEn(side))) return false;
+    if (!c) return;
+    yield { c, st };
     e = c.out;
   }
-  return false;
+}
+function calledSide(from) {
+  const passed = [];
+  for (const { c, st } of plannedWays(from)) {
+    const turn = signalSide(c);
+    const side = turn || forkSide(c.node, c.in, c);
+    const early = !!turn && passed.some((p) => offers(p.node, p.in, sideEn(turn)));
+    if (side) return st.calledAt == null || early ? 0 : side;
+    if (ringPart(c) || c.node.type === 'roundabout') return 0;
+    passed.push(c);
+  }
+  return 0;
+}
+const fitsCall = (side, from) => side === EX.laneWish?.side || side === calledSide(from);
+function askedAhead({ jx, e }) {
+  const from = jx?.inEdge || e;
+  const side = from && ((jx ? jx.asked : EX.laneWish?.side) || calledSide(from));
+  if (!side) return null;
+  const straightOn = [];
+  for (const { c } of plannedWays(from)) {
+    if (signalSide(c)) break;
+    straightOn.push(c.node);
+  }
+  return { side, straightOn };
 }
 const showsRoad = (n, e, turn) => {
   const { d } = n.armOf[e.id];
@@ -4663,6 +4683,7 @@ export function exStep(dt, frame) {
   streetJudge();
   EX.pace = paceStep(EX.pace, P.v, dt);
   routeStep(dt);
+  P.asked = askedAhead(P);
   windDown(dt, abz != null);
   if (EX.phase !== 'drive') {
     TR.events.length = 0;
