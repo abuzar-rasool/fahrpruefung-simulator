@@ -1,6 +1,7 @@
 import { fabrics } from './atlas.js';
 import { AnimationMixer, Color, Group, Sphere } from 'three';
 import { farCrowd } from './crowd-far.js';
+import { inDetail } from './late-detail.js';
 import { gait } from './gait.js';
 import { rideClip } from './riding.js';
 import { smooth01 } from '../core/util.js';
@@ -164,7 +165,7 @@ export function crowdEnd() {
 export function drawAdult(v, y, time, distanceSquared = 0, shown = v) {
   const style = v.costume ?? pickPedestrianStyle(v.id);
   const model = pool?.[style];
-  if (!model) return false;
+  if (!inDetail(v, distanceSquared) || !model) return false;
   const scale = 0.96 + (v.id % 9) * 0.01;
   const cycle = (shown.distance ?? time * v.v) / (model.stride * scale) + v.id * 0.341;
   v._close = distanceSquared < (v._close ? near + 3 : near) ** 2;
@@ -207,7 +208,7 @@ export function drawRider(v, y, time, distanceSquared, turn, shown) {
   v._close = distanceSquared < (v._close ? near + 3 : near) ** 2;
   const style = pickPedestrianStyle(v.id);
   const model = pool?.[style];
-  if (!v._close || !model) return false;
+  if (!inDetail(v, distanceSquared) || !v._close || !model) return false;
   const slot = (model.slots[model.active++] ??= model.create());
   const { body, bounds, head, mixer, action, idle, pedal, base } = slot;
   body.visible = true;

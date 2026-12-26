@@ -5,6 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
+- **Drive sooner.** On computers with WebGPU, the first drive starts much earlier. The game prepares what you see from the car first, and the rest while you drive. Trees and people far away get their details a few seconds later. One bar shows the way from the page to the drive.
 - **Side streets are easier to see.** The pavement is brighter than the road now, also in rain, and the kerb stands out. You see earlier where a street begins.
 - **A wider view.** You see a little more of the car and the street. The seat is 10 cm further back and 1 cm higher. If you chose your own seat or field of view, it stays.
 - **A word on a long road.** When no direction comes for 75 seconds in the mock test, the examiner says: "We carry on from here." After two and a half more minutes without a direction you hear it again.
@@ -27,6 +28,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Start page on a phone.** A quick tap on an answer always counts. Before, the page was still moving, and the tap could miss or hit the other answer.
 
 ### Kurz auf Deutsch
+- **Früher losfahren.** Auf Computern mit WebGPU beginnt die erste Fahrt viel früher. Das Spiel bereitet zuerst vor, was du aus dem Auto siehst, und den Rest während der Fahrt. Bäume und Menschen in der Ferne bekommen ihre Einzelheiten ein paar Sekunden später. Ein Balken zeigt den Weg von der Seite bis zur Fahrt.
 - **Seitenstraßen sind besser zu sehen.** Der Gehweg ist jetzt heller als die Straße, auch bei Regen, und der Bordstein hebt sich ab. Du siehst früher, wo eine Straße beginnt.
 - **Mehr Überblick.** Du siehst etwas mehr vom Auto und von der Straße. Der Sitz ist 10 cm weiter hinten und 1 cm höher. Hast du Sitz oder Blickfeld selbst eingestellt, bleibt es so.
 - **Ein Satz auf langer Straße.** Kommt in der Probeprüfung 75 Sekunden lang keine Ansage, sagt der Prüfer: „Wir fahren hier weiter.“ Nach zweieinhalb weiteren Minuten ohne Ansage hörst du es noch einmal.

@@ -4,6 +4,7 @@ import { NEAR_TREES } from './crown.js';
 import { bindFleetBody, fleetParts, lensMap, preloadFleet, tailCentre } from './fleet.js';
 import { MAP } from '../core/map.js';
 import { STREET } from './street-parts.js';
+import { inDetail } from './late-detail.js';
 import { platesOf } from '../data/cities.js';
 import { plateBatch, plateTexture } from './plates.js';
 
@@ -71,7 +72,7 @@ export function treeDetail(group, T, patch) {
     put(t, d2) {
       if (!t.specimen || d2 > (92 * T.reach) ** 2) return false;
       const item = entries.get(NEAR_TREES[t.v]);
-      if (!item) return false;
+      if (!inDetail(t, d2) || !item) return false;
       const k = item.used++;
       if (item.rows[k] === t) return true;
       item.rows[k] = t;
@@ -166,7 +167,8 @@ export function streetPropDetail(group, props, patch) {
               const z = arr[o + 1];
               const dx = x - eye.x;
               const dz = z - eye.z;
-              if (dx * dx + dz * dz > r2) continue;
+              const d2 = dx * dx + dz * dz;
+              if (d2 > r2 || !inDetail(arr, d2, o)) continue;
               bound.center.set(x, arr[o + 3] + 0.8, z);
               bound.radius = 2.2;
               if (!frustum.intersectsSphere(bound)) continue;
