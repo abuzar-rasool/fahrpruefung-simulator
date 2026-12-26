@@ -39,8 +39,8 @@ test('CI: browser jobs are capped, never empty, and run every test of each picke
   assert.deepEqual(browserMatrix(browserPlan(['landing.test.js']), name), [
     { shard: '1/1', parts: '[{"file":"landing.test.js","skip":[],"part":0,"parts":1}]', machine: 'one' },
   ]);
-  for (const { browser, lanes } of Object.values(SIZES)) {
-    const jobs = browserPlan(ALL, { max: browser, lanes });
+  for (const { browser, lanes, plain } of Object.values(SIZES)) {
+    const jobs = browserPlan(ALL, { max: browser, lanes, plain });
     assert.ok(jobs.length <= browser);
     assert.ok(jobs.every((job) => job.parts.length));
     const parts = jobs.flatMap((job) => job.parts);
@@ -114,7 +114,7 @@ test('CI: no job is planned too long, so a slow new test has to be split', () =>
   ])
     for (const job of [
       ...logicPlan({ max: SIZES[size].logic }),
-      ...browserPlan(ALL, { max: SIZES[size].browser, lanes: SIZES[size].lanes }),
+      ...browserPlan(ALL, { ...SIZES[size], max: SIZES[size].browser }),
     ])
       assert.ok(job.seconds <= longest, `${size}, ${Math.round(job.seconds)} s: ${names(job).join(' ')}`);
 });

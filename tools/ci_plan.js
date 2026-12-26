@@ -49,7 +49,13 @@ export const withoutTime = (files, times) => files.filter((file) => !(file in ti
 
 export function browserPlan(
   files,
-  { times = readTimes(), titles = titleTimes(), max = SIZES.full.browser, lanes = SIZES.full.lanes } = {},
+  {
+    max = SIZES.full.browser,
+    lanes = SIZES.full.lanes,
+    plain = SIZES.full.plain,
+    times = readTimes(plain),
+    titles = titleTimes(plain),
+  } = {},
 ) {
   if (!files.length) return [];
   return balance(splitFiles(files, times, titles, NEW_BROWSER_FILE), max, lanes);
@@ -219,7 +225,7 @@ function main() {
   const wip = (process.env.GITHUB_REF || '').startsWith(WIP_BRANCH);
   const size = full ? SIZES.full : wip ? SIZES.wip : SIZES.pull;
   const logic = logicMatrix(logicPlan({ files: picked.logic, max: size.logic }), machine);
-  const browser = browserMatrix(browserPlan(picked.browser, { max: size.browser, lanes: size.lanes }), machine);
+  const browser = browserMatrix(browserPlan(picked.browser, { ...size, max: size.browser }), machine);
   write(
     {
       logic: include(logic),
