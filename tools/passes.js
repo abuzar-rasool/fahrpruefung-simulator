@@ -12,8 +12,10 @@ const OWN_FILES = [
   'tools/logic_tests.js',
   'tools/browser_tests.js',
   'tools/ci_plan.js',
+  'tools/ci_mode.js',
   'tools/e2e_shards.js',
   '.github/workflows/ci.yml',
+  'package-lock.json',
 ];
 const PAGE_FILES = ['tools/page_parts.js', 'test/helpers/page-code.js'];
 const CHROME = '/usr/bin/google-chrome';

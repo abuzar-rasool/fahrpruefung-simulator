@@ -48,33 +48,12 @@ jobs:
           node-version: 22
           cache: npm
       - id: same
-        name: Look for a green run of exactly the same files
+        name: Decide how much runs, and look for a green run of exactly the same files
         env:
           EVENT: ${{ github.event_name }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          released() { git ls-remote --exit-code --tags origin "refs/tags/v$(jq -r .version package.json)" > /dev/null; }
-          case "$EVENT:$BRANCH" in
-            pull_request:release/*) mode=full ;;
-            pull_request:* | workflow_dispatch:wip/*) mode=changed ;;
-            push:main) released && mode=changed || mode=full ;;
-            *) mode=full ;;
-          esac
-          kept="passed-$mode-$(git rev-parse 'HEAD^{tree}')"
-          same=""
-          if [ "$mode" = changed ] && [ "$EVENT" != push ]; then
-            same=$(node tools/same_tree.js "$kept") || same=""
-          fi
-          {
-            echo "mode=$mode"
-            echo "full=$([ "$mode" = full ] && echo true || echo false)"
-            echo "kept=$kept"
-            echo "same=$same"
-          } >> "$GITHUB_OUTPUT"
-          if [ -n "$same" ]; then
-            echo "Nothing runs again: [this earlier run]($same) passed with exactly the same files." >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: node tools/ci_mode.js
       - if: steps.same.outputs.same == ''
         run: npm ci
       - if: steps.same.outputs.same == ''
@@ -238,7 +217,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: echo "All tests ran and passed for these files, without earlier results."
+      - run: echo "All tests ran and passed for these files, with the 3D picture and without earlier results."
 
   remember:
     name: Remember what passed

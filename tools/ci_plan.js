@@ -114,8 +114,11 @@ export function pickTests(needed) {
   };
 }
 
-function summary(needed, total, full) {
-  if (full) return `### Every test runs\n\nAll ${total} tests, with the 3D picture, and no earlier result is used.\n`;
+function summary(needed, total, mode) {
+  if (mode === 'every')
+    return `### Every test runs\n\nAll ${total} tests, and no earlier result is used. Tests of menus, texts and rules do not draw the 3D picture.\n`;
+  if (mode === 'full')
+    return `### Every test runs\n\nAll ${total} tests, with the 3D picture, and no earlier result is used.\n`;
   const lines = [`### ${needed.length} of ${total} tests run`, ''];
   lines.push('The others passed on `main` and use nothing that changed since then.');
   lines.push(
@@ -207,10 +210,11 @@ function main() {
     write({ cities: include(cityPlan(CITIES, machine)) }, '');
     return;
   }
-  if (!['full', 'changed'].includes(mode)) throw new Error('Say full, changed, deep, night or cities');
+  if (!['full', 'every', 'changed'].includes(mode)) throw new Error('Say full, every, changed, deep, night or cities');
   const full = mode === 'full';
   const tests = [...logicTests(), ...e2eFiles().map((file) => `e2e/${file}`)];
-  const needed = full ? tests.map((test) => ({ test, why: 'everything runs' })) : neededTests(tests, [KNOWN_PASSES]);
+  const needed =
+    mode === 'changed' ? neededTests(tests, [KNOWN_PASSES]) : tests.map((test) => ({ test, why: 'everything runs' }));
   const picked = pickTests(needed);
   const wip = (process.env.GITHUB_REF || '').startsWith(WIP_BRANCH);
   const size = full ? SIZES.full : wip ? SIZES.wip : SIZES.pull;
@@ -227,7 +231,7 @@ function main() {
       layout: String(picked.browser.some((file) => file in LAYOUT_TESTS)),
       windows: machine(),
     },
-    summary(needed, tests.length, full),
+    summary(needed, tests.length, mode),
   );
 }
 

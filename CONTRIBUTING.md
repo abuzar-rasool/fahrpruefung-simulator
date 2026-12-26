@@ -110,7 +110,8 @@ Rules for tests:
 | When | What |
 |---|---|
 | Draft pull request, or only Markdown and `docs/` changed | nothing. `docs/PUBLISH.md` and `docs/CREDITS.md` start CI, because they ship with the game |
-| Ready pull request, push to `main`, `npm run test:online` | lint, types and build, and every test that the change can reach |
+| Ready pull request, `npm run test:online` | lint, types and build, and every test that the change can reach |
+| Push to `main` | lint, types and build, and every test, without earlier results |
 | Release pull request, a new version on `main`, and each night | every test, with the 3D picture, without earlier results |
 | Release pull request, and each night if `main` changed (`deep.yml`) | 25 more city drives and mock tests, 50 planned routes, drives that count the traffic situations, 10 bot exams (shown, not blocking) |
 | Each night (`deep.yml`) | 48 new drives that no night had before (not blocking). The summary has the command to repeat a failed one |
@@ -118,12 +119,13 @@ Rules for tests:
 | Version tag | deploys the game after CI has passed ([docs/PUBLISH.md](docs/PUBLISH.md#where-it-is-hosted)) |
 
 **Which tests run?** A test runs again when something that it used has changed since it passed: a file that it read, or a function of
-the game that it called. The CI summary gives the reason for each test. When a test cannot be followed, it always runs.
+the game that it called. The CI summary gives the reason for each test. When the tool is not sure, the test runs: a new test, a test that
+cannot be followed, or no notes from `main`. New packages and changes of CI or of these tools run every test.
 
 - In a file of the game, a change inside a function counts only for the tests that called it. Everything outside of functions counts for all
   tests that load the file. For data, styles, pictures and test helpers the whole file counts.
 - Only runs on `main` note what passed, and pull requests only read these notes. So neither a fork nor a branch can fake a pass.
-- These runs do not draw the 3D picture in tests that only check menus, texts and rules. The full runs do.
+- Pull requests and usual pushes to `main` do not draw the 3D picture in tests that only check menus, texts and rules. The full runs do.
 - If exactly the same files already passed on a pull request or with `npm run test:online`, nothing runs again. The summary links to that
   run.
 - A tag goes live only after a full run of its commit. If there is none, start CI by hand for the tag (**Actions**, **CI**, **Run

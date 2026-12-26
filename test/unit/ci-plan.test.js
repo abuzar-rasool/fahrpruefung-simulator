@@ -22,6 +22,7 @@ import {
   withoutTime,
 } from '../../tools/ci_plan.js';
 import { e2eFiles } from '../../tools/e2e_shards.js';
+import { modeOf } from '../../tools/ci_mode.js';
 import { candidates, trusted } from '../../tools/same_tree.js';
 import { middle, timesIn } from '../../tools/test_times.js';
 import { LAYOUT_TESTS } from '../../tools/layout_tests.js';
@@ -45,6 +46,22 @@ test('CI: browser jobs are capped, never empty, and run every test of each picke
     const parts = jobs.flatMap((job) => job.parts);
     assert.deepEqual([...new Set(parts.map((part) => part.name))].sort(), ALL);
   }
+});
+
+test('CI: main and every release run all tests, and only pull requests and unfinished branches choose', () => {
+  const mode = (event, branch, released = true) => modeOf({ event, branch, released });
+  assert.equal(mode('push', 'main'), 'every');
+  assert.equal(mode('push', 'main', false), 'full', 'a version that is not out yet also draws the 3D picture');
+  for (const [event, branch] of [
+    ['pull_request', 'release/v3.0.0'],
+    ['schedule', 'main'],
+    ['workflow_dispatch', 'main'],
+    ['workflow_dispatch', 'v3.0.0'],
+    ['something_new', 'main'],
+  ])
+    assert.equal(mode(event, branch), 'full', `${event} ${branch}`);
+  assert.equal(mode('pull_request', 'fix/lights'), 'changed');
+  assert.equal(mode('workflow_dispatch', 'wip/fix-lights'), 'changed');
 });
 
 test('CI: a small change needs few jobs', () => {

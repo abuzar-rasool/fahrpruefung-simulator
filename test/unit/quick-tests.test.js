@@ -286,6 +286,11 @@ test('chosen tests: what one run stored is found again, together with older runs
       ['unit/a.test.js', 'unit/b.test.js'],
       stores.map((s) => s.folder),
     ).map((n) => n.test);
+  assert.deepEqual(
+    needed(passStore(path.join(folder, 'missing'), 4)),
+    ['unit/a.test.js', 'unit/b.test.js'],
+    'no notes',
+  );
   assert.deepEqual(needed(today), ['unit/a.test.js', 'unit/b.test.js']);
   assert.deepEqual(needed(today, older), ['unit/b.test.js']);
   today.take(older);
