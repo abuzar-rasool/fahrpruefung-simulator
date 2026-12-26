@@ -10,7 +10,13 @@ export default async function* slowTests(events) {
     if (!data.file) continue;
     const file = `\`${inTest(data.file)}\``;
     if (type === 'test:summary') seconds.set(file, data.duration_ms / 1000);
-    if (type === 'test:pass' && !data.nesting && !data.skip && file.startsWith('`e2e/'))
+    if (
+      type === 'test:pass' &&
+      !data.nesting &&
+      !data.skip &&
+      data.details.type !== 'suite' &&
+      file.startsWith('`e2e/')
+    )
       seconds.set(`${file} ${data.name}`, data.details.duration_ms / 1000);
   }
   const slowest = [...seconds].filter(([, time]) => time >= SHOWN).sort((a, b) => b[1] - a[1]);

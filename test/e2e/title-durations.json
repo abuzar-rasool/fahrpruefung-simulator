@@ -160,15 +160,6 @@
     "the city button only changes the city and comes back to the menu": 22,
     "in a narrow window the main button never covers a row of the list": 17
   },
-  "other-place.test.js": {
-    "a free drive in another city": 42,
-    "then a mock test with hints, in the city chosen last": 5,
-    "then a free drive in a city that is not on the joined map": 24,
-    "a free drive on the joined map keeps its last stop": 22,
-    "then practice opens the small map and does not move that stop": 22,
-    "then practice in Frankfurt asks for one of three areas": 18,
-    "then a free drive starts where the last one ended on the joined map": 16
-  },
   "roam.test.js": {
     "free roam starts where the map says, in the chosen direction": 27,
     "free roam starts again at the same place and in the same direction after a break and after its end": 24,
