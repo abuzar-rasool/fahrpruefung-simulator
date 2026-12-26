@@ -339,7 +339,7 @@ const reversed = (points) => points.toReversed().map((p) => ({ x: p.x, z: p.z, d
 function setOff(scene, habits, seed) {
   const first = scene.from && streetOf(scene.from);
   const spot = { edgeId: first?.id, dir: scene.dir || 0, s: 20, parked: !!scene.parked };
-  startAt(first ? spot : { at: scene.autobahn, v: 30 }, scene, seed);
+  startAt(first ? spot : { at: scene.autobahn }, scene, seed);
   scene.place?.();
   const onAutobahn = scene.exits ? exitWay : autobahnWay;
   const way = first ? drivenWay(scene, habits.sortsIn) : onAutobahn(scene, habits.takesExit);

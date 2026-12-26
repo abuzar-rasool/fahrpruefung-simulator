@@ -7,30 +7,62 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Two kinds of bus stop.** Only some buses use their hazard lights. Pass those at walking pace, also from the other side. Pass all others with care.
 - **Lights of a bus.** Its indicators and hazard lights shine brighter, so you see them from far away, from the front and in the mirrors.
-- **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
-- **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
 
 ### Fixed
 - **Hazard lights at the last moment.** If a bus switches them on when it is too late for you to brake, you no longer get a mistake.
-- **Signs on the right.** Traffic signs now stand on the right side of the street, as in real life. Fewer signs hide behind each other or in front of a traffic light.
-- **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
-- **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
-- **Trees on bridges.** No tree grows through a bridge or ramp any more. You see the road, the signs and the traffic lights there.
-- **Another mock test each time.** In Frankfurt and Offenbach you no longer get the same route twice in a row, also after a new visit or from free roam.
-- **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
 
 ### Kurz auf Deutsch
 - **Zwei Arten von Bushaltestellen.** Nur manche Busse schalten das Warnblinklicht ein. An ihnen fährst du mit Schrittgeschwindigkeit vorbei, auch im Gegenverkehr. An allen anderen fährst du vorsichtig vorbei.
 - **Lichter am Bus.** Blinker und Warnblinklicht leuchten heller. Du siehst sie von weitem, von vorn und in den Spiegeln.
 - **Warnblinklicht im letzten Moment.** Schaltet ein Bus es ein, wenn du nicht mehr rechtzeitig bremsen kannst, ist das kein Fehler mehr.
+
+## 2.7.0 (2026-12-26)
+
+[FaazAbidi](https://github.com/FaazAbidi) made the signs on the right, full screen, the calm start on the Autobahn, the trees at bridges and more. Thank you!
+
+### New
+- **Full screen.** A drive starts in full screen. Esc only pauses; hold Esc to leave full screen. The game remembers your choice. A button on the home and pause screens switches it.
+
+### Better
+- **Directions come earlier.** The examiner speaks about 10 seconds before a turn. You have time for mirror, signal and brakes, also on short streets.
+- **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
+- **No camera question any more.** You look around with the keys. A small line in the menu opens the camera set-up. If you use the camera, it stays on.
+- **Less graphics memory.** The game loads only the street names around you, not those of the whole city. The signs look the same.
+
+### Fixed
+- **Calm start on the Autobahn.** The exercise waits until you press the gas, with free road ahead. On a ramp you start from standing.
+- **Whole road on long straights.** On long straight streets, most of all on the Autobahn, a part of the road or its edge could be missing until you came nearer. Now it is always there.
+- **Signs on the right.** Traffic signs now stand on the right side of the street, as in real life. Fewer signs hide behind each other or in front of a traffic light.
+- **Cars with priority drive on.** They no longer brake when you can still stop, or when you wait beside their way. They still brake when you drive in front of them.
+- **Waiting before parked cars.** You no longer get a mistake when you wait close behind them for the oncoming traffic.
+- **Car that turns into your street.** It no longer stops dead beside you when you drive out. Where two cars do not fit, it waits for you.
+- **Car in front of you.** It no longer brakes hard after a turn because you follow it.
+- **Trees on bridges.** No tree grows through a bridge or ramp any more. You see the road, the signs and the traffic lights there.
+- **Another mock test each time.** In Frankfurt and Offenbach you no longer get the same route twice in a row, also after a new visit or from free roam.
+- **Street names at night.** On the map of Frankfurt and Offenbach, street names no longer shine bright white in the dark.
+
+### Known faults
+The next version repairs these.
+- **Autobahn.** In some places a crash barrier stands in the left lane.
+- **Very short streets.** Two cars can touch there, and the examiner sometimes gives a wrong mistake.
+
+### Kurz auf Deutsch
+- **Vollbild.** Eine Fahrt startet im Vollbild. Esc macht nur eine Pause; halte Esc gedrückt, um das Vollbild zu verlassen. Das Spiel merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
+- **Ansagen kommen früher.** Der Prüfer spricht etwa 10 Sekunden vor dem Abbiegen. So bleibt Zeit für Spiegel, Blinker und Bremse, auch in kurzen Straßen.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
+- **Ruhiger Start auf der Autobahn.** Die Übung wartet, bis du Gas gibst, und der Weg vor dir ist frei. Auf einer Auffahrt startest du im Stand.
+- **Keine Frage nach der Kamera mehr.** Du schaust dich mit den Tasten um. Eine kleine Zeile im Menü öffnet die Einrichtung der Kamera. Nutzt du die Kamera, bleibt sie an.
+- **Ganze Straße auf langen Geraden.** Auf langen geraden Straßen, vor allem auf der Autobahn, konnte ein Stück der Fahrbahn oder ihres Randes fehlen, bis du näher kamst. Jetzt ist sie immer ganz da.
 - **Schilder stehen rechts.** Verkehrsschilder stehen jetzt wie in echt am rechten Straßenrand. Weniger Schilder verdecken einander oder eine Ampel.
 - **Autos mit Vorfahrt fahren weiter.** Sie bremsen nicht mehr, wenn du noch anhalten kannst oder neben ihrem Weg wartest. Fährst du ihnen vor das Auto, bremsen sie weiterhin.
 - **Warten vor parkenden Autos.** Es ist kein Fehler mehr, wenn du dicht dahinter auf den Gegenverkehr wartest.
+- **Auto biegt in deine Straße ein.** Es bleibt nicht mehr plötzlich neben dir stehen, wenn du herausfährst. Passen zwei Autos nicht nebeneinander, wartet es.
+- **Auto vor dir.** Es bremst nach dem Abbiegen nicht mehr plötzlich, weil du ihm folgst.
 - **Bäume an Brücken.** Kein Baum wächst mehr durch eine Brücke oder Rampe. Du siehst dort die Straße, die Schilder und die Ampeln.
 - **Jedes Mal eine andere Probeprüfung.** In Frankfurt und Offenbach kommt nie zweimal hintereinander dieselbe Strecke, auch nicht nach einem neuen Besuch oder aus der freien Fahrt.
 - **Weniger Grafikspeicher.** Das Spiel lädt nur die Straßennamen in deiner Nähe, nicht die der ganzen Stadt. Die Schilder sehen gleich aus.
 - **Straßennamen bei Nacht.** Auf der Karte von Frankfurt und Offenbach leuchten Straßennamen im Dunkeln nicht mehr grellweiß.
+- **Bekannte Fehler.** Auf der Autobahn steht an manchen Stellen eine Leitplanke im linken Fahrstreifen. In sehr kurzen Straßen berühren sich manchmal zwei Autos, oder der Prüfer gibt einen falschen Fehler.
 
 ## 2.6.0 (2026-12-26)
 

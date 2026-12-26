@@ -464,31 +464,52 @@ function apartFrom(v, W) {
   return staysBehindRider(v, W) || ridesAhead(v, W) ? BIKE_GAP.town : 0.25;
 }
 const LEARNER_NEXT = { seconds: [1, 2], least: 0.8 };
-const learnerTurnsInto = (P, v) =>
-  MAP.info.city && !!P.jx && !!P.conn && !v.conn && P.conn.out === v.e && P.v >= LEARNER_NEXT.least;
-function learnerAfter(P, metres) {
-  const { x, z, h, len, wid, conn: c } = P;
-  if (!c) return { x: x + Math.cos(h) * metres, z: z + Math.sin(h) * metres, h, len, wid };
-  const from = clamp(P.s, 0, c.poly.len);
-  const to = clamp(P.s + metres, 0, c.poly.len);
-  const [now, then] = [c.poly.at(from), c.poly.at(to)];
-  const most = metres / (TIGHTEST_TURN * len);
-  const turned = clamp(c.poly.turn(from, to), -most, most);
-  return { x: x + then.x - now.x, z: z + then.z - now.z, h: h + turned, len, wid };
-}
-const learnerSoon = (P, seconds) => learnerAfter(P, P.v * seconds);
-const BACKING_NEXT = { seconds: [1.5, 3], rearAxle: 1.3 };
-function learnerBackedBy(P, seconds) {
-  const turned = P.yawRate * seconds;
+const learnerTurnsInto = (P, { conn, e, idx }) =>
+  MAP.info.city && !!P.jx && !conn && P.conn?.out === e && P.conn.outIdx !== idx && P.v >= LEARNER_NEXT.least;
+const REAR_AXLE = 1.3;
+function learnerMoving(P, seconds) {
+  const { len, wid } = P;
+  const turned = (P.yawRate || 0) * seconds;
   const way = P.sv * seconds;
-  const { rearAxle } = BACKING_NEXT;
   const h = P.h + turned;
-  return {
-    x: P.x - Math.cos(P.h) * rearAxle + Math.cos(P.h + turned / 2) * way + Math.cos(h) * rearAxle,
-    z: P.z - Math.sin(P.h) * rearAxle + Math.sin(P.h + turned / 2) * way + Math.sin(h) * rearAxle,
-    h,
-  };
+  const x = P.x - Math.cos(P.h) * REAR_AXLE + Math.cos(P.h + turned / 2) * way + Math.cos(h) * REAR_AXLE;
+  const z = P.z - Math.sin(P.h) * REAR_AXLE + Math.sin(P.h + turned / 2) * way + Math.sin(h) * REAR_AXLE;
+  return { x, z, h, len, wid };
 }
+const LEARNER_WAY = { off: 0.5, step: 0.5, seconds: 3, metres: 20, brake: 3.5, late: 3, stands: 0.3, axle: 1 };
+const learnerAt = (P) => (P.conn ? Math.max(0, P.s) : -P.apDist - P.len / 2);
+const exitLane = (c) => c.out.lane[c.outIdx] || counterLane(c.out);
+function alongWay(c, s) {
+  const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+  const exit = exitLane(c);
+  const { len } = c.poly;
+  const at = (m) => {
+    if (m < 0) return lane.at(Math.max(0, lane.len + m));
+    return m > len ? exit.at(Math.min(m - len, exit.len)) : c.poly.at(m);
+  };
+  const [{ x, z }, rear, front] = [s, s - LEARNER_WAY.axle, s + LEARNER_WAY.axle].map(at);
+  const h = Math.atan2(front.z - rear.z, front.x - rear.x);
+  return { x, z, dx: Math.cos(h), dz: Math.sin(h), h };
+}
+function learnerWay(P) {
+  const c = nextWay(P);
+  if (!c || P.sv < 0) return null;
+  return Math.abs(wrapPi(P.h - alongWay(c, learnerAt(P)).h)) < LEARNER_WAY.off ? c : null;
+}
+function learnerAfter(P, metres, way = P.conn) {
+  const { x, z, h, len, wid } = P;
+  if (!way) return { x: x + Math.cos(h) * metres, z: z + Math.sin(h) * metres, h, len, wid };
+  const from = learnerAt(P);
+  const nextLine = way.poly.len + exitLane(way).len - len / 2;
+  const to = Math.min(from + metres, Math.max(from, nextLine));
+  const [now, then] = [from, to].map((s) => alongWay(way, s));
+  const [dx, dz] = [x - now.x, z - now.z];
+  const left = dx * now.dz - dz * now.dx;
+  const on = dx * now.dx + dz * now.dz;
+  const at = { x: leftX(then, left) + then.dx * on, z: leftZ(then, left) + then.dz * on };
+  return { ...at, h: h + then.h - now.h, len, wid };
+}
+const BACKING_NEXT = [1.5, 3];
 const ROLLS_UP_TO_LINE = { near: 32, slowest: 1 };
 function learnerAtLine(P, v) {
   const c = v.conn || v.next;
@@ -504,6 +525,11 @@ function secondsToPass(v, metres) {
   return (2 * line) / (v.v + pace) + (metres - line + v.len) / pace;
 }
 const meetsAtLine = (P, v) => (metres, along) => P.v * secondsToPass(v, metres) > P.apDist - P.len / 2 + along;
+const nextWay = (P) => P.conn || P.apConn;
+function learnerPassesBeside(P, c) {
+  const way = nextWay(P);
+  return MAP.info.city && way?.node === c.node && way.in === c.out && !c.node.cr[c.id + '|' + way.id];
+}
 const ROOM_TO_BACK_UP = 6;
 const keptClear = (P, k) => (TR.learnerBacksUp && Math.cos(P.h - LS.h[k]) > 0.7 ? ROOM_TO_BACK_UP : 0);
 function insideArea(v, { x, z, h, len }) {
@@ -515,13 +541,16 @@ function playerLead(v, P, n) {
   if (area && !insideArea(v, area)) learnerInPath(area, area, n, room);
   const reach = Math.min(90, LS.reach + P.len / 2 + room);
   if (hyp(P.x - v.x, P.z - v.z) > reach) return;
-  learnerInPath(P, P, n, room);
+  if (!v.conn || !learnerPassesBeside(P, v.conn)) learnerInPath(P, P, n, room);
   const atLine = learnerAtLine(P, v);
   if (atLine) learnerInPath(P, atLine, n, room, meetsAtLine(P, v));
-  if (learnerTurnsInto(P, v))
-    for (const seconds of LEARNER_NEXT.seconds) learnerInPath(P, learnerSoon(P, seconds), n, room);
+  if (learnerTurnsInto(P, v)) {
+    const toExit = P.conn.poly.len - learnerAt(P);
+    for (const seconds of LEARNER_NEXT.seconds)
+      learnerInPath(P, learnerAfter(P, Math.min(P.v * seconds, toExit)), n, room);
+  }
   if (TR.learnerBacksUp && P.sv < -0.05)
-    for (const seconds of BACKING_NEXT.seconds) learnerInPath(P, learnerBackedBy(P, seconds), n, room);
+    for (const seconds of BACKING_NEXT) learnerInPath(P, learnerMoving(P, seconds), n, room);
 }
 function learnerInPath(P, pose, n, room, meets = null) {
   const cx = Math.cos(pose.h);
@@ -604,26 +633,114 @@ function queueBeside(v, W) {
     s -= line?.len ?? 0;
   }
 }
-const SWING = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.5, 1, 1.5], close: [0, 0.4, 0.8], room: 0.2, near: 18, late: 3 };
-const comesOutOf = (P, c) =>
-  (P.e === c.out && !P.jx && P.dir !== c.outIdx) || (P.conn?.out === c.out && P.conn.outIdx !== c.outIdx);
-function swingsAtLearner(v, P) {
-  if (!MAP.info.city || v.isGhost || !v.conn || (v.lv || 0) !== (P.lv || 0)) return false;
-  if (hyp(P.x - v.x, P.z - v.z) > SWING.near) return false;
-  const seconds = comesOutOf(P, v.conn) ? SWING.seconds : P.jx ? SWING.close : null;
-  if (!seconds) return false;
+const LETS_BY = { near: 24, far: 12, step: 0.5, slowest: 1.5, keeps: 0.6, waitsWith: [0.5, 0.35, 0.2, 0.1] };
+const BRAKES_FOR_LEARNER = { beside: 3, across: 8.5 };
+const LEARNER_ROOM = {
+  drives: { room: 0.2, sure: 0.4 },
+  waits: { room: 0.35, sure: 1 },
+  close: { room: 0.1, sure: 0.4 },
+};
+function learnerStopsIn(P, way, c) {
+  const { node } = way;
+  const shared = node.cr[way.id + '|' + c.id];
+  const gives = !!shared && yieldsTo(way, c);
+  if (P.jx && !gives) return Infinity;
+  const toLine = P.jx ? 0 : P.apDist;
+  const toItsWay = gives ? shared[0] - learnerAt(P) - P.len / 2 : 0;
   const metres = metresToStop(P);
-  const most = !P.jx && metres < P.apDist + SWING.late ? metres : Infinity;
-  const path = seconds.map((t) => learnerAfter({ ...P, conn: null }, Math.min(P.v * t, most)));
-  return SWING.ahead.some((ds) => {
-    const q = v.poly.at(Math.min(v.s + ds, v.poly.len));
+  if (metres < Math.max(toLine, toItsWay) + LEARNER_WAY.late) return metres;
+  const room = (node.type === 'light' ? !hasGreen(node, way) : gives) ? toLine : toItsWay;
+  return !P.jx && P.v * P.v < 2 * LEARNER_WAY.brake * room ? room : Infinity;
+}
+function learnerPath(P, way, c) {
+  const { x, z, h, len, wid, v } = P;
+  const { step, seconds, metres, stands } = LEARNER_WAY;
+  const at = way ? learnerAt(P) : 0;
+  const goes = v < stands ? 0 : way ? metres : Math.min(metres, v * seconds);
+  const far = Math.min(goes, way ? learnerStopsIn(P, way, c) : Infinity);
+  const path = [{ x, z, h, len, wid, from: 0, to: 0 }];
+  for (let ahead = (Math.floor(at / step) + 1) * step - at; ahead <= far; ahead += step) {
+    const pose = way ? learnerAfter(P, ahead, way) : learnerMoving(P, ahead / v);
+    path.push({ ...pose, from: ahead / v, to: ahead / v });
+  }
+  if (far < goes || v < stands) path.at(-1).to = Infinity;
+  return path;
+}
+const IN_FRONT = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.4, 0.8], room: 0.2 };
+function learnerInFront(v, P) {
+  const path = IN_FRONT.seconds.map((t) => learnerAfter(P, P.v * t, null));
+  return IN_FRONT.ahead.some((metres) => {
+    const q = v.poly.at(Math.min(v.s + metres, v.poly.len));
     return [-1, 0, 1].some((side) => {
       const left = (v.lo || 0) + (v.wid * side) / 2;
       const x = leftX(q, left) + (q.dx * v.len) / 2;
       const z = leftZ(q, left) + (q.dz * v.len) / 2;
-      return path.some((pose) => boxGap(pose, x, z) < SWING.room);
+      return path.some((pose) => boxGap(pose, x, z) < IN_FRONT.room);
     });
   });
+}
+function metresToLearner(v, P) {
+  const c = v.conn;
+  if (!P || !MAP.info.city || v.isGhost || !c || (v.lv || 0) !== (P.lv || 0)) return Infinity;
+  const [x, z] = [P.x - v.x, P.z - v.z];
+  if (hyp(x, z) > LETS_BY.near || (!P.jx && (P.e !== c.out || P.dir === c.outIdx))) return Infinity;
+  if (x * Math.cos(v.h) + z * Math.sin(v.h) < -P.len / 2) return Infinity;
+  const way = learnerWay(P);
+  if (way === c) return Infinity;
+  const path = learnerPath(P, way, c);
+  const cars = outlineOf(c);
+  const { step, keeps } = LETS_BY;
+  const end = Math.min(v.s + LETS_BY.far, (cars.length - 1) * SWINGS_OUT.step);
+  const arrives = (s) => (s - v.s) / Math.max(v.v, LETS_BY.slowest);
+  const touches = (s, room, when) => {
+    const q = cars[Math.round(s / SWINGS_OUT.step)];
+    const [len, wid] = [v.len + 2 * room, v.wid + 2 * room];
+    const car = { x: leftX(q, v.lo || 0), z: leftZ(q, v.lo || 0), h: q.h, len, wid };
+    return path.some((pose) => when(pose) && contactTime(car, pose) < Infinity);
+  };
+  const meeting = ({ room, sure }) => {
+    for (let s = (Math.floor(v.s / step) + 1) * step; s < end; s += step) {
+      const t = arrives(s);
+      if (touches(s, room, ({ from, to }) => t > from - sure && t < to + sure)) return s;
+    }
+    return Infinity;
+  };
+  const { drives, waits, close } = LEARNER_ROOM;
+  const meets = meeting(P.v < LEARNER_WAY.stands ? close : v.givesRoom ? waits : drives);
+  if (meets === Infinity) return Infinity;
+  const { beside, across } = BRAKES_FOR_LEARNER;
+  const crosses = way && c.node.cr[c.id + '|' + way.id];
+  const brake = crosses ? across : beside;
+  const nearest = v.s + (v.v * v.v) / (2 * brake);
+  for (const room of LETS_BY.waitsWith)
+    for (let s = meets - step; s > nearest - step; s -= step) {
+      const place = Math.max(s, nearest);
+      if (!touches(place, room, ({ to }) => to > arrives(place) - close.sure)) return place - v.s;
+    }
+  if (crosses && c.turn === 'straight') return learnerInFront(v, P) ? 0 : Infinity;
+  return Math.max(0, meeting(close) - keeps - v.s);
+}
+const noRoom = new WeakMap();
+function noRoomUntil(a, b) {
+  const known = noRoom.get(a) || noRoom.set(a, new Map()).get(a);
+  if (!known.has(b)) {
+    let last = -1;
+    outlineOf(b).forEach((car, i) => {
+      if (i % 2 === 0 && outlineOf(a).some((other) => contactTime(car, other) < Infinity)) last = i;
+    });
+    known.set(b, last * SWINGS_OUT.step);
+  }
+  return known.get(b);
+}
+function learnerComesOut(v, c, front) {
+  const P = TR.player;
+  if (!P || v.isGhost || v.type === 'bike' || P.v < LEARNER_WAY.stands || !learnerPassesBeside(P, c)) return false;
+  const way = nextWay(P);
+  const until = noRoomUntil(c, way);
+  if (until < 0 || learnerStopsIn(P, way, c) < Infinity) return false;
+  const metres = front - WAITS_BEFORE - (c.back || 0);
+  if (v.v > 1 && v.v * v.v > 2 * BRAKES_FOR_LEARNER.beside * metres) return false;
+  return P.jx ? P.s < until : P.apDist / P.v < secondsPullingAway(v, front + c.poly.len, c.vmax);
 }
 const VEH_GRID = { cell: 128, slack: 8, arr: null, t: -1, g: null, near: [] };
 function vehGridStale(G) {
@@ -702,7 +819,6 @@ function leader(v, least = 0) {
   }
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
   if (TR.player && !v.isGhost) playerLead(v, TR.player, n);
-  if (TR.player && swingsAtLearner(v, TR.player)) Object.assign(LEAD, { gap: 0, lv: 0, w: TR.player });
   if (TR.bus && TR.bus.st === 'go') {
     leadCheck(v, TR.bus, n);
     letBusOut(v, TR.bus);
@@ -1263,7 +1379,7 @@ function outlineOf(c) {
   if (outlines.has(c)) return outlines.get(c);
   const { poly, out, outIdx } = c;
   const { beyond, step, len, wid } = SWINGS_OUT;
-  const exit = out.lane[outIdx];
+  const exit = (c.bike ? out.blane : out.lane)[outIdx] || counterLane(out);
   const most = step / (TIGHTEST_TURN * len);
   const cars = [];
   let h = poly.heading(0);
@@ -1397,7 +1513,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     }
     return 1;
   }
-  if (learnerAtLineOnPath(v, n, c, front)) return 1;
+  if (learnerAtLineOnPath(v, n, c, front) || learnerComesOut(v, c, front)) return 1;
   if (room && waitForRoom(v, c, dt)) {
     v.waitsForLearner = learnerFillsExit(v, c);
     return 1;
@@ -1870,8 +1986,11 @@ export function stepVeh(v, dt) {
   v0 = overtakeStep(TR, v, v0, dt);
   v0 = makeRoom(v, TR.veh, v0, dt);
   const L = leader(v, v.looksPast);
-  v.lead = L.w;
-  v.leadGap = L.gap;
+  const toLearner = metresToLearner(v, TR.player);
+  v.givesRoom = toLearner < Infinity;
+  stopGap = Math.min(stopGap, toLearner);
+  v.lead = toLearner < L.gap ? TR.player : L.w;
+  v.leadGap = Math.min(toLearner, L.gap);
   if (v.lead) freeHeadLock(v, dt);
   let acc = calmBrake(v, idm(v.v, v0, L.gap, L.lv, 2, v.T));
   v.brakesFor = acc < 0 ? L.w : null;
@@ -1882,7 +2001,7 @@ export function stepVeh(v, dt) {
     const atStop = calm ? Math.max(stopping, -enoughBrake(v.v, stopGap)) : stopping;
     if (atStop < acc) {
       acc = atStop;
-      v.brakesFor = stopGap === learnerGap ? TR.player : null;
+      v.brakesFor = stopGap === learnerGap || stopGap === toLearner ? TR.player : null;
     }
   }
   if (v.sb > 0) {

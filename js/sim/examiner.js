@@ -10,6 +10,9 @@ import {
   laneSentence,
   paceStep,
   secondsTo,
+  spokenSeconds,
+  urgentAfterJunction,
+  usualMetres,
 } from './lane-call.js';
 import { contactTime, crossingDuringStep, stopAtImpact } from './contact.js';
 import {
@@ -229,7 +232,7 @@ export function exInit(mode, P) {
     stallT: null,
     stopT: 0,
     trap: null,
-    trapBook: { used: {}, quietT: 0, dice: null },
+    trapBook: { used: {}, dice: null },
     busBehind: undefined,
     dtNow: undefined,
     gpStop: undefined,
@@ -813,8 +816,7 @@ export function nextPossibleTurn(turn) {
   ];
 }
 
-const CHAIN = { seconds: 8, speed: 30, again: 4 };
-const chainReach = (e) => CHAIN.seconds * ms(Math.min(CHAIN.speed, e.limit));
+const REPEAT_S = 4;
 const straightAhead = (n) => [
   'Bitte fahren Sie an der nächsten ' + (n.arms.length >= 4 ? 'Kreuzung' : 'Einmündung') + ' geradeaus.',
   'At the next junction, go straight on.',
@@ -825,12 +827,30 @@ const together = (first, then) => {
   return [first[0] + ' ' + de, first[1] + ' ' + en, first[2]];
 };
 const offers = (n, e, turn) => n.connMap[e.id].some((q) => !q.closed && !q.bike && q.turn === turn);
+function fitsCall(side, from) {
+  if (side === EX.laneWish?.side) return true;
+  let e = from;
+  for (const [k, st] of EX.plan.entries()) {
+    const n = MAP.nodes[st.node];
+    const c = n && connFor(n, e, st.out, EX.plan[k + 1]?.out);
+    if (!c) return false;
+    const turn = signalSide(c) || forkSide(n, e, c);
+    if (turn) return turn === side && st.calledAt != null;
+    if (ringPart(c) || n.type === 'roundabout' || offers(n, e, sideEn(side))) return false;
+    e = c.out;
+  }
+  return false;
+}
 const showsRoad = (n, e, turn) => {
   const { d } = n.armOf[e.id];
   const side = turn === 'right' ? 1 : -1;
   return n.arms.some((o) => o.e !== e && (o.d.x * d.z - o.d.z * d.x) * side > 0.5);
 };
-const leadTo = (e, dir, step) => callDistance(e, dir, step, EX.pace);
+const STRAIGHT = straightAhead({ arms: [] });
+const callDue = (step, words) => {
+  const { apDist, dir, e } = EX.P;
+  return apDist <= callDistance(e, dir, step, words || STRAIGHT, EX.pace);
+};
 const timeTo = (metres) => secondsTo(metres, EX.pace, EX.P.e.limit);
 
 function nextAction(st, current, passed, reach = null) {
@@ -844,10 +864,14 @@ function nextAction(st, current, passed, reach = null) {
     const n = MAP.nodes[next.node];
     if (!n || n.type === 'roundabout' || n.bend || trapWaits(next, edge.id)) return null;
     metres += edge.core.len + c.poly.len;
-    const lead = reach ?? leadTo(edge, c.outIdx, next);
+    const dir = c.outIdx;
     c = connFor(n, edge, next.out);
-    if (metres > lead || !c || c.closed || c.bike || c.out.kind === 'ramp') return null;
+    if (!c || c.closed || c.bike) return null;
+    if (c.out.kind === 'ramp' && edge.kind !== 'ramp' && passed.length) return null;
     const direction = n.type === 'pass' ? null : directionFor(k, n, edge);
+    const after = metres - current.poly.len;
+    const lead = callDistance(edge, dir, next, direction || STRAIGHT);
+    if (reach ? metres > reach : after > lead + usualMetres(edge, CALL.settle)) return null;
     if (direction) {
       const turn = { '↰': 'left', '↱': 'right' }[direction[2]];
       const fork = forkSide(n, edge, c);
@@ -855,7 +879,7 @@ function nextAction(st, current, passed, reach = null) {
       const early = turn ? passed.filter(mistaken) : [];
       const clear = turn && !fork && passed.length && !early.length ? nextPossibleTurn(turn) : direction;
       const shut = !!turn && !fork && passed.some(([at, from]) => showsRoad(at, from, turn));
-      return { k, metres, lead, conn: c, direction: clear, early, shut, both: false };
+      return { k, metres, after, lead, conn: c, direction: clear, early, shut, both: false };
     }
     if (next.task) return null;
     if (n.type !== 'pass') passed.push([n, edge, c]);
@@ -867,9 +891,9 @@ function previewTurn(st, current, reach) {
   if ((here.type !== 'pass' && current.turn !== 'straight') || ringPart(current)) return null;
   const a = nextAction(st, current, here.type === 'pass' ? [] : [[here, P.e, current]], reach);
   if (!a) return null;
-  if (!a.early.length) return a.shut && !reach && timeTo(a.metres) > CALL.urgent + CALL.settle ? null : a;
+  if (!a.early.length) return a.shut && !reach && timeTo(a.after) > CALL.urgent + CALL.settle ? null : a;
   if (!MAP.info.city || a.early.length > 1 || a.early[0][0] !== here) return null;
-  if (a.metres > chainReach(current.out)) return null;
+  if (!urgentAfterJunction(a.after, current.out.limit, a.direction)) return null;
   return { ...a, direction: together(straightAhead(here), a.direction), both: true };
 }
 const turnOf = (need) => need.k + (need.c.far ? 1 : 0);
@@ -877,7 +901,7 @@ const goesStraight = (c) => c.turn === 'straight' && !c.far;
 function followUp(st, current, need) {
   if (!MAP.info.city) return null;
   const a = nextAction(st, current, []);
-  const near = a && !a.early.length && a.metres <= chainReach(current.out) ? a : null;
+  const near = a && !a.early.length && urgentAfterJunction(a.after, current.out.limit, a.direction) ? a : null;
   if (!need || need.turn < 0 || EX.plan[need.turn] !== st || !hurriedAfterTurn(need)) return near;
   const straight = goesStraight(need.c);
   if (!need.outer && !straight) return near;
@@ -920,7 +944,8 @@ function laneDue(need, st, current) {
     const helped = SIM.help && P.ind !== need.side && (near || left <= LANE_CALL.help);
     return helped ? { step, words: laneSentence(need, false) } : null;
   }
-  if (left > unhurriedSeconds(need.changes) && !near) return null;
+  const words = laneSentence(need, false);
+  if (left > spokenSeconds(words) + unhurriedSeconds(need.changes) && !near) return null;
   const between = P.apNode.type === 'pass' ? [] : [[P.apNode, P.e, current]];
   const turn = turnOf(need);
   const action = turn ? nextAction(st, current, between, Infinity) : null;
@@ -931,12 +956,12 @@ function laneDue(need, st, current) {
     : directionFor(0, P.apNode, P.e);
   if (direction && need.changes === 1 && need.c.in.turns?.[need.c.inIdx] && left >= LANE_CALL.easy)
     return { turn: true };
-  const both = !!direction && timeTo(need.metres) <= CALL.seconds + LANE_CALL.withTurn;
+  const both = !!direction && timeTo(need.metres) <= spokenSeconds(direction) + CALL.after + LANE_CALL.withTurn;
   return { step, words: laneSentence(need, !direction && goesStraight(need.c)), both };
 }
+const stillTalking = () => !!EX.said && EX.t - EX.said.t < spokenSeconds([EX.said.de, EX.said.en]) + CALL.settle;
 const resting = (metres) =>
-  timeTo(metres) > CALL.urgent &&
-  ((EX.leftAt != null && EX.t - EX.leftAt < CALL.settle) || (!!EX.said && EX.t - EX.said.t < CALL.apart));
+  timeTo(metres) > CALL.urgent && ((EX.leftAt != null && EX.t - EX.leftAt < CALL.settle) || stillTalking());
 
 function routeStep(dt) {
   const P = EX.P;
@@ -1000,7 +1025,7 @@ function routeStep(dt) {
     const side = signalSide(c);
     if (side) {
       if (P.ind === side) st.said2 = true;
-      else if (EX.t - st.calledAt >= 5) {
+      else if (EX.t - st.calledAt >= 5 && !stillTalking()) {
         st.said2 = true;
         const reminder =
           st.out === 'r1'
@@ -1022,13 +1047,8 @@ function routeStep(dt) {
     sayLane(lane.step, lane.words);
     return;
   }
-  if (
-    !st.said &&
-    EX.dist > 3 &&
-    (EX.t >= EX.trapBook.quietT || P.apDist < Math.max(45, P.v * 5)) &&
-    (onExitRamp || lane || (P.apDist <= leadTo(P.e, P.dir, st) && !resting(P.apDist)))
-  ) {
-    let d = directionFor(0, P.apNode, P.e);
+  let d = st.said ? null : directionFor(0, P.apNode, P.e);
+  if (!st.said && EX.dist > 3 && (onExitRamp || lane || (callDue(st, d) && !resting(P.apDist)))) {
     const missed = EX.missN[P.apNode.id];
     const preview = !d && !missed && previewTurn(st, current, lane ? Infinity : null);
     if (preview && !lane && !preview.both && P.apDist > Math.max(15, preview.lead - preview.metres)) return;
@@ -1055,7 +1075,7 @@ function routeStep(dt) {
       sayRouteDirection(until, then ? withFollowUp(d, then) : withLane(d));
       EX.said.at = st;
     }
-  } else if (st.said && EX.t - st.calledAt > CHAIN.again && P.apDist <= leadTo(P.e, P.dir, st)) {
+  } else if (st.said && EX.t - st.calledAt > REPEAT_S && callDue(st)) {
     const turns = signalSide(current) || forkSide(P.apNode, P.e, current);
     const first = turns && directionFor(0, P.apNode, P.e);
     const then = first && followUp(st, current, need);
@@ -1127,7 +1147,6 @@ function trapAfterExit(T, outE) {
   if (EX.plan[0] && EX.said?.until === EX.plan[0] && outE.id === T.out) return;
   const say = trapConfirm(T, outE.id !== T.out ? 'new' : T.planTurn === 'straight' ? 'straight' : 'on');
   exSay(say[0], say[1], SIM.mode === 'exam' ? '' : '›');
-  EX.trapBook.quietT = EX.t + 4.5;
 }
 function junctionWaitReason(n) {
   const P = EX.P;
@@ -4590,6 +4609,7 @@ export function exStep(dt, frame) {
     EX.indDistSide = P.ind;
   }
   if (P.jx || (P.e && P.e.narrow && abz == null) || EX.task || !EX.started || EX.t - EX.ab.lcT < 1) EX.indDist = 0;
+  if (P.ind && P.e && fitsCall(P.ind, P.e)) EX.indDist = 0;
   if (P.ind && P.v > 3 && EX.indDist > (abz != null ? 450 : 170) && !(P.apNode && P.apDist < 70)) {
     EX.indDist = 0;
     exFault(

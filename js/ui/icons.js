@@ -141,6 +141,8 @@ export const ICONS = {
   'face-worried': circle(12, 12, 9) + path('M9 10h.01') + path('M15 10h.01') + path('M8.5 16c1.2-1.4 5.8-1.4 7 0'),
   'face-sad': circle(12, 12, 9) + path('M9 10h.01') + path('M15 10h.01') + path('M8 17a4.5 4.5 0 0 1 8 0'),
   clock: circle(12, 12, 8.5) + path('M12 7.5V12l3 2'),
+  fullscreen: path('M4 9V4h5') + path('M15 4h5v5') + path('M20 15v5h-5') + path('M9 20H4v-5'),
+  'fullscreen-exit': path('M9 4v5H4') + path('M20 9h-5V4') + path('M15 20v-5h5') + path('M4 15h5v5'),
 };
 
 const DIRECTION = {

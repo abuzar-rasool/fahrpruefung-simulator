@@ -7,6 +7,7 @@ import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
 import { boxNow } from '../sim/box-task.js';
+import { waitsForPlayer } from '../sim/ready.js';
 import { pullOutSide } from '../sim/pull-out.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
@@ -395,6 +396,7 @@ function promptSnap() {
   const s = SNAP;
   s.demo = SIM.mode === 'demo';
   s.paused = SIM.state !== 'drive';
+  s.startsAt = waitsForPlayer() ? Math.round(kmh(P.v)) : 0;
   s.help = !!SIM.help;
   s.hints = !!SIM.opt.hint && !EX.quiet;
   s.stalled = !!P.stalled;
