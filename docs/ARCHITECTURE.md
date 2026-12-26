@@ -484,12 +484,12 @@ Small real towns use `scenery.js`. The rules for where scenery may stand are in 
 
 - **Loading screen.** `public/boot.js` is a classic script, so it runs before any module. It keeps its own list of names (`REAL`). The picture
   `public/brand/place-<id>.webp` is the first camera view of the menu, so it fades into nearly the same live view.
-- **First visit:** the question about statistics (`#consent`), then the home screen with the first drive. The camera question comes once, when the
-  player is back in the menu after a drive (`askForCamera` in `js/ui/screens.js`).
+- **First visit:** the question about statistics (`#consent`), then the home screen with the first drive.
 - **First mock test:** `hintsFirst` in the learning progress is true for a new player. It switches *With hints* on and makes the mock test with hints
   the next step after the first drive. The first mock test sets it to false.
-- **The camera is recommended, never needed.** `js/ui/camrules.js` decides who is asked. `camInUse` is true only when the setup is done. Then the head looks
-  and the look keys rest. In a mock test the drive waits when the camera does not see the face.
+- **The camera is an extra.** The keys are the normal way, and nothing asks for the camera. A quiet line in the menu, the settings and the help open the
+  setup. `camInUse` (`js/ui/camrules.js`) is true only when the setup is done. Then the line is gone, the head looks and the look keys rest. In a mock
+  test the drive waits when the camera does not see the face.
 - **Automated tests,** `?nointro` and `?debug` skip the loading screen and keep the look keys (`?onboard` turns this off).
 - **Another town needs a new page,** because the 3D town is built once. `pinTown` keeps the present town, and `goToPlace` loads the page of the new one.
   `&go=<mode>` starts the drive by itself, `&place=<id>` or `&at=<x>_<z>` (metres in that map) says where.
