@@ -178,6 +178,8 @@ There is one car (`js/sim/player.js`). Only the way from the input to the angle 
   0.35 s after it, a released wheel does not run back. A held or new key steers as always. It ends after 1.5 s. It is off below 4 km/h, in reverse,
   in basic tasks, and where the lane help steers.
 - **Gas and brake keys** build up over time. Shift gives full power or full braking. In an emergency stop the brake key alone brakes fully.
+- **A start with speed waits for the player** (`js/sim/ready.js`). The simulation stands still until a pedal or a steering key is pressed.
+  Only the Autobahn starts with speed. On a ramp the car stands before the bend (`beforeBend`, `js/sim/topic-places.js`).
 - **Tyre paths** show where both front tyres go with the present steering and grip. A key (at first `G`) switches them for each mode.
 
 ### The body on its springs
