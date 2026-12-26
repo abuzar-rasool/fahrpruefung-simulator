@@ -297,6 +297,11 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
   brake when the learner takes their way.
 - **A street that splits in two halves.** A car that turns in can touch a car that comes out (`splitPair`). The demo car waits for the others
   there, and the others wait for the learner.
+- **A car in a junction that meets the learner** follows both ways with the outline of both cars (`metresToLearner` in `js/sim/traffic.js`).
+  It follows the learner for 20 m, but not past the next line. Where both fit, it drives on. If not, it waits where the learner can pass. A
+  car that turns into the street of the learner waits before the junction (`learnerComesOut`). `learnerStopsIn` says whether the learner
+  stops first. A car that goes straight on and can no longer stop in time brakes only when the learner is close in front of it
+  (`learnerInFront`): otherwise it would stand in the way of the learner.
 - **Cyclists on the road.** A car overtakes them only when the whole way is clear (`js/sim/overtaking.js`). `rehearse` works out how long the pass
   takes and how far it goes. `mayPass` then checks the room, the lines, the view and everybody who comes. The demo drive uses the same rules.
 - **Cyclists on a dashed cycle lane** (advisory lane, `js/sim/cyclist-room.js`) need the same distance as on the road. Cars move aside in their own
@@ -451,7 +456,9 @@ part. Unclear matches stay without data. Everything else on a front is an estima
 - **Two renderers.** WebGPU ignores `onBeforeCompile`. Change these pairs together: `ENV_GLSL` in `js/render/env.js` and `js/render/gpu-light.js`;
   `facade-material.js` and `gpu-facades.js`. WebGPU tone-maps the finished picture, so display colours pass through `untone` (`js/render/tone.js`).
 - **Ground and skyline.** `ground-cover.js` keeps a window of 2.56 km in one texture. `skyline.js` draws the towers beyond the tiles at their true angle.
-- **Signs** are placed once for the whole city (`streetprops.js`), because they make room for each other.
+- **Signs** are placed once for the whole city (`streetprops.js`), because they make room for each other. Traffic lights and mapped signs come
+  first. A sign stands on the right of its driver; `left` is only for the second sign of a pair. The end of a town, 30 zone, traffic-calmed
+  area or cycle street hangs on the back of its start sign (`back`). `sign-side.test.js` checks this in every city.
 - **Pictures of the signs.** All traffic signs of a map share one picture (`sign-atlas.js`), so no sign can come too late. Street names and names of
   stops do not: `nameBuilder` (`sign-tiles.js`) draws the names of one square into a small picture, together with their plates. It goes away with the
   square. The grey backs of all names use one place in the shared picture.

@@ -51,15 +51,10 @@ function stacked(groups) {
 const top = (signs) => Math.max(...signs.map((s) => s.height + s.hh));
 const sameSign = (a, b) => a.type === b.type && facing(a, b) > -POST.opposite;
 
-function apart(known, fresh) {
-  const pairs = fresh.flatMap((a) => known.map((b) => [a, b]));
-  return pairs.some(
-    ([a, b]) =>
-      ALONE.test(a.type) ||
-      ALONE.test(b.type) ||
-      ((TOWN.test(a.type) || TOWN.test(b.type)) && facing(a, b) > POST.opposite),
-  );
-}
+export const canShare = (a, b) =>
+  ![a, b].some(({ type }) => ALONE.test(type)) &&
+  (![a, b].some(({ type }) => TOWN.test(type)) || facing(a, b) <= POST.opposite);
+const apart = (known, fresh) => fresh.some((a) => known.some((b) => !canShare(a, b)));
 
 function share(post, more, dropped, limit) {
   const known = post.groups.flat();
