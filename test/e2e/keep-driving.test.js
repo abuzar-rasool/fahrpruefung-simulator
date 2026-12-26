@@ -8,6 +8,9 @@ const ANSWERED = () => localStorage.setItem('fahrsimConsent', 'no');
 const ONE_TEST = { timeout: 300000 };
 
 function onTheWay() {
+  busOn('step', () => {
+    TR.veh.length = TR.peds.length = 0;
+  });
   startDrive('exam');
   apStart();
   P.hand = false;
