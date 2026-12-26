@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Better
+- **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
+
 ### Fixed
 - **Streets that split in two.** Oncoming cars now have more room where a street splits into two one-way streets. Before, they could touch there.
 - **Very short streets.** There is more room to stop between two junctions that lie close together.
@@ -14,6 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Straßen, die sich teilen.** Entgegenkommende Autos haben jetzt mehr Platz, wo sich eine Straße in zwei Einbahnstraßen teilt. Vorher konnten sie sich dort berühren.
 - **Sehr kurze Straßen.** Zwischen zwei Kreuzungen, die nah beieinanderliegen, ist mehr Platz zum Halten.
 - **Demofahrt vor einer kurzen Straße.** Sie wartet vor der Kreuzung, wenn das Auto davor nicht weiterfahren kann. Vorher konnte sie mitten auf der Kreuzung stehen bleiben.
+- **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
 
 ## 2.8.0 (2026-12-26)

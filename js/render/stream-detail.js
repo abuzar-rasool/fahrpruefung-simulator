@@ -604,7 +604,7 @@ function furniture(streets, near, inTile, put, kerbFree, footprintFree, R2, rr, 
 }
 
 const LAMP_PLACES = [1, -1].flatMap((side) => [0, 4, -4].map((along) => [side, along]));
-const LAMP = { osm: 14, room: 0.4, foot: 0.3 };
+const LAMP = { mouth: 3, apart: 35, beside: 14, room: 0.4, foot: 0.3 };
 const FILL_EDGE = 0.32;
 
 function lampSpot(e, s, sd) {
@@ -626,7 +626,7 @@ function streetLamps({ near, ground, inTile, put, kerbFree, lamps, noHouse, trun
     ground[kind].map((flat) => ({ poly: lineOf(flat), reach: width / 2 + LAMP.foot })),
   );
   const inBay = ({ bay }, s, sd) => bay?.side === sd && s > bay.s0 - 1 && s < bay.s1 + 1;
-  const mapped = (q) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < LAMP.osm);
+  const lampNear = (q) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < LAMP.beside);
   const free = (roads, q, y) =>
     noHouse(footprint(q.x, q.z, 1, 0, LAMP.foot * 2, LAMP.foot * 2)) &&
     !onRoadway(roads, q, y) &&
@@ -636,20 +636,26 @@ function streetLamps({ near, ground, inTile, put, kerbFree, lamps, noHouse, trun
     if (!e.lit || e.lot || (mainLamps && e.kind === 'main')) continue;
     const zone = e.kind === 'zone';
     const name = zone ? 'lamp_post' : e.kind === 'main' ? 'lamp_led' : 'lamp_peitsche';
-    const end = e.len - e.trimB - 10;
-    for (let s = e.trimA + (zone ? 14 : 16), k = 0; s < end; s += zone ? 35 : 34, k++) {
-      const sd = e.oneway ? 1 : k % 2 ? 1 : -1;
+    const first = e.trimA + LAMP.mouth;
+    const length = e.len - e.trimB - LAMP.mouth - first;
+    if (length < 0) continue;
+    const inJunction = (s) => s < first || s > first + length;
+    const count = Math.ceil(length / LAMP.apart);
+    for (let k = 0; k <= count; k++) {
+      const s = first + (count ? (length * k) / count : 0);
+      const sd = e.oneway || (k < count && k % 2 === 0) ? 1 : -1;
       const wanted = onSide(e, s, sd, e.hw + KERB_OFF);
-      if (!inTile(wanted.x, wanted.z) || mapped(wanted)) continue;
+      if (!inTile(wanted.x, wanted.z) || lampNear(wanted)) continue;
       for (const [side, along] of LAMP_PLACES) {
         const at = s + along;
         const spot = lampSpot(e, at, sd * side);
-        if (!spot || !kerbFree(e, at, sd * side) || inBay(e, at, sd * side)) continue;
+        if (!spot || inJunction(at) || !kerbFree(e, at, sd * side) || inBay(e, at, sd * side)) continue;
         const { off, y, bridge } = spot;
         const q = onSide(e, at, sd * side, off);
         const roads = bridge ? near.filter((o) => o !== e) : near;
         if (!inTile(q.x, q.z) || !free(roads, q, y) || (!bridge && river.inWater(q.x, q.z))) continue;
         put(name, q.x, q.z, q.ry, { y });
+        lamps.push(q);
         break;
       }
     }
