@@ -18,11 +18,16 @@ concurrency:
 
 jobs:
   plan:
-    name: Lint, types, build and plan
+    name: Plan
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      kept: ${{ steps.same.outputs.kept }}
+      same: ${{ steps.same.outputs.same }}
       logic: ${{ steps.plan.outputs.logic }}
       browser: ${{ steps.plan.outputs.browser }}
       lanes: ${{ steps.plan.outputs.lanes }}
@@ -37,31 +42,65 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run maps
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
-      - id: plan
-        name: Balance the tests by time and pick the browser tests from the changed files
+          package-manager-cache: false
+      - id: same
+        name: Look for a green run of exactly the same files
         env:
           EVENT: ${{ github.event_name }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           case "$EVENT:$BRANCH" in
             pull_request:release/*) mode=all ;;
             pull_request:* | workflow_dispatch:wip/*) mode=changed ;;
             *) mode=all ;;
           esac
+          kept="passed-$mode-$(git rev-parse 'HEAD^{tree}')"
+          same=""
           if [ "$mode" = changed ]; then
+            same=$(node tools/same_tree.js "$kept") || same=""
+          fi
+          {
+            echo "mode=$mode"
+            echo "kept=$kept"
+            echo "same=$same"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$same" ]; then
+            echo "Nothing runs again: [this earlier run]($same) passed with exactly the same files." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - id: plan
+        name: Balance the tests by time and pick the browser tests from the changed files
+        if: steps.same.outputs.same == ''
+        env:
+          MODE: ${{ steps.same.outputs.mode }}
+        run: |
+          if [ "$MODE" = changed ]; then
             git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
           fi
-          node tools/ci_plan.js "$mode" "$RUNNER_TEMP/changed.txt"
+          node tools/ci_plan.js "$MODE" "$RUNNER_TEMP/changed.txt"
+
+  build:
+    name: Lint, types and build
+    needs: plan
+    if: needs.plan.outputs.same == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run maps
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
 
   logic:
     name: Logic tests (${{ matrix.shard }})
     needs: plan
+    if: needs.plan.outputs.same == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -128,12 +167,8 @@ jobs:
         env:
           LANES: ${{ needs.plan.outputs.lanes }}
           NO_PICTURE: ${{ needs.plan.outputs.plain }}
-          FILES: ${{ matrix.files }}
-        run: >-
-          node --test --test-concurrency="$LANES" --test-timeout=900000
-          --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$RUNNER_TEMP/times.md"
-          $FILES
+          PARTS: ${{ matrix.parts }}
+        run: node tools/browser_tests.js "$LANES" "$RUNNER_TEMP/times.md"
       - name: Show the time of each file
         if: ${{ !cancelled() }}
         run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/times.md"
@@ -164,10 +199,20 @@ jobs:
   passed:
     name: All checks passed
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    needs: [plan, logic, browser, layout]
+    needs: [plan, build, logic, browser, layout]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - env:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: test "$FAILED" = false
+          FILES: ${{ needs.plan.outputs.kept }}
+        run: |
+          test "$FAILED" = false
+          echo "$FILES" > "$RUNNER_TEMP/passed.txt"
+      - name: Note that exactly these files have passed
+        if: needs.plan.outputs.same == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.plan.outputs.kept }}
+          path: ${{ runner.temp }}/passed.txt
+          retention-days: 14
