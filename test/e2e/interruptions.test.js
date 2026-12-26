@@ -157,3 +157,49 @@ test(
     assert.deepEqual(g.errors, []);
   },
 );
+
+const driveNow = (page) =>
+  page.evaluate(() => ({
+    state: SIM.state,
+    t: EX.t,
+    cars: TR.time,
+    hand: P.hand,
+    faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code),
+  }));
+
+test(
+  'the drive stands still while the question about statistics is open and goes on after the answer',
+  ONE_TEST,
+  async () => {
+    const g = await game('?town=offenbach&city=1&go=roam&time=nacht&nointro');
+    await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+    assert.equal(await g.page.locator('#consent').isVisible(), true);
+    await g.page.evaluate(() => (SIM.speed = 8));
+    const before = await driveNow(g.page);
+    await g.page.keyboard.press('Space');
+    await g.page.keyboard.press('Escape');
+    await g.page.waitForTimeout(3000);
+    assert.deepEqual(await driveNow(g.page), before);
+    assert.deepEqual(before.faults, []);
+    await g.page.click('#consentNo');
+    await g.page.waitForFunction((t) => EX.t > t + 1, before.t, POLL);
+    assert.deepEqual(g.errors, []);
+  },
+);
+
+test('the drive stands still while the page asks to turn the device sideways', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.setViewportSize({ width: 500, height: 900 });
+  await g.page.evaluate(() => {
+    document.documentElement.classList.add('touch');
+    startDrive('free', true);
+  });
+  assert.equal(await g.page.locator('#tRotate').isVisible(), true);
+  const before = await driveNow(g.page);
+  await g.page.waitForTimeout(1500);
+  assert.deepEqual(await driveNow(g.page), before);
+  await g.page.setViewportSize({ width: 900, height: 500 });
+  await g.page.waitForFunction((t) => EX.t > t, before.t, POLL);
+  assert.deepEqual(g.errors, []);
+});

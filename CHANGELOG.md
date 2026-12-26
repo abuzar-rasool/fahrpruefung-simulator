@@ -8,9 +8,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A lamp at the corner.** At night, a lamp now stands where a street begins. You see side streets in time.
 
 ### Fixed
+- **The drive waits for your answer.** While the question about statistics or "Please turn your device sideways" is on the screen, time, traffic and examiner stand still. Before, you could get a mistake before you could drive.
 - **Signs no longer hide each other.** Close signs on the same kerb share one post by German rules, and each post looks for a clear spot along the real lane. Fewer traffic lights are hidden too.
 
 ### Kurz auf Deutsch
+- **Die Fahrt wartet auf deine Antwort.** Solange die Frage zur Statistik oder „Bitte das Gerät quer halten“ zu sehen ist, stehen Zeit, Verkehr und Prüfer still. Vorher konntest du einen Fehler bekommen, bevor du fahren konntest.
 - **Eine Laterne an der Ecke.** Nachts steht jetzt dort eine Laterne, wo eine Straße beginnt. Du siehst Seitenstraßen rechtzeitig.
 - **Schilder verdecken sich nicht mehr.** Nahe Schilder am selben Straßenrand teilen sich nach deutschen Regeln einen Pfosten, und jeder Pfosten sucht einen freien Platz entlang der echten Spur. Auch Ampeln werden seltener verdeckt.
 
