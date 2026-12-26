@@ -11,15 +11,18 @@ import {
   checkConflicts,
   checkJunctions,
   checkLimits,
+  checkOncoming,
   checkOneLine,
   checkPack,
   checkRegistration,
+  checkShortWays,
   checkStreets,
   findings,
   outsideShare,
 } from '../../tools/city_check.js';
 import { examAreas } from '../../tools/build_districts.js';
 import { cityRecord, packDir } from '../../tools/city_sources.js';
+import { waysToGiveWay } from '../../tools/lane_room.js';
 
 for (const { id } of CITIES)
   test(`${id} passes the quality check: npm run city:check -- ${id}`, () => {
@@ -284,6 +287,20 @@ test('a dead end, a missing conflict, contradicting signs and an odd limit each 
 
   M.edgeList[0].limit = 45;
   assert.match(problemsFrom(checkLimits, M), /Implausible speed limits/);
+});
+
+test('ways that are too short before a give-way line and oncoming lanes that lie too close are named', () => {
+  const M = smallMap();
+  for (const check of [checkShortWays, checkOncoming]) assert.equal(problemsFrom(check, M), '');
+
+  const ways = waysToGiveWay(M).slice(0, 3);
+  for (const { e } of ways) e.lane = e.lane.map((lane) => lane && lane.slice(0, 2));
+  assert.match(problemsFrom(checkShortWays, M), /3 of \d+ ways to a give-way line are shorter than 3 m: .*2\.0 m/);
+
+  const pairs = M.edgeList.filter((e) => e.lane?.[1]?.len > 40 && !e.dead && !e.noAI).slice(0, 4);
+  assert.equal(pairs.length, 4);
+  for (const [a, b] of [pairs.slice(0, 2), pairs.slice(2)]) b.lane = [a.lane[0].reversed(), null];
+  assert.match(problemsFrom(checkOncoming, M), /streets where oncoming cars can touch: .*-1\.85 m/);
 });
 
 test('two directions of a street on one line are named, two that lie side by side are not', () => {
