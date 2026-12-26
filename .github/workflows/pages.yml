@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   tested:
-    name: Wait until CI has passed for this commit
+    name: Wait until every test has passed for these files
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -35,8 +35,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
       - run: |
           commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+          files=$(gh api "repos/$GH_REPO/commits/$commit" --jq .commit.tree.sha)
+          proof=$(node tools/same_tree.js "passed-full-$files" 'Every test ran' || true)
+          if [ -n "$proof" ]; then
+            echo "Every test ran and passed for exactly these files: $proof" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           for attempt in 1 2 3 4 5 6 7 8; do
             run=$(gh run list --workflow ci.yml --commit "$commit" --limit 1 --json databaseId --jq '.[0].databaseId // ""')
             [ -n "$run" ] && break
@@ -49,7 +59,7 @@ jobs:
           gh run watch "$run" --exit-status --interval 15
           every=$(gh run view "$run" --json jobs --jq '[.jobs[] | select(.name == "Every test ran") | .conclusion][0] // "before"')
           if [ "$every" != success ] && [ "$every" != before ]; then
-            echo "::error::This CI run used earlier results. Start CI by hand for the tag (Actions, CI, Run workflow), then run this job again."
+            echo "::error::This CI run left tests or the 3D picture out. Start CI by hand for the tag (Actions, CI, Run workflow), then run this job again."
             exit 1
           fi
 
