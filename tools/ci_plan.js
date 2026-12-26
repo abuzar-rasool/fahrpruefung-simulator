@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CITIES } from '../js/data/cities.js';
 import { LAYOUT_TESTS } from './layout_tests.js';
-import { neededTests } from './passes.js';
 import { e2eFiles, planShards, readTimes, splitFiles, titleTimes } from './e2e_shards.js';
 
 export const LOGIC_LANES = 3;
@@ -200,7 +199,12 @@ function write(out, text) {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
 }
 
-function main() {
+async function neededNow(tests) {
+  const { neededTests } = await import('./passes.js');
+  return neededTests(tests, [KNOWN_PASSES]);
+}
+
+async function main() {
   const [mode] = process.argv.slice(2);
   const machine = machines(process.env);
   if (mode === 'deep') {
@@ -219,8 +223,7 @@ function main() {
   if (!['full', 'every', 'changed'].includes(mode)) throw new Error('Say full, every, changed, deep, night or cities');
   const full = mode === 'full';
   const tests = [...logicTests(), ...e2eFiles().map((file) => `e2e/${file}`)];
-  const needed =
-    mode === 'changed' ? neededTests(tests, [KNOWN_PASSES]) : tests.map((test) => ({ test, why: 'everything runs' }));
+  const needed = mode === 'changed' ? await neededNow(tests) : tests.map((test) => ({ test, why: 'everything runs' }));
   const picked = pickTests(needed);
   const wip = (process.env.GITHUB_REF || '').startsWith(WIP_BRANCH);
   const size = full ? SIZES.full : wip ? SIZES.wip : SIZES.pull;
@@ -241,4 +244,4 @@ function main() {
   );
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) await main();

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { CITIES } from '../../js/data/cities.js';
 import {
@@ -62,6 +63,26 @@ test('CI: main and every release run all tests, and only pull requests and unfin
     assert.equal(mode(event, branch), 'full', `${event} ${branch}`);
   assert.equal(mode('pull_request', 'fix/lights'), 'changed');
   assert.equal(mode('workflow_dispatch', 'wip/fix-lights'), 'changed');
+});
+
+test('CI: deep checks, city checks and the night plan their jobs on a computer without installed packages', () => {
+  const noPackages = `import { isBuiltin, registerHooks } from 'node:module';
+    registerHooks({ resolve(name, context, next) {
+      if (!isBuiltin(name) && !/^(\\.|\\/|file:|data:)/.test(name)) throw new Error('needs the package ' + name);
+      return next(name, context);
+    } });`;
+  const plan = (mode) =>
+    execFileSync(
+      process.execPath,
+      ['--import', `data:text/javascript,${encodeURIComponent(noPackages)}`, 'tools/ci_plan.js', mode],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_OUTPUT: '', GITHUB_STEP_SUMMARY: '', GITHUB_RUN_NUMBER: '1' },
+      },
+    );
+  assert.match(plan('deep'), /city_drives/);
+  assert.match(plan('cities'), /offenbach/);
+  assert.match(plan('night'), /city_drives/);
 });
 
 test('CI: a small change needs few jobs', () => {
