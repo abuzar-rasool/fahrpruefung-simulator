@@ -9,7 +9,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 [FaazAbidi](https://github.com/FaazAbidi) made the signs on the right, full screen, the calm start on the Autobahn, the trees at bridges and more. Thank you!
 
 ### New
-- **Full screen.** A drive starts in full screen. If you leave it, the game pauses and remembers your choice. A button on the home and pause screens switches it.
+- **Full screen.** A drive starts in full screen. Esc only pauses; hold Esc to leave full screen. The game remembers your choice. A button on the home and pause screens switches it.
 
 ### Better
 - **Longer look when you are slow.** If you slow down to walking pace while you still look over your shoulder, the view goes back to that side and stays there.
@@ -34,7 +34,7 @@ The next version repairs these.
 - **Long straight roads.** A piece of the road surface can be missing for a moment.
 
 ### Kurz auf Deutsch
-- **Vollbild.** Eine Fahrt startet im Vollbild. Verlässt du es, macht das Spiel eine Pause und merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
+- **Vollbild.** Eine Fahrt startet im Vollbild. Esc macht nur eine Pause; halte Esc gedrückt, um das Vollbild zu verlassen. Das Spiel merkt sich deine Wahl. Ein Knopf auf dem Startbildschirm und in der Pause schaltet es um.
 - **Längerer Blick bei langsamer Fahrt.** Bremst du auf Schritttempo ab und schaust noch über die Schulter, geht der Blick wieder zu dieser Seite und bleibt dort.
 - **Ruhiger Start auf der Autobahn.** Die Übung wartet, bis du Gas gibst, und der Weg vor dir ist frei. Auf einer Auffahrt startest du im Stand.
 - **Keine Frage nach der Kamera mehr.** Du schaust dich mit den Tasten um. Eine kleine Zeile im Menü öffnet die Einrichtung der Kamera. Nutzt du die Kamera, bleibt sie an.
