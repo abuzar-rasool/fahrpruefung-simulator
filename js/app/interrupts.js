@@ -13,6 +13,9 @@ export function bindInterrupts() {
     if (document.hidden) interruptDrive();
     uiAudioSleep(document.hidden);
   });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) interruptDrive();
+  });
   window.matchMedia('(orientation: portrait)').addEventListener('change', (ev) => {
     if (ev.matches && touchOn()) interruptDrive();
   });

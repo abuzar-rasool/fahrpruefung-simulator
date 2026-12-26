@@ -11,6 +11,7 @@
   "collision-screens.test.js": 260,
   "drive-screens.test.js": 281,
   "exit-route.test.js": 47,
+  "fullscreen.test.js": 110,
   "game-camera-start.test.js": 190,
   "game-camera.test.js": 83,
   "game-drive.test.js": 93,

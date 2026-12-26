@@ -1,11 +1,12 @@
 import { busEmit } from '../core/events.js';
 import { EXAM } from '../core/exam-route.js';
 import { realTown } from '../core/map.js';
+import { SIM } from '../core/state.js';
 import { isOnboardingDone, loadProgress, saveProgress, skipOnboarding } from '../core/learning.js';
 import { LESSONS, LESSON_BY_ID } from '../data/lessons.js';
 import { APP } from './actions.js';
 import { citiesFor } from './area-map.js';
-import { cameraOffered } from './camera-offer.js';
+import { camInUse } from './camrules.js';
 import { $, bi, tx } from './dom.js';
 import { chosenName } from './seedui.js';
 import { NB } from './verdict.js';
@@ -79,7 +80,7 @@ export function refreshHome() {
   show('bPractice', view.practice);
   say('homePracticeN', view.practice);
   show('bLesson', view.lesson);
-  show('bHomeCam', cameraOffered());
+  show('bHomeCam', !camInUse(SIM.opt));
   show('menuOsm', !!realTown());
   if (!view.lesson) return;
   $('bLesson').dataset.lesson = view.lesson.id;
