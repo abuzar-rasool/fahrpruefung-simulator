@@ -247,6 +247,8 @@ export function paverPhoto() {
   return sharedPavers;
 }
 
+export const PAVEMENT = { tint: [0.93, 0.92, 0.89], light: 1.7, photo: 0.8, soaks: 0.4 };
+
 export function roadFinish(gpu = null) {
   const image = photo(CITY_PICTURES.roads);
   const damage = photo(CITY_PICTURES.roadDamage, true);
@@ -255,6 +257,7 @@ export function roadFinish(gpu = null) {
     if (damage.map.value) damage.map.value.wrapT = THREE.RepeatWrapping;
   });
   return (m, kind) => {
+    if (kind === 3) m.userData.envWet = PAVEMENT.soaks;
     if (gpu) {
       Promise.all([image.ready, damage.ready, pavers.ready]).then(() => {
         if (image.enabled.value) gpu.road(m, kind, image.map.value, gpu.uniforms, damage.map.value, pavers.map.value);
@@ -291,7 +294,8 @@ export function roadFinish(gpu = null) {
             vec3 stones = paverReady > 0.
               ? texture2D(paverMap, vMapUv * .78).rgb
               : textureGrad(paving, (tile + vec2(1., 0.)) * .5, dx, dy).rgb;
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(.97, .96, .93) * dot(stones, vec3(.3, .59, .11)) * 2.3, .88);
+            vec3 slabs = vec3(${PAVEMENT.tint}) * dot(stones, vec3(.3, .59, .11)) * ${PAVEMENT.light};
+            diffuseColor.rgb = mix(diffuseColor.rgb, slabs, ${PAVEMENT.photo});
           `
               : `
             float grain = textureGrad(paving, (tile + vec2(${['0.,1.', '1.,1.', '0.,0.'][kind]})) * .5, dx, dy).g;
